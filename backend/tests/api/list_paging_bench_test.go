@@ -2,14 +2,17 @@ package api_test
 
 import (
 	"fmt"
+	"os"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 )
 
-// Latency comparison for the SQL-paged list sorts. Run with TEST_DATABASE_URL
-// set and `-run TestListPagingBench -v`; it prints median/p95 milliseconds per
+// Latency comparison for the SQL-paged list sorts. Opt-in only: it seeds
+// thousands of rows per catalog size, so it stays out of normal suite runs.
+// Run with TEST_DATABASE_URL and LIST_PAGING_BENCH=1 set plus
+// `-run TestListPagingBench -v`; it prints median/p95 milliseconds per
 // target and catalog size for the same code on main and on the branch.
 
 func listPagingBenchTarget(targets []string, repeats int, functions int) func(*testing.T) {
@@ -68,6 +71,9 @@ func listPagingBenchTarget(targets []string, repeats int, functions int) func(*t
 }
 
 func TestListPagingBench(t *testing.T) {
+	if os.Getenv("LIST_PAGING_BENCH") != "1" {
+		t.Skip("latency comparison: set LIST_PAGING_BENCH=1 to run")
+	}
 	targets := []string{
 		"/api/functions?sort=interface&page_size=20",
 		"/api/functions?sort=updated_at&order=desc&page_size=20",
