@@ -31,4 +31,23 @@ test('shows a clean not-found state for unknown and invalid sequence ids', async
 		await expect(sequenceLinks).toHaveAttribute('href', '/sequences');
 		await expect(page.getByText('Loading…')).toBeHidden();
 	}
+
+	await page.route('**/api/sequences/1', (route) =>
+		route.fulfill({
+			json: {
+				id: 1,
+				name: 'Signed sequence',
+				description: '',
+				steps: [],
+				created_at: '2026-01-01T00:00:00Z',
+				updated_at: '2026-01-01T00:00:00Z'
+			}
+		})
+	);
+	await page.route('**/api/sequences/1/emit', (route) =>
+		route.fulfill({ json: { text: '', steps: [] } })
+	);
+	await page.goto('/sequences/+1');
+	await expect(page.getByRole('heading', { name: 'Signed sequence' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Invalid Sequence id' })).toBeHidden();
 });

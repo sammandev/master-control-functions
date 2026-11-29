@@ -30,7 +30,7 @@
 	// Reorder stays button-driven and gives no toast; durable saves and deletes toast.
 	let routeId = $derived(page.params.id ?? '');
 	let seqId = $derived(Number(routeId));
-	let invalidId = $derived(!/^\d+$/.test(routeId) || !Number.isSafeInteger(seqId) || seqId <= 0);
+	let invalidId = $derived(!/^\+?\d+$/.test(routeId) || !Number.isSafeInteger(seqId) || seqId <= 0);
 
 	let seq = $state<SequenceDetail | null>(null);
 	let loading = $state(true);
