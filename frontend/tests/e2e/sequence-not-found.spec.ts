@@ -24,7 +24,7 @@ test('shows a clean not-found state for unknown and invalid sequence ids', async
 		await page.goto(`/sequences/${route.id}`);
 
 		await expect(page.getByRole('heading', { name: route.heading })).toBeVisible();
-		await expect(page.getByRole('alert')).toContainText(route.alert);
+		await expect(page.locator('.sequence-announcer')).toContainText(route.alert);
 		await expect(page.getByText('sequence not found', { exact: true })).toBeHidden();
 		await expect(page.getByRole('button', { name: 'Retry sequence' })).toBeHidden();
 		const sequenceLinks = page.getByRole('main').getByRole('link', { name: /sequences/i });

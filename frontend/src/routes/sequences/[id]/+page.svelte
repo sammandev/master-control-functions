@@ -263,7 +263,7 @@
 	}
 </script>
 
-<div class="sr-only" role="alert" aria-atomic="true">
+<div class="sr-only sequence-announcer" aria-live="assertive" aria-atomic="true">
 	{#if invalidId}Invalid Sequence id{:else if notFound}Sequence {routeId} not found{/if}
 </div>
 
