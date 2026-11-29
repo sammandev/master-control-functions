@@ -134,13 +134,53 @@ export interface DeviceDefinitionsResult extends DeviceListPage<DeviceDefinition
 
 export type DeviceDefinitionKind = 'parameters' | 'criteria';
 
+// Query params for the device-scoped Function list: `search` matches
+// name + description like the catalog; `search_all` also covers source,
+// interface and category like the device tab's filter box did. `sort`
+// accepts the server's named keys (name, source, interface, category,
+// updated_at); `function_id` moves to the page holding the row and
+// `selected_id` returns the row as `selected` when it belongs to the
+// filtered match set.
+export interface DeviceFunctionsParams {
+	search?: string;
+	search_all?: string;
+	source?: string;
+	interface?: string;
+	category?: string;
+	execution_role?: string;
+	execution_phase?: string;
+	sort?: string;
+	order?: 'asc' | 'desc';
+	page?: number;
+	page_size?: number;
+	function_id?: number;
+	selected_id?: number;
+}
+
+export interface DeviceFunctionsResult extends DeviceListPage<DeviceFunctionRow> {
+	selected?: DeviceFunctionRow;
+}
+
 export async function listDeviceFunctions(
 	deviceName: string,
-	page = 1,
-	pageSize = 20
-): Promise<DeviceListPage<DeviceFunctionRow>> {
-	return request<DeviceListPage<DeviceFunctionRow>>(
-		`/api/devices/${devicePath(deviceName)}/functions?page=${page}&page_size=${pageSize}`
+	params: DeviceFunctionsParams = {}
+): Promise<DeviceFunctionsResult> {
+	const query = new URLSearchParams();
+	if (params.search) query.set('search', params.search);
+	if (params.search_all) query.set('search_all', params.search_all);
+	if (params.source) query.set('source', params.source);
+	if (params.interface) query.set('interface', params.interface);
+	if (params.category) query.set('category', params.category);
+	if (params.execution_role) query.set('execution_role', params.execution_role);
+	if (params.execution_phase) query.set('execution_phase', params.execution_phase);
+	if (params.sort) query.set('sort', params.sort);
+	if (params.order) query.set('order', params.order);
+	if (params.page) query.set('page', String(params.page));
+	if (params.page_size) query.set('page_size', String(params.page_size));
+	if (params.function_id) query.set('function_id', String(params.function_id));
+	if (params.selected_id) query.set('selected_id', String(params.selected_id));
+	return request<DeviceFunctionsResult>(
+		`/api/devices/${devicePath(deviceName)}/functions?${query}`
 	);
 }
 

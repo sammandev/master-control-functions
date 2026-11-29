@@ -7,51 +7,180 @@ package store
 
 import (
 	"context"
+	"database/sql"
 )
 
 const countFunctionsByDeviceScope = `-- name: CountFunctionsByDeviceScope :one
 SELECT COUNT(*) FROM functions f
-WHERE f.interface = $1
+WHERE (f.interface = $1
   OR EXISTS (SELECT 1 FROM parameter_links pl
               WHERE pl.function_source = f.source AND pl.function_name = f.name
                 AND pl.device_name = $1)
    OR EXISTS (SELECT 1 FROM criteria_links cl
               WHERE cl.function_source = f.source AND cl.function_name = f.name
-                AND cl.device_name = $1)
+                AND cl.device_name = $1))
+  AND ($2::text IS NULL
+       OR strpos(lower(f.name || ' ' || f.description), lower($2::text)) > 0)
+  AND ($3::text IS NULL
+       OR strpos(lower(f.name || ' ' || f.source || ' ' || f.interface || ' ' || f.description || ' ' || f.category), lower($3::text)) > 0)
+  AND ($4::text IS NULL OR f.source = $4::text)
+  AND ($5::text IS NULL OR f.interface = $5::text)
+  AND ($6::text IS NULL OR f.category = $6::text)
+  AND ($7::text IS NULL OR f.execution_role = $7::text)
+  AND ($8::text IS NULL OR f.execution_phase = $8::text)
 `
 
-func (q *Queries) CountFunctionsByDeviceScope(ctx context.Context, device string) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countFunctionsByDeviceScope, device)
+type CountFunctionsByDeviceScopeParams struct {
+	Device          string
+	Search          sql.NullString
+	SearchAll       sql.NullString
+	Source          sql.NullString
+	InterfaceFilter sql.NullString
+	Category        sql.NullString
+	ExecutionRole   sql.NullString
+	ExecutionPhase  sql.NullString
+}
+
+// Device-scoped Function list. The scope predicate (the device's own
+// interface plus Functions its parameter/criteria links resolve to) is
+// shared by the count, page and selected-row lookups, each adding the
+// list filters: `search` matches name + description like the catalog,
+// `search_all` adds source, interface and category like the device
+// tab's client-side filter did.
+func (q *Queries) CountFunctionsByDeviceScope(ctx context.Context, arg CountFunctionsByDeviceScopeParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countFunctionsByDeviceScope,
+		arg.Device,
+		arg.Search,
+		arg.SearchAll,
+		arg.Source,
+		arg.InterfaceFilter,
+		arg.Category,
+		arg.ExecutionRole,
+		arg.ExecutionPhase,
+	)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
 }
 
+const deviceFunctionInScope = `-- name: DeviceFunctionInScope :one
+SELECT f.id, f.source, f.interface, f.name, f.description, f.convention, f.category, f.execution_role, f.execution_phase, f.created_at, f.updated_at
+FROM functions f
+WHERE f.id = $1
+  AND (f.interface = $2
+    OR EXISTS (SELECT 1 FROM parameter_links pl
+                WHERE pl.function_source = f.source AND pl.function_name = f.name
+                  AND pl.device_name = $2)
+     OR EXISTS (SELECT 1 FROM criteria_links cl
+                WHERE cl.function_source = f.source AND cl.function_name = f.name
+                  AND cl.device_name = $2))
+  AND ($3::text IS NULL
+       OR strpos(lower(f.name || ' ' || f.description), lower($3::text)) > 0)
+  AND ($4::text IS NULL
+       OR strpos(lower(f.name || ' ' || f.source || ' ' || f.interface || ' ' || f.description || ' ' || f.category), lower($4::text)) > 0)
+  AND ($5::text IS NULL OR f.source = $5::text)
+  AND ($6::text IS NULL OR f.interface = $6::text)
+  AND ($7::text IS NULL OR f.category = $7::text)
+  AND ($8::text IS NULL OR f.execution_role = $8::text)
+  AND ($9::text IS NULL OR f.execution_phase = $9::text)
+`
+
+type DeviceFunctionInScopeParams struct {
+	FunctionID      int64
+	Device          string
+	Search          sql.NullString
+	SearchAll       sql.NullString
+	Source          sql.NullString
+	InterfaceFilter sql.NullString
+	Category        sql.NullString
+	ExecutionRole   sql.NullString
+	ExecutionPhase  sql.NullString
+}
+
+// The selected row: a Function id that belongs to the device's filtered
+// match set, used to keep the detail pane on a deep link or a bookmark
+// that sorts outside the visible page.
+func (q *Queries) DeviceFunctionInScope(ctx context.Context, arg DeviceFunctionInScopeParams) (Function, error) {
+	row := q.db.QueryRowContext(ctx, deviceFunctionInScope,
+		arg.FunctionID,
+		arg.Device,
+		arg.Search,
+		arg.SearchAll,
+		arg.Source,
+		arg.InterfaceFilter,
+		arg.Category,
+		arg.ExecutionRole,
+		arg.ExecutionPhase,
+	)
+	var i Function
+	err := row.Scan(
+		&i.ID,
+		&i.Source,
+		&i.Interface,
+		&i.Name,
+		&i.Description,
+		&i.Convention,
+		&i.Category,
+		&i.ExecutionRole,
+		&i.ExecutionPhase,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const listFunctionsByDeviceScope = `-- name: ListFunctionsByDeviceScope :many
 SELECT f.id, f.source, f.interface, f.name, f.description, f.convention, f.category, f.execution_role, f.execution_phase, f.created_at, f.updated_at
 FROM functions f
-WHERE f.interface = $1
+WHERE (f.interface = $1
   OR EXISTS (SELECT 1 FROM parameter_links pl
               WHERE pl.function_source = f.source AND pl.function_name = f.name
                 AND pl.device_name = $1)
    OR EXISTS (SELECT 1 FROM criteria_links cl
               WHERE cl.function_source = f.source AND cl.function_name = f.name
-                AND cl.device_name = $1)
+                AND cl.device_name = $1))
+  AND ($2::text IS NULL
+       OR strpos(lower(f.name || ' ' || f.description), lower($2::text)) > 0)
+  AND ($3::text IS NULL
+       OR strpos(lower(f.name || ' ' || f.source || ' ' || f.interface || ' ' || f.description || ' ' || f.category), lower($3::text)) > 0)
+  AND ($4::text IS NULL OR f.source = $4::text)
+  AND ($5::text IS NULL OR f.interface = $5::text)
+  AND ($6::text IS NULL OR f.category = $6::text)
+  AND ($7::text IS NULL OR f.execution_role = $7::text)
+  AND ($8::text IS NULL OR f.execution_phase = $8::text)
 ORDER BY f.name, f.source, f.interface
-LIMIT $3::bigint OFFSET $2::bigint
+LIMIT $10::bigint OFFSET $9::bigint
 `
 
 type ListFunctionsByDeviceScopeParams struct {
-	Device     string
-	PageOffset int64
-	PageSize   int64
+	Device          string
+	Search          sql.NullString
+	SearchAll       sql.NullString
+	Source          sql.NullString
+	InterfaceFilter sql.NullString
+	Category        sql.NullString
+	ExecutionRole   sql.NullString
+	ExecutionPhase  sql.NullString
+	PageOffset      int64
+	PageSize        int64
 }
 
 // Explicit columns, not f.*: sqlc v1.31.1's star-expansion edit mis-splices
 // at this file's offsets ("edited query syntax is invalid"); the CTE index
 // query lives apart in devices_index.sql for the same reason.
 func (q *Queries) ListFunctionsByDeviceScope(ctx context.Context, arg ListFunctionsByDeviceScopeParams) ([]Function, error) {
-	rows, err := q.db.QueryContext(ctx, listFunctionsByDeviceScope, arg.Device, arg.PageOffset, arg.PageSize)
+	rows, err := q.db.QueryContext(ctx, listFunctionsByDeviceScope,
+		arg.Device,
+		arg.Search,
+		arg.SearchAll,
+		arg.Source,
+		arg.InterfaceFilter,
+		arg.Category,
+		arg.ExecutionRole,
+		arg.ExecutionPhase,
+		arg.PageOffset,
+		arg.PageSize,
+	)
 	if err != nil {
 		return nil, err
 	}
