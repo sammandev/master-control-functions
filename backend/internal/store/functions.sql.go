@@ -312,6 +312,182 @@ func (q *Queries) ListFunctionsByNamePage(ctx context.Context, arg ListFunctions
 	return items, nil
 }
 
+const listFunctionsPage = `-- name: ListFunctionsPage :many
+SELECT id, source, interface, name, description, convention, category, execution_role, execution_phase, created_at, updated_at FROM functions
+WHERE ($1::text IS NULL
+       OR strpos(lower(name || ' ' || description), lower($1::text)) > 0)
+  AND ($2::text IS NULL OR source = $2::text)
+  AND ($3::text IS NULL OR interface = $3::text)
+  AND ($4::text IS NULL OR category = $4::text)
+  AND ($5::text IS NULL OR execution_role = $5::text)
+  AND ($6::text IS NULL OR execution_phase = $6::text)
+ORDER BY
+    (CASE WHEN $7::text IN ('name', 'interface', 'source', 'updated_at')
+              AND NOT $8::boolean
+          THEN CASE $7::text
+               WHEN 'name' THEN name
+               WHEN 'interface' THEN interface
+               WHEN 'source' THEN source
+               WHEN 'updated_at' THEN updated_at END
+     END) COLLATE "C",
+    (CASE WHEN $7::text IN ('name', 'interface', 'source', 'updated_at')
+              AND $8::boolean
+          THEN CASE $7::text
+               WHEN 'name' THEN name
+               WHEN 'interface' THEN interface
+               WHEN 'source' THEN source
+               WHEN 'updated_at' THEN updated_at END
+     END) COLLATE "C" DESC,
+    (CASE WHEN $7::text IN ('name', 'interface', 'source', 'updated_at')
+              AND NOT $8::boolean
+          THEN source || interface || name END) COLLATE "C",
+    (CASE WHEN $7::text IN ('name', 'interface', 'source', 'updated_at')
+              AND $8::boolean
+          THEN source || interface || name END) COLLATE "C" DESC,
+    id
+LIMIT $10::bigint OFFSET $9::bigint
+`
+
+type ListFunctionsPageParams struct {
+	Search         sql.NullString
+	Source         sql.NullString
+	Interface      sql.NullString
+	Category       sql.NullString
+	ExecutionRole  sql.NullString
+	ExecutionPhase sql.NullString
+	SortCol        string
+	SortDesc       bool
+	PageOffset     int64
+	PageSize       int64
+}
+
+// Match the Go comparator bytewise: the sort column and its natural-key
+// tiebreak flip under descending sort, while the stable ID order stays.
+// An unknown sort column means no comparator in Go, so only the ID order.
+func (q *Queries) ListFunctionsPage(ctx context.Context, arg ListFunctionsPageParams) ([]Function, error) {
+	rows, err := q.db.QueryContext(ctx, listFunctionsPage,
+		arg.Search,
+		arg.Source,
+		arg.Interface,
+		arg.Category,
+		arg.ExecutionRole,
+		arg.ExecutionPhase,
+		arg.SortCol,
+		arg.SortDesc,
+		arg.PageOffset,
+		arg.PageSize,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Function
+	for rows.Next() {
+		var i Function
+		if err := rows.Scan(
+			&i.ID,
+			&i.Source,
+			&i.Interface,
+			&i.Name,
+			&i.Description,
+			&i.Convention,
+			&i.Category,
+			&i.ExecutionRole,
+			&i.ExecutionPhase,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const locateFunction = `-- name: LocateFunction :one
+WITH target AS (
+    SELECT t.id,
+           (CASE $1::text
+                WHEN 'name' THEN t.name
+                WHEN 'interface' THEN t.interface
+                WHEN 'source' THEN t.source
+                WHEN 'updated_at' THEN t.updated_at END) COLLATE "C" AS sort_key,
+           (t.source || t.interface || t.name) COLLATE "C" AS tie_key
+    FROM functions AS t
+    WHERE t.id = $9
+    AND ($2::text IS NULL
+         OR strpos(lower(t.name || ' ' || t.description), lower($2::text)) > 0)
+    AND ($3::text IS NULL OR t.source = $3::text)
+    AND ($4::text IS NULL OR t.interface = $4::text)
+    AND ($5::text IS NULL OR t.category = $5::text)
+    AND ($6::text IS NULL OR t.execution_role = $6::text)
+    AND ($7::text IS NULL OR t.execution_phase = $7::text)
+)
+SELECT (1 + (
+    SELECT count(*)
+    FROM functions AS d
+    CROSS JOIN LATERAL (
+        SELECT (CASE $1::text
+                    WHEN 'name' THEN d.name
+                    WHEN 'interface' THEN d.interface
+                    WHEN 'source' THEN d.source
+                    WHEN 'updated_at' THEN d.updated_at END) COLLATE "C" AS sort_key,
+               (d.source || d.interface || d.name) COLLATE "C" AS tie_key
+    ) AS candidate
+    WHERE ($2::text IS NULL
+         OR strpos(lower(d.name || ' ' || d.description), lower($2::text)) > 0)
+    AND ($3::text IS NULL OR d.source = $3::text)
+    AND ($4::text IS NULL OR d.interface = $4::text)
+    AND ($5::text IS NULL OR d.category = $5::text)
+    AND ($6::text IS NULL OR d.execution_role = $6::text)
+    AND ($7::text IS NULL OR d.execution_phase = $7::text)
+    AND CASE
+        WHEN target.sort_key IS NULL THEN d.id < target.id
+        WHEN candidate.sort_key = target.sort_key THEN
+            CASE WHEN candidate.tie_key = target.tie_key THEN d.id < target.id
+                 ELSE (candidate.tie_key > target.tie_key) = $8::boolean
+            END
+        ELSE (candidate.sort_key > target.sort_key) = $8::boolean
+    END
+))::bigint AS position
+FROM target
+`
+
+type LocateFunctionParams struct {
+	SortCol        string
+	Search         sql.NullString
+	Source         sql.NullString
+	Interface      sql.NullString
+	Category       sql.NullString
+	ExecutionRole  sql.NullString
+	ExecutionPhase sql.NullString
+	SortDesc       bool
+	FunctionID     int64
+}
+
+func (q *Queries) LocateFunction(ctx context.Context, arg LocateFunctionParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, locateFunction,
+		arg.SortCol,
+		arg.Search,
+		arg.Source,
+		arg.Interface,
+		arg.Category,
+		arg.ExecutionRole,
+		arg.ExecutionPhase,
+		arg.SortDesc,
+		arg.FunctionID,
+	)
+	var position int64
+	err := row.Scan(&position)
+	return position, err
+}
+
 const lockFunctionRenameGroup = `-- name: LockFunctionRenameGroup :one
 WITH locked AS MATERIALIZED (
     SELECT id, source, interface, name FROM functions

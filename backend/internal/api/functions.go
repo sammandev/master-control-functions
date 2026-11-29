@@ -4,8 +4,6 @@ import (
 	"database/sql"
 	"errors"
 	"math"
-	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -22,34 +20,16 @@ var validSources = map[string]bool{
 	"DLL":      true,
 }
 
-// sortColumns whitelists the sortable list fields. Anything else falls back
-// to the default (id) order rather than erroring, so a stray value never
-// breaks list rendering.
-var sortColumns = map[string]func(a, b store.Function) int{
-	"name":       cmpBy(func(f store.Function) string { return f.Name }),
-	"interface":  cmpBy(func(f store.Function) string { return f.Interface }),
-	"source":     cmpBy(func(f store.Function) string { return f.Source }),
-	"updated_at": cmpBy(func(f store.Function) string { return f.UpdatedAt }),
-}
-
-func cmpBy(key func(store.Function) string) func(a, b store.Function) int {
-	return func(a, b store.Function) int {
-		if key(a) < key(b) {
-			return -1
-		}
-		if key(a) > key(b) {
-			return 1
-		}
-		// Deterministic tiebreak on the natural key, matching the schema's
-		// UNIQUE (source, interface, name) order.
-		if a.Source+a.Interface+a.Name < b.Source+b.Interface+b.Name {
-			return -1
-		}
-		if a.Source+a.Interface+a.Name > b.Source+b.Interface+b.Name {
-			return 1
-		}
-		return 0
-	}
+// sortColumns whitelists the sortable list fields, paged in PostgreSQL by
+// ListFunctionsPage and LocateFunction with the comparator this used to run
+// in Go: the column, a bytewise natural-key (source||interface||name)
+// tiebreak, then stable ID order. Anything else falls back to the default
+// (id) order rather than erroring, so a stray value never breaks rendering.
+var sortColumns = map[string]bool{
+	"name":       true,
+	"interface":  true,
+	"source":     true,
+	"updated_at": true,
 }
 
 // registerFunctionRoutes mounts static paths before :id so they are not shadowed.
@@ -290,10 +270,7 @@ func (lq listQuery) offset() int64 {
 	return pageIndex * lq.pageSize
 }
 
-func (lq listQuery) sliceBounds(length int) (int64, int64) {
-	start := min(lq.offset(), int64(length))
-	return start, start + min(lq.pageSize, int64(length)-start)
-}
+
 
 func (lq *listQuery) storeParams() store.ListFunctionsParams {
 	return store.ListFunctionsParams{
@@ -317,30 +294,42 @@ func (lq *listQuery) countParams() store.CountFunctionsParams {
 	}
 }
 
-// locateRow moves lq to the page holding the row whose id is in the param
-// query, so a client can open a just-saved row wherever it sorts. An absent
-// or unknown id keeps the requested page.
-func locateRow[T any](c fiber.Ctx, lq *listQuery, param string, rows []T, idOf func(T) int64) {
-	id, err := strconv.ParseInt(c.Query(param), 10, 64)
-	if err != nil || id <= 0 {
-		return
-	}
-	if index := slices.IndexFunc(rows, func(row T) bool { return idOf(row) == id }); index >= 0 {
-		lq.page = int64(index)/lq.pageSize + 1
-	}
-}
-
 func listFunctions(q *store.Queries) fiber.Handler {
 	return func(c fiber.Ctx) error {
 		lq := parseListQuery(c)
+		if !sortColumns[lq.sortCol] {
+			lq.sortCol = ""
+		}
 
 		total, err := q.CountFunctions(c.Context(), lq.countParams())
 		if err != nil {
 			return serverError(c, "count functions", err)
 		}
 		params := lq.storeParams()
+		// function_id moves to the page holding the row so a client can open
+		// a just-saved row wherever it sorts. An absent or unknown id keeps
+		// the requested page.
+		if id, err := strconv.ParseInt(c.Query("function_id"), 10, 64); total > 0 && err == nil && id > 0 {
+			position, err := q.LocateFunction(c.Context(), store.LocateFunctionParams{
+				Search:         params.Search,
+				Source:         params.Source,
+				Interface:      params.Interface,
+				Category:       params.Category,
+				ExecutionRole:  params.ExecutionRole,
+				ExecutionPhase: params.ExecutionPhase,
+				SortCol:        lq.sortCol,
+				SortDesc:       lq.sortDesc,
+				FunctionID:     id,
+			})
+			if err == nil {
+				lq.page = (position-1)/lq.pageSize + 1
+			} else if !errors.Is(err, sql.ErrNoRows) {
+				return serverError(c, "locate function", err)
+			}
+		}
 		var page []store.Function
-		if lq.sortCol == "name" && !c.RequestCtx().QueryArgs().Has("function_id") {
+		if lq.sortCol == "name" {
+			// The dedicated name page keeps its cheaper key set.
 			page, err = q.ListFunctionsByNamePage(c.Context(), store.ListFunctionsByNamePageParams{
 				Search:         params.Search,
 				Source:         params.Source,
@@ -352,26 +341,22 @@ func listFunctions(q *store.Queries) fiber.Handler {
 				PageSize:       lq.pageSize,
 				PageOffset:     lq.offset(),
 			})
-			if err != nil {
-				return serverError(c, "list functions", err)
-			}
 		} else {
-			items, err := q.ListFunctions(c.Context(), params)
-			if err != nil {
-				return serverError(c, "list functions", err)
-			}
-			if cmp := sortColumns[lq.sortCol]; cmp != nil {
-				sort.SliceStable(items, func(i, j int) bool {
-					c := cmp(items[i], items[j])
-					if lq.sortDesc {
-						return c > 0
-					}
-					return c < 0
-				})
-			}
-			locateRow(c, &lq, "function_id", items, func(f store.Function) int64 { return f.ID })
-			start, end := lq.sliceBounds(len(items))
-			page = items[start:end]
+			page, err = q.ListFunctionsPage(c.Context(), store.ListFunctionsPageParams{
+				Search:         params.Search,
+				Source:         params.Source,
+				Interface:      params.Interface,
+				Category:       params.Category,
+				ExecutionRole:  params.ExecutionRole,
+				ExecutionPhase: params.ExecutionPhase,
+				SortCol:        lq.sortCol,
+				SortDesc:       lq.sortDesc,
+				PageSize:       lq.pageSize,
+				PageOffset:     lq.offset(),
+			})
+		}
+		if err != nil {
+			return serverError(c, "list functions", err)
 		}
 
 		out := make([]fiber.Map, 0, len(page))
