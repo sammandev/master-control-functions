@@ -186,7 +186,9 @@ func TestListSearchMatchesPercentAndUnderscoreLiterally(t *testing.T) {
 			wantSearchHits(t, app, tc.listPath, "%25", tc.needleMark, tc.decoyMark)
 			wantSearchHits(t, app, tc.listPath, "_", tc.needleMark, tc.decoyMark)
 			// A term mixing wildcard characters is one literal substring match:
-			// the near-match row (a _ wildcard would hit it) must stay out.
+			// neither the decoy nor the near-match row (a _ wildcard would
+			// hit it) may come back.
+			wantSearchHits(t, app, tc.listPath, tc.mixedTerm, tc.needleMark, tc.decoyMark)
 			wantSearchHits(t, app, tc.listPath, tc.mixedTerm, tc.needleMark, tc.partialMark)
 		})
 	}
