@@ -184,7 +184,7 @@ func TestTroubleshootingListBench(t *testing.T) {
 		"/api/troubleshooting?page=25&page_size=20",
 		"/api/troubleshooting?search=Guide%201&page_size=20",
 		"/api/troubleshooting?category=execution&page_size=20",
-		"/api/troubleshooting?device_name=DEVICE_3&page_size=20",
+		"/api/troubleshooting?device=DEVICE_3&page_size=20",
 		"/api/troubleshooting?error_code=ERR_7&page_size=20",
 	}
 	for _, n := range []int{10, 1000, 10000} {

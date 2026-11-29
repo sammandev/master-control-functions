@@ -51,6 +51,25 @@ func TestTroubleshootingCRUDAndMultiSolutionPerErrorCode(t *testing.T) {
 	if resp.StatusCode != 200 || !strings.Contains(listBody, `"total":3`) {
 		t.Fatalf("expected 3 guides for ERRCODE:104, got %d (%s)", resp.StatusCode, listBody)
 	}
+	// The new guide shares both the error code and the function name with the two
+	// seeded siblings; a guide matching both keys counts once, so each item
+	// reports exactly 2 related guides.
+	var list struct {
+		Items []struct {
+			RelatedCount int `json:"related_count"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal([]byte(listBody), &list); err != nil {
+		t.Fatalf("decode list: %v (%s)", err, listBody)
+	}
+	if len(list.Items) != 3 {
+		t.Fatalf("expected 3 items, got %d (%s)", len(list.Items), listBody)
+	}
+	for i, item := range list.Items {
+		if item.RelatedCount != 2 {
+			t.Fatalf("item %d related_count = %d, want 2 (%s)", i, item.RelatedCount, listBody)
+		}
+	}
 
 	var created struct {
 		ID int64 `json:"id"`
