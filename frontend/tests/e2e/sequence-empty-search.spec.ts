@@ -18,10 +18,15 @@ test('an empty Sequence catalog shows its catalog empty state', async ({ page })
 	await expect(noMatches).toBeVisible();
 
 	// % is a literal search character, so a %-only search is a real filter
-	// that matches nothing here — not an unfiltered empty catalog. Wait out
-	// the debounce so the assertions can't pass on the stale term.
+	// that matches nothing here — not an unfiltered empty catalog. Wait for
+	// the request the debounce fires so the assertions can't pass early.
+	const pctRequest = page.waitForRequest(
+		(request) =>
+			new URL(request.url()).pathname === '/api/sequences' &&
+			new URL(request.url()).searchParams.get('search') === '%'
+	);
 	await search.fill('%');
-	await page.waitForTimeout(500);
+	await pctRequest;
 	await expect(noMatches).toBeVisible();
 	await expect(emptyCatalog).toBeHidden();
 });

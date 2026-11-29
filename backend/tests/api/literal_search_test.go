@@ -23,6 +23,9 @@ type literalSearchCase struct {
 	listPath   string
 	needleMark string
 	decoyMark  string
+	// mixedTerm is a URL-encoded search term combining wildcard characters
+	// (%, _, or \\) that the needle's searched text contains literally.
+	mixedTerm string
 }
 
 // wantSearchHits asserts every row the search returns contains hit and not
@@ -63,6 +66,7 @@ func TestListSearchMatchesPercentAndUnderscoreLiterally(t *testing.T) {
 			listPath:   "/api/functions",
 			needleMark: "LITNEEDLEFN",
 			decoyMark:  "LITDECOYFN",
+			mixedTerm:  "0%25%20of%20the%20DUT_load",
 		},
 		{
 			name: "examples",
@@ -79,6 +83,7 @@ func TestListSearchMatchesPercentAndUnderscoreLiterally(t *testing.T) {
 			listPath:   "/api/examples",
 			needleMark: "DUT_load",
 			decoyMark:  "LITDECOYEX",
+			mixedTerm:  "0%25%20of%20the%20DUT_load",
 		},
 		{
 			name: "sequences",
@@ -92,6 +97,7 @@ func TestListSearchMatchesPercentAndUnderscoreLiterally(t *testing.T) {
 			listPath:   "/api/sequences",
 			needleMark: "LITNEEDLE",
 			decoyMark:  "LITDECOY",
+			mixedTerm:  "%25_",
 		},
 		{
 			name: "troubleshooting",
@@ -102,6 +108,7 @@ func TestListSearchMatchesPercentAndUnderscoreLiterally(t *testing.T) {
 			listPath:   "/api/troubleshooting",
 			needleMark: "LITNEEDLE",
 			decoyMark:  "LITDECOY",
+			mixedTerm:  "%25_",
 		},
 		{
 			name: "parameter-definitions",
@@ -114,6 +121,7 @@ func TestListSearchMatchesPercentAndUnderscoreLiterally(t *testing.T) {
 			listPath:   "/api/parameter-definitions",
 			needleMark: "LITNEEDLE",
 			decoyMark:  "LITDECOY",
+			mixedTerm:  "0%25%20of%20the%20DUT_load",
 		},
 		{
 			name: "criteria-definitions",
@@ -126,6 +134,7 @@ func TestListSearchMatchesPercentAndUnderscoreLiterally(t *testing.T) {
 			listPath:   "/api/criteria-definitions",
 			needleMark: "LITNEEDLE",
 			decoyMark:  "LITDECOY",
+			mixedTerm:  "0%25%20of%20the%20DUT_load",
 		},
 	}
 
@@ -137,6 +146,8 @@ func TestListSearchMatchesPercentAndUnderscoreLiterally(t *testing.T) {
 			// only where an _ appears. Neither may widen the search.
 			wantSearchHits(t, app, tc.listPath, "%25", tc.needleMark, tc.decoyMark)
 			wantSearchHits(t, app, tc.listPath, "_", tc.needleMark, tc.decoyMark)
+			// A term mixing wildcard characters is one literal substring match.
+			wantSearchHits(t, app, tc.listPath, tc.mixedTerm, tc.needleMark, tc.decoyMark)
 		})
 	}
 }

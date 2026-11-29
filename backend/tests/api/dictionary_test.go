@@ -434,6 +434,8 @@ func TestDictionaryPageSortOrder(t *testing.T) {
 			// %, _ and \ are literal search characters, so these no longer
 			// act as LIKE wildcards: none match the 'path\q'/'pathq' rows.
 			check(t, "page_size=1&search=%25Pa_h%5CQ%25&sort=type&order=desc&page=2", 2, 1, 0, nil)
+			check(t, "page_size=1&search=path%5Cq&sort=type&order=desc&definition_id=3&page=2", 2, 1, 1, nil)
+			check(t, "page_size=1&search=path%5Cq&sort=type&order=desc&definition_id=2&page=2", 1, 1, 1, []int64{2})
 			check(t, "page_size=2&search=%25&sort=name", 1, 2, 0, nil)
 			check(t, "page_size=2&search=pa_h&sort=name", 1, 2, 0, nil)
 			check(t, "page_size=2&search=path%5Cq&sort=name", 1, 2, 1, []int64{2})
