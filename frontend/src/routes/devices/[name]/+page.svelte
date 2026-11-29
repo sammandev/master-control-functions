@@ -50,6 +50,7 @@
 	import Pagination from '#lib/components/ui/pagination.svelte';
 	import SortHead from '#lib/components/SortHead.svelte';
 	import { nextSort, sortRows, type SortDir, type SortValue } from '#lib/table-sort.ts';
+	import { fetchAllPages } from '#lib/paging.ts';
 	import {
 		Table,
 		TableHeader,
@@ -553,17 +554,13 @@
 		fnLoading = true;
 		fnError = '';
 		try {
-			const res = await listDeviceFunctions(scope, 1, 100);
-			const items = [...res.items];
-			for (let next = 2; items.length < res.total; next++) {
-				if (!current()) return;
-				const more = await listDeviceFunctions(scope, next, 100);
-				if (!more.items.length) throw new Error('The function list changed. Please retry.');
-				items.push(...more.items);
-			}
-			if (!current()) return;
-			fnItems = items;
-			fnTotal = res.total;
+			const result = await fetchAllPages((page) => listDeviceFunctions(scope, page, 100), {
+				stale: () => !current(),
+				changedMessage: 'The function list changed. Please retry.'
+			});
+			if (result === null || !current()) return;
+			fnItems = result.items;
+			fnTotal = result.first.total;
 			fnLoaded = true;
 		} catch (e) {
 			if (!current()) return;

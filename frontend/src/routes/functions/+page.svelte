@@ -27,6 +27,7 @@
 	import Badge from '#lib/components/ui/badge.svelte';
 	import Pagination from '#lib/components/ui/pagination.svelte';
 	import { sortRows } from '#lib/table-sort.ts';
+	import { fetchAllPages } from '#lib/paging.ts';
 	import { toast } from 'svelte-sonner';
 
 	let search = $derived(routePage.url.searchParams.get('search') ?? '');
@@ -127,15 +128,12 @@
 	});
 	async function scopedFunctions(query: ListParams, scope: string, stale = () => false) {
 		const device = scope === '_global' ? '' : scope;
-		const first = await listDeviceFunctions(device, 1, 100);
-		const rows = [...first.items];
-		for (let next = 2; rows.length < first.total; next++) {
-			if (stale()) return null;
-			const more = await listDeviceFunctions(device, next, 100);
-			if (!more.items.length) throw new Error('The function list changed. Please retry.');
-			rows.push(...more.items);
-		}
-		const matches = rows.filter(
+		const result = await fetchAllPages((page) => listDeviceFunctions(device, page, 100), {
+			stale,
+			changedMessage: 'The function list changed. Please retry.'
+		});
+		if (result === null) return null;
+		const matches = result.items.filter(
 			(row) =>
 				(!query.search ||
 					`${row.name} ${row.description ?? ''}`

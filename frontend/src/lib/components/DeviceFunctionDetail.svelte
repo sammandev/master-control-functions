@@ -4,6 +4,7 @@
 	import { devicePath } from '#lib/devices.ts';
 	import SortHead from '#lib/components/SortHead.svelte';
 	import { nextSort, sortRows, type SortDir, type SortValue } from '#lib/table-sort.ts';
+	import { fetchAllPages } from '#lib/paging.ts';
 	import {
 		Copy,
 		Check,
@@ -90,14 +91,12 @@
 		kind: DeviceDefinitionKind,
 		scope: string
 	): Promise<DeviceDefinitionsResult> {
-		const result = await listDeviceDefinitions(kind, scope, 1, 100);
-		const items = [...result.items];
-		for (let next = 2; items.length < result.total; next++) {
-			const more = await listDeviceDefinitions(kind, scope, next, 100);
-			if (!more.items.length) throw new Error('The definition list changed. Please retry.');
-			items.push(...more.items);
-		}
-		return { ...result, items };
+		// No stale check: the load is aborted only by the caller discarding it.
+		const result = (await fetchAllPages(
+			(page) => listDeviceDefinitions(kind, scope, page, 100),
+			{ changedMessage: 'The definition list changed. Please retry.' }
+		))!;
+		return { ...result.first, items: result.items };
 	}
 
 	async function fields(
