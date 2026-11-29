@@ -263,6 +263,10 @@
 	}
 </script>
 
+<div class="sr-only" role="alert" aria-atomic="true">
+	{#if invalidId}Invalid Sequence id{:else if notFound}Sequence {routeId} not found{/if}
+</div>
+
 {#if invalidId || notFound}
 	<section class="sequence-missing" aria-labelledby="missing-sequence-title">
 		<div class="missing-symbol"><SearchX size={30} /></div>

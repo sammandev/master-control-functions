@@ -18,12 +18,13 @@ test('does not show a sequences link while a sequence is loading', async ({ page
 
 test('shows a clean not-found state for unknown and invalid sequence ids', async ({ page }) => {
 	for (const route of [
-		{ id: '99999', heading: 'No Sequence with id 99999' },
-		{ id: 'abc', heading: 'Invalid Sequence id' }
+		{ id: '99999', heading: 'No Sequence with id 99999', alert: 'Sequence 99999 not found' },
+		{ id: 'abc', heading: 'Invalid Sequence id', alert: 'Invalid Sequence id' }
 	]) {
 		await page.goto(`/sequences/${route.id}`);
 
 		await expect(page.getByRole('heading', { name: route.heading })).toBeVisible();
+		await expect(page.getByRole('alert')).toContainText(route.alert);
 		await expect(page.getByText('sequence not found', { exact: true })).toBeHidden();
 		await expect(page.getByRole('button', { name: 'Retry sequence' })).toBeHidden();
 		const sequenceLinks = page.getByRole('main').getByRole('link', { name: /sequences/i });
