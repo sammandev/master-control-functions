@@ -137,6 +137,17 @@ test('devices detail: a device named only by a Troubleshooting guide still opens
 	}
 });
 
+test('devices detail: a guide lookup failure warns instead of claiming not found', async ({
+	page
+}) => {
+	await page.route('**/api/troubleshooting/devices', (route) => route.abort());
+	await page.goto('/devices/GOLDEKV');
+
+	await expect(page.getByText(/Could not verify whether GOLDEKV/)).toBeVisible();
+	await expect(page.getByRole('tab', { name: 'Functions' })).toBeVisible();
+	await expect(page.getByText('Device not found')).toHaveCount(0);
+});
+
 test('devices detail: ?tab= deep-link lands on the requested tab', async ({ page, request }) => {
 	const api = await (await request.get('/api/devices')).json();
 	const wifi = api.items.find((s: DeviceSummary) => s.device_name === 'WIFI_TEST');

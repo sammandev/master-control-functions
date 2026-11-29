@@ -70,6 +70,7 @@
 	let summaries = $state<DeviceSummary[]>([]);
 	let summaryError = $state('');
 	let guideDevices = $state<string[]>([]);
+	let guideCatalogError = $state('');
 	type CatalogState = 'loading' | 'ready' | 'error';
 	let deviceCatalogState = $state<CatalogState>('loading');
 	let guideCatalogState = $state<CatalogState>('loading');
@@ -88,6 +89,12 @@
 			summary === undefined &&
 			!guideDevices.includes(device)
 	);
+	const unverifiedDevice = $derived(
+		!isGlobal &&
+			deviceCatalogState === 'ready' &&
+			summary === undefined &&
+			guideCatalogState === 'error'
+	);
 	onMount(() => {
 		void listDevices()
 			.then((result) => {
@@ -103,7 +110,8 @@
 				guideDevices = result.items;
 				guideCatalogState = 'ready';
 			})
-			.catch(() => {
+			.catch((error) => {
+				guideCatalogError = error instanceof Error ? error.message : String(error);
 				guideCatalogState = 'error';
 			});
 	});
@@ -873,6 +881,10 @@
 	</header>
 	{#if summaryError}<p class="banner-error" role="alert">
 			Device switcher unavailable: {summaryError}
+		</p>{/if}
+	{#if unverifiedDevice}<p class="banner-error" role="alert">
+			Could not verify whether {device} is used by a Troubleshooting guide, so this page may be
+			incomplete. {guideCatalogError}
 		</p>{/if}
 
 	<Tabs.Root value={tab} onValueChange={setTab}>
