@@ -286,14 +286,14 @@ FROM (
                             THEN lpad(length(ltrim(seg.m[1], '0'))::text, 12, '0') || ltrim(seg.m[1], '0')
                             ELSE seg.m[1] END,
                        '' ORDER BY seg.ord), '')
-                       FROM regexp_matches(lower(s2.name), '[0-9]+|[^0-9]+', 'g')
+                       FROM regexp_matches(lower(s2.name COLLATE "und-x-icu"), '[0-9]+|[^0-9]+', 'g')
                             WITH ORDINALITY AS seg(m, ord))
                    WHEN 'description' THEN (SELECT coalesce(string_agg(
                        CASE WHEN seg.m[1] ~ '^[0-9]'
                             THEN lpad(length(ltrim(seg.m[1], '0'))::text, 12, '0') || ltrim(seg.m[1], '0')
                             ELSE seg.m[1] END,
                        '' ORDER BY seg.ord), '')
-                       FROM regexp_matches(lower(s2.description), '[0-9]+|[^0-9]+', 'g')
+                       FROM regexp_matches(lower(s2.description COLLATE "und-x-icu"), '[0-9]+|[^0-9]+', 'g')
                             WITH ORDINALITY AS seg(m, ord))
                    WHEN 'updated_at' THEN s2.updated_at END
          END) COLLATE "C",
@@ -305,14 +305,14 @@ FROM (
                             THEN lpad(length(ltrim(seg.m[1], '0'))::text, 12, '0') || ltrim(seg.m[1], '0')
                             ELSE seg.m[1] END,
                        '' ORDER BY seg.ord), '')
-                       FROM regexp_matches(lower(s2.name), '[0-9]+|[^0-9]+', 'g')
+                       FROM regexp_matches(lower(s2.name COLLATE "und-x-icu"), '[0-9]+|[^0-9]+', 'g')
                             WITH ORDINALITY AS seg(m, ord))
                    WHEN 'description' THEN (SELECT coalesce(string_agg(
                        CASE WHEN seg.m[1] ~ '^[0-9]'
                             THEN lpad(length(ltrim(seg.m[1], '0'))::text, 12, '0') || ltrim(seg.m[1], '0')
                             ELSE seg.m[1] END,
                        '' ORDER BY seg.ord), '')
-                       FROM regexp_matches(lower(s2.description), '[0-9]+|[^0-9]+', 'g')
+                       FROM regexp_matches(lower(s2.description COLLATE "und-x-icu"), '[0-9]+|[^0-9]+', 'g')
                             WITH ORDINALITY AS seg(m, ord))
                    WHEN 'updated_at' THEN s2.updated_at END
          END) COLLATE "C" DESC,
@@ -336,14 +336,14 @@ ORDER BY
                         THEN lpad(length(ltrim(seg.m[1], '0'))::text, 12, '0') || ltrim(seg.m[1], '0')
                         ELSE seg.m[1] END,
                    '' ORDER BY seg.ord), '')
-                   FROM regexp_matches(lower(s.name), '[0-9]+|[^0-9]+', 'g')
+                   FROM regexp_matches(lower(s.name COLLATE "und-x-icu"), '[0-9]+|[^0-9]+', 'g')
                         WITH ORDINALITY AS seg(m, ord))
                WHEN 'description' THEN (SELECT coalesce(string_agg(
                    CASE WHEN seg.m[1] ~ '^[0-9]'
                         THEN lpad(length(ltrim(seg.m[1], '0'))::text, 12, '0') || ltrim(seg.m[1], '0')
                         ELSE seg.m[1] END,
                    '' ORDER BY seg.ord), '')
-                   FROM regexp_matches(lower(s.description), '[0-9]+|[^0-9]+', 'g')
+                   FROM regexp_matches(lower(s.description COLLATE "und-x-icu"), '[0-9]+|[^0-9]+', 'g')
                         WITH ORDINALITY AS seg(m, ord))
                WHEN 'updated_at' THEN s.updated_at END
      END) COLLATE "C",
@@ -355,14 +355,14 @@ ORDER BY
                         THEN lpad(length(ltrim(seg.m[1], '0'))::text, 12, '0') || ltrim(seg.m[1], '0')
                         ELSE seg.m[1] END,
                    '' ORDER BY seg.ord), '')
-                   FROM regexp_matches(lower(s.name), '[0-9]+|[^0-9]+', 'g')
+                   FROM regexp_matches(lower(s.name COLLATE "und-x-icu"), '[0-9]+|[^0-9]+', 'g')
                         WITH ORDINALITY AS seg(m, ord))
                WHEN 'description' THEN (SELECT coalesce(string_agg(
                    CASE WHEN seg.m[1] ~ '^[0-9]'
                         THEN lpad(length(ltrim(seg.m[1], '0'))::text, 12, '0') || ltrim(seg.m[1], '0')
                         ELSE seg.m[1] END,
                    '' ORDER BY seg.ord), '')
-                   FROM regexp_matches(lower(s.description), '[0-9]+|[^0-9]+', 'g')
+                   FROM regexp_matches(lower(s.description COLLATE "und-x-icu"), '[0-9]+|[^0-9]+', 'g')
                         WITH ORDINALITY AS seg(m, ord))
                WHEN 'updated_at' THEN s.updated_at END
      END) COLLATE "C" DESC,
