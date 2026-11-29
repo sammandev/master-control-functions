@@ -24,7 +24,7 @@
 	let loadError = $state('');
 	let search = $state('');
 	let searchDebounced = $state('');
-	const hasSearchFilter = $derived(searchDebounced.replaceAll('%', '') !== '');
+	const hasSearchFilter = $derived(searchDebounced !== '');
 	let page = $state(1);
 	let pageSize = $state(20);
 	// '' keeps the API's default (name) order until a header is clicked.

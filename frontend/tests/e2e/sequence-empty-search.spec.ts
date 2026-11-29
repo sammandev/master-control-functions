@@ -17,9 +17,13 @@ test('an empty Sequence catalog shows its catalog empty state', async ({ page })
 	await search.fill('does-not-match-any-sequence');
 	await expect(noMatches).toBeVisible();
 
+	// % is a literal search character, so a %-only search is a real filter
+	// that matches nothing here — not an unfiltered empty catalog. Wait out
+	// the debounce so the assertions can't pass on the stale term.
 	await search.fill('%');
-	await expect(emptyCatalog).toBeVisible();
-	await expect(noMatches).toBeHidden();
+	await page.waitForTimeout(500);
+	await expect(noMatches).toBeVisible();
+	await expect(emptyCatalog).toBeHidden();
 });
 
 test('a settled search with no Sequence matches does not look like an empty catalog', async ({

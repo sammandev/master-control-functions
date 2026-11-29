@@ -236,13 +236,16 @@ func serverError(c fiber.Ctx, action string, err error) error {
 
 // likePattern wraps the search term for a substring LIKE match. PostgreSQL
 // uses backslash as LIKE's default escape character, so a literal backslash
-// is doubled. User-supplied % is stripped; _ remains a single-character wildcard.
+// is doubled and % and _ are escaped: every search term matches literally.
 func likePattern(search string) string {
-	cleaned := strings.ReplaceAll(strings.TrimSpace(search), "%", "")
-	if cleaned == "" {
+	term := strings.TrimSpace(search)
+	if term == "" {
 		return ""
 	}
-	return "%" + strings.ReplaceAll(cleaned, `\`, `\\`) + "%"
+	term = strings.ReplaceAll(term, `\`, `\\`)
+	term = strings.ReplaceAll(term, `%`, `\%`)
+	term = strings.ReplaceAll(term, `_`, `\_`)
+	return "%" + term + "%"
 }
 
 // listQuery holds the parsed list query-string parameters.
