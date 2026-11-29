@@ -26,6 +26,11 @@ type literalSearchCase struct {
 	// mixedTerm is a URL-encoded search term combining wildcard characters
 	// (%, _, or \\) that the needle's searched text contains literally.
 	mixedTerm string
+	// partialSeed adds a near-match row: it contains % but not _, so a
+	// literal mixedTerm misses it while a _ wildcard would hit it. The
+	// miss assertion for mixedTerm uses partialMark instead of decoyMark.
+	partialSeed func(t *testing.T, app *fiber.App)
+	partialMark string
 }
 
 // wantSearchHits asserts every row the search returns contains hit and not
@@ -67,6 +72,11 @@ func TestListSearchMatchesPercentAndUnderscoreLiterally(t *testing.T) {
 			needleMark: "LITNEEDLEFN",
 			decoyMark:  "LITDECOYFN",
 			mixedTerm:  "0%25%20of%20the%20DUT_load",
+			partialSeed: func(t *testing.T, app *fiber.App) {
+				postOrFail(t, app, "/api/functions",
+					`{"source":"DLL","interface":"TELNET","name":"LITPARTFN","description":"0% of the DUTXload"}`)
+			},
+			partialMark: "DUTXload",
 		},
 		{
 			name: "examples",
@@ -84,6 +94,13 @@ func TestListSearchMatchesPercentAndUnderscoreLiterally(t *testing.T) {
 			needleMark: "DUT_load",
 			decoyMark:  "LITDECOYEX",
 			mixedTerm:  "0%25%20of%20the%20DUT_load",
+			partialSeed: func(t *testing.T, app *fiber.App) {
+				postOrFail(t, app, "/api/functions",
+					`{"source":"DLL","interface":"TELNET","name":"LITPARTEX"}`)
+				postOrFail(t, app, "/api/examples",
+					`{"function_source":"DLL","function_name":"LITPARTEX","device_name":"","script":"DLLX|H|C=3","meaning":"0% of the DUTXload"}`)
+			},
+			partialMark: "DUTXload",
 		},
 		{
 			name: "sequences",
@@ -98,6 +115,11 @@ func TestListSearchMatchesPercentAndUnderscoreLiterally(t *testing.T) {
 			needleMark: "LITNEEDLE",
 			decoyMark:  "LITDECOY",
 			mixedTerm:  "%25_",
+			partialSeed: func(t *testing.T, app *fiber.App) {
+				postOrFail(t, app, "/api/sequences",
+					`{"name":"LITPARTIAL %X SEQ","description":"d","steps":[`+literalStep+`]}`)
+			},
+			partialMark: "LITPARTIAL",
 		},
 		{
 			name: "troubleshooting",
@@ -109,6 +131,10 @@ func TestListSearchMatchesPercentAndUnderscoreLiterally(t *testing.T) {
 			needleMark: "LITNEEDLE",
 			decoyMark:  "LITDECOY",
 			mixedTerm:  "%25_",
+			partialSeed: func(t *testing.T, app *fiber.App) {
+				postOrFail(t, app, "/api/troubleshooting", `{"title":"LITPARTIAL %X guide","category":"measurement","severity":"critical","device_name":"wifi_test","function_name":"MAINFLOW","error_code":"ERRCODE:912","symptom":"plain text","root_cause":"plain text","steps":[{"title":"s","instruction":"i","script_snippet":"","verification":"v"}]}`)
+			},
+			partialMark: "LITPARTIAL",
 		},
 		{
 			name: "parameter-definitions",
@@ -122,6 +148,11 @@ func TestListSearchMatchesPercentAndUnderscoreLiterally(t *testing.T) {
 			needleMark: "LITNEEDLE",
 			decoyMark:  "LITDECOY",
 			mixedTerm:  "0%25%20of%20the%20DUT_load",
+			partialSeed: func(t *testing.T, app *fiber.App) {
+				postOrFail(t, app, "/api/parameter-definitions",
+					`{"name":"LITPARTIAL P","description":"0% of the DUTXload","type":"int","cardinality":"SINGLE"}`)
+			},
+			partialMark: "DUTXload",
 		},
 		{
 			name: "criteria-definitions",
@@ -135,6 +166,11 @@ func TestListSearchMatchesPercentAndUnderscoreLiterally(t *testing.T) {
 			needleMark: "LITNEEDLE",
 			decoyMark:  "LITDECOY",
 			mixedTerm:  "0%25%20of%20the%20DUT_load",
+			partialSeed: func(t *testing.T, app *fiber.App) {
+				postOrFail(t, app, "/api/criteria-definitions",
+					`{"name":"LITPARTIAL C","description":"0% of the DUTXload","type":"int","cardinality":"SINGLE"}`)
+			},
+			partialMark: "DUTXload",
 		},
 	}
 
@@ -142,12 +178,16 @@ func TestListSearchMatchesPercentAndUnderscoreLiterally(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			app, _ := newLinksTestApp(t)
 			tc.seed(t, app)
+			if tc.partialSeed != nil {
+				tc.partialSeed(t, app)
+			}
 			// A literal % term is only a match where a % appears; a literal _
 			// only where an _ appears. Neither may widen the search.
 			wantSearchHits(t, app, tc.listPath, "%25", tc.needleMark, tc.decoyMark)
 			wantSearchHits(t, app, tc.listPath, "_", tc.needleMark, tc.decoyMark)
-			// A term mixing wildcard characters is one literal substring match.
-			wantSearchHits(t, app, tc.listPath, tc.mixedTerm, tc.needleMark, tc.decoyMark)
+			// A term mixing wildcard characters is one literal substring match:
+			// the near-match row (a _ wildcard would hit it) must stay out.
+			wantSearchHits(t, app, tc.listPath, tc.mixedTerm, tc.needleMark, tc.partialMark)
 		})
 	}
 }
