@@ -26,12 +26,19 @@ sudo docker run -d --name "$CONTAINER" \
 	-p "127.0.0.1::5432" postgres:16 >/dev/null
 PORT="$(sudo docker port "$CONTAINER" 5432 | awk -F: 'NR==1{print $NF}')"
 export TEST_DATABASE_URL="postgresql://ptb:devpass@127.0.0.1:${PORT}/bench?sslmode=disable"
+ready=0
 for i in $(seq 1 30); do
-	if sudo docker exec "$CONTAINER" pg_isready -U ptb -d bench >/dev/null 2>&1; then
+	# Probe TCP, not the container's Unix socket, and fail if it never comes up.
+	if sudo docker exec "$CONTAINER" pg_isready -h 127.0.0.1 -p 5432 -U ptb -d bench >/dev/null 2>&1; then
+		ready=1
 		break
 	fi
 	sleep 1
 done
+if [ "$ready" -ne 1 ]; then
+	echo "postgres did not accept TCP connections" >&2
+	exit 1
+fi
 echo "== postgres ready on 127.0.0.1:${PORT} =="
 
 run_bench() {
@@ -39,7 +46,7 @@ run_bench() {
 	echo
 	echo "===== ${label} ====="
 	(cd "$dir/backend" && LIST_PAGING_BENCH=1 \
-		go test -count=1 ./tests/api -run TestTroubleshootingListBench -v 2>&1 | grep -E "BENCH|FAIL|ok  ")
+		go test -count=1 ./tests/api -run TestTroubleshootingListBench -v 2>&1 | grep -Ei "BENCH|fail|ok  |panic|error")
 }
 
 BRANCH="$(git -C "$ROOT" branch --show-current)"
