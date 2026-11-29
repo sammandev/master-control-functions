@@ -36,6 +36,7 @@
 	let loading = $state(true);
 	let actionError = $state('');
 	let notFound = $state(false);
+	let announcement = $state('');
 
 	// ---- emission ----------------------------------------------------------
 	let emit = $state<EmitResult | null>(null);
@@ -65,6 +66,12 @@
 	let editNote = $state('');
 	let stepError = $state('');
 	let stepWritePending = $state(false);
+	$effect(() => {
+		if (invalidId) announcement = 'Invalid Sequence id';
+		else if (notFound) announcement = `Sequence ${routeId} not found`;
+		else announcement = '';
+	});
+
 	$effect(() => {
 		if (!invalidId) load(seqId);
 	});
@@ -264,7 +271,7 @@
 </script>
 
 <div class="sr-only sequence-announcer" aria-live="assertive" aria-atomic="true">
-	{#if invalidId}Invalid Sequence id{:else if notFound}Sequence {routeId} not found{/if}
+	{announcement}
 </div>
 
 {#if invalidId || notFound}
