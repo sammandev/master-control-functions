@@ -6,7 +6,6 @@
 	import Button from '#lib/components/ui/button.svelte';
 	import Input from '#lib/components/ui/input.svelte';
 	import DeviceDefinitionDetail from '#lib/components/DeviceDefinitionDetail.svelte';
-	import DefinitionDialog from '#lib/components/DefinitionDialog.svelte';
 	import Pagination from '#lib/components/ui/pagination.svelte';
 	import SortHead from '#lib/components/SortHead.svelte';
 	import {
@@ -22,7 +21,11 @@
 	// paging, the detail pane and the shared dictionary dialog prefilled and
 	// locked to the device in context (ticket 05). All state lives in the
 	// DeviceDefinitionSection instance so it survives the tab unmounting.
-	let { section, device }: { section: DeviceDefinitionSection; device: string } = $props();
+	let {
+		section,
+		device,
+		onadd
+	}: { section: DeviceDefinitionSection; device: string; onadd: () => void } = $props();
 
 	const noun = $derived(section.kind === 'parameters' ? 'parameter' : 'criteria');
 	const title = $derived(
@@ -31,8 +34,6 @@
 	const definitionKind: DefinitionKind = $derived(
 		section.kind === 'parameters' ? 'parameter-definitions' : 'criteria-definitions'
 	);
-
-	let dialogOpen = $state(false);
 
 	function selectDefinitionFromRow(event: MouseEvent, id: number) {
 		if (event.target instanceof Element && event.target.closest('button, a')) return;
@@ -73,7 +74,7 @@
 						placeholder="Search name, type or value"
 					/>
 				</div>
-				<Button onclick={() => (dialogOpen = true)}
+				<Button onclick={onadd}
 					><Plus data-icon="inline-start" /> Add {noun} definition</Button
 				>
 			</div>
@@ -262,14 +263,6 @@
 	</div>
 </div>
 
-<DefinitionDialog
-	bind:open={dialogOpen}
-	kind={definitionKind}
-	{title}
-	prefillDevice={device}
-	lockDevice
-	onsaved={(row) => section.refreshDefinitions(row)}
-/>
 
 <style>
 	.definition-browser {

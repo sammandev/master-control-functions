@@ -39,7 +39,9 @@
 	import DevicePicker from '#lib/components/DevicePicker.svelte';
 	import DeviceFunctionDetail from '#lib/components/DeviceFunctionDetail.svelte';
 	import DeviceDefinitionsPanel from '#lib/components/DeviceDefinitionsPanel.svelte';
+	import DefinitionDialog from '#lib/components/DefinitionDialog.svelte';
 	import { DeviceDefinitionSection } from '#lib/device-definition-section.svelte.ts';
+	import type { DefinitionKind } from '#lib/definitions.ts';
 	import FunctionDialog from '#lib/components/FunctionDialog.svelte';
 	import ExampleDialog from '#lib/components/ExampleDialog.svelte';
 	import AlertDialog from '#lib/components/ui/alert-dialog.svelte';
@@ -250,6 +252,22 @@
 			summaryError = error instanceof Error ? error.message : String(error);
 		}
 	}
+	// The Parameters and Criteria tabs share one dictionary dialog at page
+	// level, so a draft survives tab history navigation while it is open
+	// (ticket 05); each panel's Add button picks its kind first.
+	let defDialogOpen = $state(false);
+	let defTab = $state<'parameters' | 'criteria'>('parameters');
+
+	const DEF_KIND: Record<'parameters' | 'criteria', DefinitionKind> = {
+		parameters: 'parameter-definitions',
+		criteria: 'criteria-definitions'
+	};
+
+	function openDefDialog(next: 'parameters' | 'criteria') {
+		defTab = next;
+		defDialogOpen = true;
+	}
+
 	const defSections = {
 		parameters: new DeviceDefinitionSection('parameters', {
 			getDevice: () => device,
@@ -632,11 +650,11 @@
 		</Tabs.Content>
 
 		<Tabs.Content value="parameters">
-			<DeviceDefinitionsPanel section={defSections.parameters} {device} />
+			<DeviceDefinitionsPanel section={defSections.parameters} {device} onadd={() => openDefDialog('parameters')} />
 		</Tabs.Content>
 
 		<Tabs.Content value="criteria">
-			<DeviceDefinitionsPanel section={defSections.criteria} {device} />
+			<DeviceDefinitionsPanel section={defSections.criteria} {device} onadd={() => openDefDialog('criteria')} />
 		</Tabs.Content>
 
 		<Tabs.Content value="examples">
@@ -805,6 +823,15 @@
 		}}
 	/>{/if}
 
+
+<DefinitionDialog
+	bind:open={defDialogOpen}
+	kind={DEF_KIND[defTab]}
+	title={defTab === 'parameters' ? 'Parameter Definitions' : 'Criteria Definitions'}
+	prefillDevice={device}
+	lockDevice
+	onsaved={(row) => defSections[defTab].refreshDefinitions(row)}
+/>
 
 <style>
 	.section-toolbar {
