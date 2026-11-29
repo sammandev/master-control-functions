@@ -62,13 +62,18 @@
 	const COUNT_COLUMNS: {
 		key: 'functions' | 'parameters' | 'criteria' | 'examples';
 		tab: string;
-		label: string;
+		singular: string;
+		plural: string;
 	}[] = [
-		{ key: 'functions', tab: 'functions', label: 'functions' },
-		{ key: 'parameters', tab: 'parameters', label: 'parameters' },
-		{ key: 'criteria', tab: 'criteria', label: 'criteria' },
-		{ key: 'examples', tab: 'examples', label: 'examples' }
+		{ key: 'functions', tab: 'functions', singular: 'function', plural: 'functions' },
+		{ key: 'parameters', tab: 'parameters', singular: 'parameter', plural: 'parameters' },
+		{ key: 'criteria', tab: 'criteria', singular: 'criterion', plural: 'criteria' },
+		{ key: 'examples', tab: 'examples', singular: 'example', plural: 'examples' }
 	];
+
+	function countLabel(col: (typeof COUNT_COLUMNS)[number], count: number) {
+		return count === 1 ? col.singular : col.plural;
+	}
 
 	const DEVICE_SORT_KEYS: Record<
 		string,
@@ -225,7 +230,7 @@
 				{ value: 'device', label: 'Device name' },
 				...COUNT_COLUMNS.map((col) => ({
 					value: col.key,
-					label: col.label[0].toUpperCase() + col.label.slice(1)
+					label: col.plural[0].toUpperCase() + col.plural.slice(1)
 				}))
 			]}
 		/>
@@ -309,8 +314,8 @@
 							href={resolve(`/devices/[name]?tab=${col.tab}`, {
 								name: devicePath(row.device_name)
 							})}
-							aria-label={`${row[col.key]} ${col.label}`}
-							><strong>{row[col.key]}</strong><span>{col.label}</span></a
+							aria-label={`${row[col.key]} ${countLabel(col, row[col.key])}`}
+							><strong>{row[col.key]}</strong><span>{countLabel(col, row[col.key])}</span></a
 						>{/each}
 				</div>
 			</article>
@@ -339,8 +344,8 @@
 				<div class="tile-counts">
 					{#each COUNT_COLUMNS as col (col.key)}<a
 							href={resolve(`/devices/[name]?tab=${col.tab}`, { name: '_global' })}
-							aria-label={`${global[col.key]} ${col.label}`}
-							><strong>{global[col.key]}</strong><span>{col.label}</span></a
+							aria-label={`${global[col.key]} ${countLabel(col, global[col.key])}`}
+							><strong>{global[col.key]}</strong><span>{countLabel(col, global[col.key])}</span></a
 						>{/each}
 				</div>
 			</section>
@@ -591,7 +596,7 @@
 	}
 	.tile-counts {
 		display: grid;
-		grid-template-columns: repeat(4, minmax(0, 1fr));
+		grid-template-columns: repeat(auto-fit, minmax(76px, 1fr));
 		gap: 8px;
 		margin-top: auto;
 		padding-top: 14px;
@@ -603,7 +608,7 @@
 		flex-direction: column;
 		font-size: 11px;
 		min-height: 44px;
-		overflow-wrap: anywhere;
+		overflow-wrap: break-word;
 		text-decoration: none;
 		border-radius: 4px;
 		padding: 4px;
@@ -620,6 +625,7 @@
 	.tile-counts span {
 		color: var(--muted-foreground);
 		text-transform: capitalize;
+		overflow-wrap: normal;
 	}
 	a:focus-visible {
 		outline: 2px solid var(--ring);
