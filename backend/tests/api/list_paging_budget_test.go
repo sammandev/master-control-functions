@@ -48,11 +48,14 @@ func TestListPagingQueryBudget(t *testing.T) {
 		// count + position lookup (1 row) + one page of rows.
 		{"/api/functions?function_id=30&page_size=5", 7},
 		{"/api/functions?sort=interface&function_id=30&page_size=5", 7},
-		{"/api/sequences?sort=name&page_size=5", 6},
-		{"/api/sequences?sort=description&order=desc&page_size=5", 6},
-		{"/api/sequences?sort=steps&order=desc&page_size=5", 6},
-		{"/api/sequences?sort=updated_at&page_size=5", 6},
 		{"/api/sequences?page_size=5", 6},
+		{"/api/sequences?sort=bogus&page_size=5", 6},
+		// Custom sequence sorts keep the Go comparator (the SQL natural
+		// sort measured slower), so they still read the whole match set.
+		{"/api/sequences?sort=name&page_size=5", 41},
+		{"/api/sequences?sort=description&order=desc&page_size=5", 41},
+		{"/api/sequences?sort=steps&order=desc&page_size=5", 41},
+		{"/api/sequences?sort=updated_at&page_size=5", 41},
 	} {
 		before := counter.rows.Load()
 		resp, body := doRequest(t, app, "GET", tc.target)

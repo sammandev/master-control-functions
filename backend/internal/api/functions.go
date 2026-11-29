@@ -327,18 +327,34 @@ func listFunctions(q *store.Queries) fiber.Handler {
 				return serverError(c, "locate function", err)
 			}
 		}
-		page, err := q.ListFunctionsPage(c.Context(), store.ListFunctionsPageParams{
-			Search:         params.Search,
-			Source:         params.Source,
-			Interface:      params.Interface,
-			Category:       params.Category,
-			ExecutionRole:  params.ExecutionRole,
-			ExecutionPhase: params.ExecutionPhase,
-			SortCol:        lq.sortCol,
-			SortDesc:       lq.sortDesc,
-			PageSize:       lq.pageSize,
-			PageOffset:     lq.offset(),
-		})
+		var page []store.Function
+		if lq.sortCol == "name" {
+			// The dedicated name page keeps its cheaper key set.
+			page, err = q.ListFunctionsByNamePage(c.Context(), store.ListFunctionsByNamePageParams{
+				Search:         params.Search,
+				Source:         params.Source,
+				Interface:      params.Interface,
+				Category:       params.Category,
+				ExecutionRole:  params.ExecutionRole,
+				ExecutionPhase: params.ExecutionPhase,
+				SortDesc:       lq.sortDesc,
+				PageSize:       lq.pageSize,
+				PageOffset:     lq.offset(),
+			})
+		} else {
+			page, err = q.ListFunctionsPage(c.Context(), store.ListFunctionsPageParams{
+				Search:         params.Search,
+				Source:         params.Source,
+				Interface:      params.Interface,
+				Category:       params.Category,
+				ExecutionRole:  params.ExecutionRole,
+				ExecutionPhase: params.ExecutionPhase,
+				SortCol:        lq.sortCol,
+				SortDesc:       lq.sortDesc,
+				PageSize:       lq.pageSize,
+				PageOffset:     lq.offset(),
+			})
+		}
 		if err != nil {
 			return serverError(c, "list functions", err)
 		}
