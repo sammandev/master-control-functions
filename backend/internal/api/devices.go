@@ -354,11 +354,11 @@ func deviceFunctions(q *store.Queries) fiber.Handler {
 			Device:          device,
 			Search:          nullStrPtr(&lq.search),
 			SearchAll:       nullStrPtr(&searchAll),
-			Source:          nullStrPtr(lq.filters["source"]),
-			InterfaceFilter: nullStrPtr(lq.filters["interface"]),
-			Category:        nullStrPtr(lq.filters["category"]),
-			ExecutionRole:   nullStrPtr(lq.filters["execution_role"]),
-			ExecutionPhase:  nullStrPtr(lq.filters["execution_phase"]),
+			Source:          rawNullStr(lq.filters["source"]),
+			InterfaceFilter: rawNullStr(lq.filters["interface"]),
+			Category:        rawNullStr(lq.filters["category"]),
+			ExecutionRole:   rawNullStr(lq.filters["execution_role"]),
+			ExecutionPhase:  rawNullStr(lq.filters["execution_phase"]),
 		}
 		total, err := q.CountFunctionsByDeviceScope(c.Context(), store.CountFunctionsByDeviceScopeParams{
 			Device:          match.Device,

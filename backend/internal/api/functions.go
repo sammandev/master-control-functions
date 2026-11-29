@@ -240,8 +240,10 @@ type listQuery struct {
 
 func parseListQuery(c fiber.Ctx) listQuery {
 	lq := listQuery{search: c.Query("search"), filters: map[string]*string{}, page: 1, pageSize: 20}
+	// Filter values stay verbatim: the former client-side filter compared
+	// the raw query value, so padded stored values must keep their padding.
 	for _, f := range []string{"source", "interface", "category", "execution_role", "execution_phase"} {
-		if v := strings.TrimSpace(c.Query(f)); v != "" {
+		if v := c.Query(f); v != "" {
 			lq.filters[f] = &v
 		}
 	}
@@ -275,23 +277,32 @@ func (lq listQuery) offset() int64 {
 func (lq *listQuery) storeParams() store.ListFunctionsParams {
 	return store.ListFunctionsParams{
 		Search:         nullStrPtr(&lq.search),
-		Source:         nullStrPtr(lq.filters["source"]),
-		Interface:      nullStrPtr(lq.filters["interface"]),
-		Category:       nullStrPtr(lq.filters["category"]),
-		ExecutionRole:  nullStrPtr(lq.filters["execution_role"]),
-		ExecutionPhase: nullStrPtr(lq.filters["execution_phase"]),
+		Source:         rawNullStr(lq.filters["source"]),
+		Interface:      rawNullStr(lq.filters["interface"]),
+		Category:       rawNullStr(lq.filters["category"]),
+		ExecutionRole:  rawNullStr(lq.filters["execution_role"]),
+		ExecutionPhase: rawNullStr(lq.filters["execution_phase"]),
 	}
 }
 
 func (lq *listQuery) countParams() store.CountFunctionsParams {
 	return store.CountFunctionsParams{
 		Search:         nullStrPtr(&lq.search),
-		Source:         nullStrPtr(lq.filters["source"]),
-		Interface:      nullStrPtr(lq.filters["interface"]),
-		Category:       nullStrPtr(lq.filters["category"]),
-		ExecutionRole:  nullStrPtr(lq.filters["execution_role"]),
-		ExecutionPhase: nullStrPtr(lq.filters["execution_phase"]),
+		Source:         rawNullStr(lq.filters["source"]),
+		Interface:      rawNullStr(lq.filters["interface"]),
+		Category:       rawNullStr(lq.filters["category"]),
+		ExecutionRole:  rawNullStr(lq.filters["execution_role"]),
+		ExecutionPhase: rawNullStr(lq.filters["execution_phase"]),
 	}
+}
+
+// rawNullStr keeps a filter value verbatim, padding included; nil stays
+// NULL. nullStrPtr would trim it back off.
+func rawNullStr(p *string) sql.NullString {
+	if p == nil {
+		return sql.NullString{}
+	}
+	return sql.NullString{String: *p, Valid: true}
 }
 
 func listFunctions(q *store.Queries) fiber.Handler {
