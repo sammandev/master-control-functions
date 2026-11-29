@@ -2993,7 +2993,7 @@ test('Device directory preserves sort, count links and create/delete workflows',
 	await page.getByRole('textbox', { name: 'Search devices' }).fill('gold');
 	await expect(page.getByRole('article')).toHaveCount(1);
 	await expect(page.getByRole('region', { name: 'Global definitions' })).toBeVisible();
-	await page.getByRole('article').getByRole('link', { name: '1 parameters' }).click();
+	await page.getByRole('article').getByRole('link', { name: '1 parameter' }).click();
 	await expect(page).toHaveURL(/\/devices\/GOLDENKV\?tab=parameters$/);
 	await expect(page.getByRole('tab', { name: 'Parameters', exact: true })).toHaveAttribute(
 		'aria-selected',
