@@ -482,6 +482,7 @@
 		deviceRevision++;
 		copiedExample = null;
 		deviceCopyStatus = '';
+		clearTimeout(fnSearchTimer);
 		fnItems = [];
 		fnTotal = 0;
 		fnScopeTotal = 0;
@@ -583,7 +584,10 @@
 			fnTotal = result.total;
 			if (!fnTerm) fnScopeTotal = result.total;
 			fnSelected = result.selected ?? null;
-			fnRequestedId = Number.isSafeInteger(bookmark) && bookmark > 0 ? bookmark : 0;
+			// Record the raw bookmark, not just the integer selected_id sent:
+			// a fractional value still satisfies the reload guard's `id > 0`,
+			// so recording 0 would refetch forever.
+			fnRequestedId = bookmark > 0 ? bookmark : 0;
 			fnLoaded = true;
 		} catch (e) {
 			if (!current()) return;
