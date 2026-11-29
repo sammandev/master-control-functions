@@ -11,6 +11,7 @@
 		Blocks,
 		Layers,
 		CircleHelp,
+		SearchX,
 		Search,
 		ChevronRight,
 		RefreshCw,
@@ -31,6 +32,7 @@
 		type DeviceFunctionRow,
 		type DeviceDefinitionRow
 	} from '#lib/devices.ts';
+	import { listTroubleshootingDevices } from '#lib/troubleshooting.ts';
 	import { deleteExample, listExampleMatches, listExamples, type ExampleRow } from '#lib/examples.ts';
 	import type { DefinitionKind, DefinitionRow } from '#lib/definitions.ts';
 	import Breadcrumb from '#lib/components/ui/breadcrumb.svelte';
@@ -67,14 +69,42 @@
 	let deviceRevision = 0;
 	let summaries = $state<DeviceSummary[]>([]);
 	let summaryError = $state('');
+	let guideDevices = $state<string[]>([]);
+	type CatalogState = 'loading' | 'ready' | 'error';
+	let deviceCatalogState = $state<CatalogState>('loading');
+	let guideCatalogState = $state<CatalogState>('loading');
 	const summary = $derived(summaries.find((item) => item.device_name === device));
+	const checkingDevice = $derived(
+		!isGlobal &&
+			(deviceCatalogState === 'loading' ||
+				(deviceCatalogState === 'ready' &&
+					summary === undefined &&
+					guideCatalogState === 'loading'))
+	);
+	const unknownDevice = $derived(
+		!isGlobal &&
+			deviceCatalogState === 'ready' &&
+			guideCatalogState === 'ready' &&
+			summary === undefined &&
+			!guideDevices.includes(device)
+	);
 	onMount(() => {
 		void listDevices()
 			.then((result) => {
 				summaries = result.items;
+				deviceCatalogState = 'ready';
 			})
 			.catch((error) => {
 				summaryError = error instanceof Error ? error.message : String(error);
+				deviceCatalogState = 'error';
+			});
+		void listTroubleshootingDevices()
+			.then((result) => {
+				guideDevices = result.items;
+				guideCatalogState = 'ready';
+			})
+			.catch(() => {
+				guideCatalogState = 'error';
 			});
 	});
 
@@ -741,9 +771,11 @@
 	}
 </script>
 
-<svelte:head
-	><title>{device || 'Global'} | Devices | MasterControl Functions Database</title></svelte:head
->
+<svelte:head>
+	<title
+		>{unknownDevice ? 'Device not found' : device || 'Global'} | Devices | MasterControl Functions Database</title
+	>
+</svelte:head>
 
 {#snippet defToolbar(
 	next: 'parameters' | 'criteria',
@@ -781,7 +813,27 @@
 <div class="device-workspace">
 	<Breadcrumb items={[{ label: 'Devices', href: resolve('devices') }, { label: label(device) }]} />
 
-	<header class="device-heading">
+	{#if checkingDevice}
+		<section class="device-missing" role="status" aria-live="polite">
+			<div class="missing-symbol"><SearchX size={30} /></div>
+			<p class="missing-kicker">Devices</p>
+			<h1>Checking device…</h1>
+		</section>
+	{:else if unknownDevice}
+		<section class="device-missing" aria-labelledby="missing-device-title">
+			<div class="missing-symbol"><SearchX size={30} /></div>
+			<p class="missing-kicker">Device not found</p>
+			<h1 id="missing-device-title">No Device named <span>{device}</span></h1>
+			<p class="missing-copy">
+				This name is not registered, and no Function, definition, Example, or Troubleshooting
+				guide uses it. Check the spelling or choose an existing Device.
+			</p>
+			<a class="missing-action" href={resolve('devices')}
+				>Browse devices <ChevronRight size={16} /></a
+			>
+		</section>
+	{:else}
+		<header class="device-heading">
 		<div class="device-identity">
 			<div
 				class="device-symbol"
@@ -1469,6 +1521,7 @@
 			<p role="status" class="text-muted-foreground text-sm">{deviceCopyStatus}</p>
 		</Tabs.Content>
 	</Tabs.Root>
+	{/if}
 </div>
 
 <ExampleDialog
@@ -1704,6 +1757,80 @@
 	.device-workspace {
 		min-width: 0;
 	}
+	.device-missing {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		max-width: 680px;
+		margin: 72px auto 96px;
+		padding: 48px 56px;
+		border: 1px solid var(--border);
+		border-radius: 8px;
+		background: var(--card);
+		box-shadow: 0 18px 44px color-mix(in srgb, var(--foreground) 5%, transparent);
+		text-align: center;
+	}
+	.missing-symbol {
+		display: grid;
+		place-items: center;
+		width: 64px;
+		height: 64px;
+		margin-bottom: 20px;
+		border: 1px solid color-mix(in srgb, var(--device-accent) 18%, var(--border));
+		border-radius: 8px;
+		background: var(--device-soft);
+		color: var(--device-accent);
+	}
+	.missing-kicker {
+		margin-bottom: 8px;
+		color: var(--device-accent);
+		font-size: 11px;
+		font-weight: 700;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+	}
+	.device-missing h1 {
+		max-width: 100%;
+		font-size: 24px;
+		font-weight: 650;
+		letter-spacing: -0.01em;
+		overflow-wrap: anywhere;
+	}
+	.device-missing h1 span {
+		font-family: var(--mono);
+		font-size: 0.92em;
+	}
+	.missing-copy {
+		max-width: 52ch;
+		margin-top: 12px;
+		color: var(--muted-foreground);
+		font-size: 14px;
+		line-height: 1.55;
+	}
+	.missing-action {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: 5px;
+		min-height: 32px;
+		margin-top: 24px;
+		padding: 0 12px;
+		border: 1px solid var(--primary);
+		border-radius: 4px;
+		background: var(--primary);
+		color: var(--primary-foreground);
+		font-size: 14px;
+		font-weight: 500;
+		text-decoration: none;
+		transition: background-color 120ms ease;
+	}
+	.missing-action:hover {
+		background: color-mix(in srgb, var(--primary) 90%, transparent);
+	}
+	.missing-action:focus-visible {
+		outline: 2px solid var(--ring);
+		outline-offset: 1px;
+	}
 	.device-identity {
 		display: flex;
 		align-items: center;
@@ -1929,6 +2056,13 @@
 		}
 	}
 	@media (max-width: 600px) {
+		.device-missing {
+			margin: 40px auto 64px;
+			padding: 36px 24px;
+		}
+		.device-missing h1 {
+			font-size: 21px;
+		}
 		.section-actions {
 			flex-basis: 100%;
 			width: 100%;

@@ -78,7 +78,7 @@ test('devices detail: click-through shows functions and definition groups', asyn
 	await page.goto('/devices');
 	await page.getByRole('link', { name: 'WIFI_TEST' }).click();
 	await expect(page).toHaveURL(/\/devices\/WIFI_TEST$/);
-	await expect(page.getByRole('heading', { name: 'WIFI_TEST' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'WIFI_TEST', exact: true })).toBeVisible();
 
 	// Functions tab is the default: the API total renders.
 	await expect(
@@ -92,6 +92,48 @@ test('devices detail: click-through shows functions and definition groups', asyn
 	).toBeVisible();
 	if (wifi.parameters > 0) {
 		await expect(page.getByRole('heading', { name: 'Scoped' })).toBeVisible();
+	}
+});
+
+test('devices detail: an unknown device shows a not-found state', async ({ page }) => {
+	await page.goto('/devices/GOLDEKV');
+
+	await expect(page.getByRole('heading', { name: 'No Device named GOLDEKV' })).toBeVisible();
+	await expect(page.getByText('Device not found')).toBeVisible();
+	await expect(page.getByRole('tab', { name: 'Functions' })).toHaveCount(0);
+	await expect(page.getByText(/parameter definitions scoped to GOLDEKV/)).toHaveCount(0);
+
+	await page.getByRole('link', { name: 'Browse devices' }).click();
+	await expect(page).toHaveURL(/\/devices$/);
+});
+
+test('devices detail: a device named only by a Troubleshooting guide still opens', async ({
+	page,
+	request
+}) => {
+	const device = `E2E_GUIDE_ONLY_${Date.now()}`;
+	const catalog = await request.get('/api/devices');
+	expect(JSON.stringify(await catalog.json())).not.toContain(`"device_name":"${device}"`);
+	const created = await request.post('/api/troubleshooting', {
+		data: {
+			title: `${device} loses connection`,
+			category: 'connection',
+			severity: 'warning',
+			device_name: device,
+			symptom: `${device} disconnects during startup.`,
+			steps: [{ title: 'Check cabling', instruction: `Reseat the cable at ${device}.` }]
+		}
+	});
+	expect(created.status(), 'seed a guide-only device').toBe(201);
+	const { id } = (await created.json()) as { id: number };
+
+	try {
+		await page.goto(`/devices/${encodeURIComponent(device)}`);
+		await expect(page.getByRole('heading', { name: device, exact: true })).toBeVisible();
+		await expect(page.getByRole('tab', { name: 'Functions' })).toBeVisible();
+		await expect(page.getByText('Device not found')).toHaveCount(0);
+	} finally {
+		await request.delete(`/api/troubleshooting/${id}`);
 	}
 });
 
@@ -420,7 +462,7 @@ test('devices: a dictionary device badge deep-links to the device page', async (
 
 	await row.getByRole('link', { name: 'WIFI_TEST' }).click();
 	await expect(page).toHaveURL(/\/devices\/WIFI_TEST$/);
-	await expect(page.getByRole('heading', { name: 'WIFI_TEST' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'WIFI_TEST', exact: true })).toBeVisible();
 });
 
 test('devices: add a parameter definition from the device page', async ({ page, request }) => {
@@ -475,7 +517,7 @@ test('functions: a link device value navigates to the device browser', async ({
 	await expect(link).toBeVisible();
 	await link.click();
 	await expect(page).toHaveURL(/\/devices\/WIFI_TEST$/);
-	await expect(page.getByRole('heading', { name: 'WIFI_TEST' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'WIFI_TEST', exact: true })).toBeVisible();
 });
 
 test('devices: the parameters tab pager reloads on page change', async ({ page, request }) => {
