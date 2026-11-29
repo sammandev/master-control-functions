@@ -27,22 +27,19 @@
 		deviceTypeLabel,
 		listDevices,
 		listDeviceFunctions,
-		listDeviceDefinitions,
 		type DeviceSummary,
 		type DeviceFunctionRow,
-		type DeviceDefinitionRow
 	} from '#lib/devices.ts';
 	import { listTroubleshootingDevices } from '#lib/troubleshooting.ts';
 	import { deleteExample, listExampleMatches, listExamples, type ExampleRow } from '#lib/examples.ts';
-	import type { DefinitionKind, DefinitionRow } from '#lib/definitions.ts';
 	import Breadcrumb from '#lib/components/ui/breadcrumb.svelte';
 	import Badge from '#lib/components/ui/badge.svelte';
 	import Button from '#lib/components/ui/button.svelte';
 	import Input from '#lib/components/ui/input.svelte';
 	import DevicePicker from '#lib/components/DevicePicker.svelte';
 	import DeviceFunctionDetail from '#lib/components/DeviceFunctionDetail.svelte';
-	import DeviceDefinitionDetail from '#lib/components/DeviceDefinitionDetail.svelte';
-	import DefinitionDialog from '#lib/components/DefinitionDialog.svelte';
+	import DeviceDefinitionsPanel from '#lib/components/DeviceDefinitionsPanel.svelte';
+	import { DeviceDefinitionSection } from '#lib/device-definition-section.svelte.ts';
 	import FunctionDialog from '#lib/components/FunctionDialog.svelte';
 	import ExampleDialog from '#lib/components/ExampleDialog.svelte';
 	import AlertDialog from '#lib/components/ui/alert-dialog.svelte';
@@ -156,29 +153,6 @@
 	let fnSearch = $state('');
 	const fnTerm = $derived(fnSearch.trim().toLowerCase());
 
-	// ---- parameters / criteria tabs ----------------------------------------
-	let paramScoped = $state<DeviceDefinitionRow[]>([]);
-	let paramGlobal = $state<DeviceDefinitionRow[]>([]);
-	let paramTotal = $state(0);
-	let paramGlobalTotal = $state(0);
-	let paramPage = $state(1);
-	let paramPageSize = $state(20);
-	let paramLoaded = $state(false);
-	let paramLoading = $state(false);
-	let paramError = $state('');
-	let paramRevision = 0;
-
-	let critScoped = $state<DeviceDefinitionRow[]>([]);
-	let critGlobal = $state<DeviceDefinitionRow[]>([]);
-	let critTotal = $state(0);
-	let critGlobalTotal = $state(0);
-	let critPage = $state(1);
-	let critPageSize = $state(20);
-	let critLoaded = $state(false);
-	let critLoading = $state(false);
-	let critError = $state('');
-	let critRevision = 0;
-
 	// ---- examples tab -------------------------------------------------------
 	let exampleItems = $state<ExampleRow[]>([]);
 	let exampleTotal = $state(0);
@@ -207,15 +181,6 @@
 		updated: (r) => r.updated_at
 	};
 
-	const DEF_SORT_KEYS: Record<string, (row: DeviceDefinitionRow) => SortValue> = {
-		name: (r) => r.name,
-		type: (r) => r.type,
-		cardinality: (r) => r.cardinality,
-		allowed_values: (r) => r.allowed_values || '',
-		default_value: (r) => r.default_value || '',
-		value_pattern: (r) => r.value_pattern || ''
-	};
-
 	const EX_SORT_KEYS: Record<string, (row: ExampleRow) => SortValue> = {
 		function: (r) => `${r.function_source}/${r.function_name}`,
 		script: (r) => r.script,
@@ -224,21 +189,9 @@
 
 	let fnSortKey = $state('name');
 	let fnSortDir = $state<SortDir>('asc');
-	let paramSortKey = $state('');
-	let paramSortDir = $state<SortDir>('asc');
-	let critSortKey = $state('');
-	let critSortDir = $state<SortDir>('asc');
 	let exSortKey = $state('');
 	let exSortDir = $state<SortDir>('asc');
 	const exSorting = $derived(exSortKey !== '');
-
-	function applyParamSort(col: string) {
-		({ key: paramSortKey, dir: paramSortDir } = nextSort(paramSortKey, paramSortDir, col));
-	}
-
-	function applyCritSort(col: string) {
-		({ key: critSortKey, dir: critSortDir } = nextSort(critSortKey, critSortDir, col));
-	}
 
 	function applyExSort(col: string) {
 		const { key, dir } = nextSort(exSortKey, exSortDir, col);
@@ -266,70 +219,13 @@
 		if (fnTerm) return fnFiltered.find((fn) => fn.id === Number(id)) ?? fnView[0];
 		return id === null ? fnView[0] : fnItems.find((fn) => fn.id === Number(id));
 	});
-	let paramSearch = $state('');
-	let critSearch = $state('');
 	let exSearch = $state('');
-	const paramTerm = $derived(paramSearch.trim());
-	const critTerm = $derived(critSearch.trim());
 	const exTerm = $derived(exSearch.trim());
 
 	function setExampleSearch(value: string) {
 		if (value.trim() !== exTerm) examplePage = 1;
 		exSearch = value;
 	}
-
-	function setDefinitionSearch(next: 'parameters' | 'criteria', value: string) {
-		const term = value.trim();
-		const previousTerm = next === 'parameters' ? paramTerm : critTerm;
-		if (term !== previousTerm) cancelBookmarkRestore();
-		const selected = next === 'parameters' ? selectedParameter : selectedCriterion;
-		if (
-			!term &&
-			previousTerm &&
-			selected &&
-			page.url.searchParams.get('definition') === String(selected.id)
-		) {
-			void inspectDefinition(next, selected.id);
-			return;
-		}
-		if (next === 'parameters') {
-			if (term !== previousTerm) paramPage = 1;
-			paramSearch = value;
-		} else {
-			if (term !== previousTerm) critPage = 1;
-			critSearch = value;
-		}
-	}
-	function viewDefinitions(rows: DeviceDefinitionRow[], key: string, dir: SortDir) {
-		return key === '' ? rows : sortRows(rows, DEF_SORT_KEYS[key]!, dir);
-	}
-	const paramScopedView = $derived(
-		viewDefinitions(paramScoped, paramSortKey, paramSortDir)
-	);
-	const paramGlobalView = $derived(
-		viewDefinitions(paramGlobal, paramSortKey, paramSortDir)
-	);
-	const critScopedView = $derived(
-		viewDefinitions(critScoped, critSortKey, critSortDir)
-	);
-	const critGlobalView = $derived(
-		viewDefinitions(critGlobal, critSortKey, critSortDir)
-	);
-
-	function selectedDefinition(
-		scoped: DeviceDefinitionRow[],
-		global: DeviceDefinitionRow[],
-		term: string
-	) {
-		const id = page.url.searchParams.get('definition');
-		return (
-			scoped.find((row) => row.id === Number(id)) ??
-			global.find((row) => row.id === Number(id)) ??
-			(id === null || term ? (scoped[0] ?? global[0]) : undefined)
-		);
-	}
-	const selectedParameter = $derived(selectedDefinition(paramScoped, paramGlobal, paramTerm));
-	const selectedCriterion = $derived(selectedDefinition(critScoped, critGlobal, critTerm));
 
 	const sortedExamples = $derived(
 		exSorting ? sortRows(exampleItems, EX_SORT_KEYS[exSortKey]!, exSortDir) : exampleItems
@@ -340,137 +236,13 @@
 			: exampleItems
 	);
 
-	// ---- definition shortcuts (ticket 05) -----------------------------------
-	// The Parameters and Criteria tabs can open the shared dictionary form
-	// with the device prefilled and locked, so a definition is born scoped
-	// to the device in context without leaving the page.
-	let defDialogOpen = $state(false);
-	let defTab = $state<'parameters' | 'criteria'>('parameters');
-
-	const DEF_KIND: Record<'parameters' | 'criteria', DefinitionKind> = {
-		parameters: 'parameter-definitions',
-		criteria: 'criteria-definitions'
-	};
-
-	function openDefDialog(next: 'parameters' | 'criteria') {
-		defTab = next;
-		defDialogOpen = true;
-	}
-
-	function selectDefinition(next: 'parameters' | 'criteria', id?: number, replaceState = false) {
-		const query = new SvelteURLSearchParams(page.url.searchParams.toString());
-		query.set('tab', next);
-		if (id === undefined) query.delete('definition');
-		else query.set('definition', String(id));
-		return goto(resolve(`/devices/[name]?${query.toString()}`, { name: devicePath(device) }), {
-			reset: false,
-			replace: replaceState
-		});
-	}
-	function selectDefinitionFromRow(event: MouseEvent, next: 'parameters' | 'criteria', id: number) {
-		if (event.target instanceof Element && event.target.closest('button, a')) return;
-		void selectDefinition(next, id);
-	}
-
-	let pendingBookmark: number | null = null;
-	let bookmarkRevision = 0;
-
-	function cancelBookmarkRestore() {
-		pendingBookmark = null;
-		bookmarkRevision++;
-	}
-
-	beforeNavigate(cancelBookmarkRestore);
-	afterNavigate(({ type, from, to }) => {
-		if (type === 'goto' && from?.route.id === to?.route.id) return;
-		if (tab !== 'parameters' && tab !== 'criteria') return;
-		const id = Number(page.url.searchParams.get('definition'));
-		if (!Number.isSafeInteger(id) || id <= 0) return;
-		pendingBookmark = id;
-		restoreBookmarkIfReady();
-	});
-
-	function restoreBookmarkIfReady() {
-		const id = pendingBookmark;
-		const next = tab;
-		if (id === null || (next !== 'parameters' && next !== 'criteria')) return;
-		if (!(next === 'parameters' ? paramLoaded : critLoaded)) return;
-		pendingBookmark = null;
-		if (next === 'parameters' ? paramTerm : critTerm) return;
-		void inspectDefinition(next, id, { restoreBookmark: true });
-	}
-
-	async function inspectDefinition(
-		next: 'parameters' | 'criteria',
-		id: number,
-		{ refresh = false, restoreBookmark = false } = {}
-	) {
-		const scope = device;
-		const revision = deviceRevision;
-		const restoreRevision = bookmarkRevision;
-		const filtered = next === 'parameters' ? paramTerm : critTerm;
-		if (!restoreBookmark) {
-			cancelBookmarkRestore();
-			if (next === 'parameters') paramSearch = '';
-			else critSearch = '';
-			if (tab !== next || page.url.searchParams.get('definition') !== String(id)) {
-				await selectDefinition(next, id);
-			}
-		}
-		const loaded =
-			next === 'parameters' ? [...paramScoped, ...paramGlobal] : [...critScoped, ...critGlobal];
-		if (!refresh && !filtered && loaded.some((row) => row.id === id)) return;
-		const size = next === 'parameters' ? paramPageSize : critPageSize;
-		const current = () =>
-			revision === deviceRevision &&
-			(!restoreBookmark || restoreRevision === bookmarkRevision) &&
-			scope === device &&
-			tab === next &&
-			Number(page.url.searchParams.get('definition')) === id &&
-			!(next === 'parameters' ? paramTerm : critTerm);
-		try {
-			for (let requested = 1; ; requested++) {
-				const result = await listDeviceDefinitions(next, scope, requested, size);
-				if (!current()) return;
-				if ([...result.items, ...result.global_items].some((row) => row.id === id)) {
-					if (next === 'parameters') {
-						paramPage = requested;
-						paramLoaded = false;
-					} else {
-						critPage = requested;
-						critLoaded = false;
-					}
-					return;
-				}
-				if (!result.items.length || requested * size >= result.total) {
-					if (restoreBookmark) return;
-					if (refresh) {
-						await clearDefinitionSelection(next);
-						return;
-					}
-					throw new Error('This definition is no longer available for this device.');
-				}
-			}
-		} catch (error) {
-			if (!current() || restoreBookmark) return;
-			const message = error instanceof Error ? error.message : String(error);
-			if (next === 'parameters') paramError = message;
-			else critError = message;
-		}
-	}
-	async function clearDefinitionSelection(next: 'parameters' | 'criteria') {
-		await selectDefinition(next, undefined, true);
-		if (next === 'parameters') await loadParameters();
-		else await loadCriteria();
-	}
-	async function refreshDefinitions(next: 'parameters' | 'criteria', row: DefinitionRow | null) {
-		const scope = device;
-		if (row) {
-			await inspectDefinition(next, row.id, { refresh: true });
-		} else {
-			await clearDefinitionSelection(next);
-		}
-		if (scope !== device) return;
+	// ---- parameters / criteria tabs ---------------------------------------
+	// The Parameters and Criteria tabs share one implementation: all
+	// per-kind state lives in a DeviceDefinitionSection instance so it
+	// survives the tab content unmounting, and DeviceDefinitionsPanel
+	// renders it. Bookmark deep links are captured for whichever tab the
+	// URL activates.
+	async function refreshDefinitionSummaries() {
 		try {
 			summaries = (await listDevices()).items;
 			summaryError = '';
@@ -478,6 +250,28 @@
 			summaryError = error instanceof Error ? error.message : String(error);
 		}
 	}
+	const defSections = {
+		parameters: new DeviceDefinitionSection('parameters', {
+			getDevice: () => device,
+			getActive: () => tab === 'parameters',
+			refreshSummaries: refreshDefinitionSummaries
+		}),
+		criteria: new DeviceDefinitionSection('criteria', {
+			getDevice: () => device,
+			getActive: () => tab === 'criteria',
+			refreshSummaries: refreshDefinitionSummaries
+		})
+	};
+
+	beforeNavigate(() => {
+		defSections.parameters.cancelBookmarkRestore();
+		defSections.criteria.cancelBookmarkRestore();
+	});
+	afterNavigate(({ type, from, to }) => {
+		if (type === 'goto' && from?.route.id === to?.route.id) return;
+		if (tab !== 'parameters' && tab !== 'criteria') return;
+		defSections[tab].captureBookmark();
+	});
 	// Tabs load lazily on first activation and cache afterwards. Switching
 	// device clears the per-tab caches and pagination so the active tab
 	// reloads for the new device.
@@ -490,41 +284,15 @@
 		fnTotal = 0;
 		fnSearch = '';
 		fnError = '';
-		paramScoped = [];
-		paramGlobal = [];
-		paramTotal = 0;
-		paramGlobalTotal = 0;
-		paramError = '';
-		critScoped = [];
-		critGlobal = [];
-		critTotal = 0;
-		critGlobalTotal = 0;
-		critError = '';
 		exampleItems = [];
 		exampleTotal = 0;
 		exampleError = '';
 		fnLoaded = false;
-		paramLoaded = false;
-		critLoaded = false;
 		exampleLoaded = false;
 		fnPage = 1;
-		paramPage = 1;
-		critPage = 1;
 		examplePage = 1;
 	});
 	// List controls invalidate the lazy tab caches.
-	$effect(() => {
-		void paramPage;
-		void paramPageSize;
-		void paramTerm;
-		paramLoaded = false;
-	});
-	$effect(() => {
-		void critPage;
-		void critPageSize;
-		void critTerm;
-		critLoaded = false;
-	});
 	$effect(() => {
 		if (!exSorting) {
 			void examplePage;
@@ -535,12 +303,6 @@
 	});
 	$effect(() => {
 		if (tab === 'functions' && !fnLoaded) loadFunctions();
-	});
-	$effect(() => {
-		if (tab === 'parameters' && !paramLoaded) loadParameters();
-	});
-	$effect(() => {
-		if (tab === 'criteria' && !critLoaded) loadCriteria();
 	});
 	$effect(() => {
 		if (tab === 'examples' && !exampleLoaded) loadExamples();
@@ -598,93 +360,6 @@
 		}
 	}
 
-	async function loadParameters() {
-		const scope = device;
-		const revision = deviceRevision;
-		const attempt = ++paramRevision;
-		const requestedPage = paramPage;
-		const requestedSize = paramPageSize;
-		const search = paramTerm;
-		const current = () =>
-			revision === deviceRevision &&
-			attempt === paramRevision &&
-			requestedPage === paramPage &&
-			requestedSize === paramPageSize &&
-			search === paramTerm;
-		paramLoading = true;
-		paramError = '';
-		try {
-			const res = await listDeviceDefinitions(
-				'parameters',
-				scope,
-				requestedPage,
-				requestedSize,
-				search
-			);
-			if (!current()) return;
-			const last = Math.max(1, Math.ceil(res.total / requestedSize));
-			if (requestedPage > last) {
-				paramPage = last;
-				return;
-			}
-			paramScoped = res.items;
-			paramGlobal = res.global_items;
-			paramTotal = res.total;
-			paramGlobalTotal = res.global_total;
-			paramLoaded = true;
-			restoreBookmarkIfReady();
-		} catch (e) {
-			if (!current()) return;
-			paramScoped = [];
-			paramGlobal = [];
-			paramTotal = 0;
-			paramGlobalTotal = 0;
-			paramError = e instanceof Error ? e.message : String(e);
-		} finally {
-			if (current()) paramLoading = false;
-		}
-	}
-
-	async function loadCriteria() {
-		const scope = device;
-		const revision = deviceRevision;
-		const attempt = ++critRevision;
-		const requestedPage = critPage;
-		const requestedSize = critPageSize;
-		const search = critTerm;
-		const current = () =>
-			revision === deviceRevision &&
-			attempt === critRevision &&
-			requestedPage === critPage &&
-			requestedSize === critPageSize &&
-			search === critTerm;
-		critLoading = true;
-		critError = '';
-		try {
-			const res = await listDeviceDefinitions('criteria', scope, requestedPage, requestedSize, search);
-			if (!current()) return;
-			const last = Math.max(1, Math.ceil(res.total / requestedSize));
-			if (requestedPage > last) {
-				critPage = last;
-				return;
-			}
-			critScoped = res.items;
-			critGlobal = res.global_items;
-			critTotal = res.total;
-			critGlobalTotal = res.global_total;
-			critLoaded = true;
-			restoreBookmarkIfReady();
-		} catch (e) {
-			if (!current()) return;
-			critScoped = [];
-			critGlobal = [];
-			critTotal = 0;
-			critGlobalTotal = 0;
-			critError = e instanceof Error ? e.message : String(e);
-		} finally {
-			if (current()) critLoading = false;
-		}
-	}
 
 	async function loadExamples() {
 		const scope = device;
@@ -781,39 +456,6 @@
 		>{unknownDevice ? 'Device not found' : device || 'Global'} | Devices | MasterControl Functions Database</title
 	>
 </svelte:head>
-
-{#snippet defToolbar(
-	next: 'parameters' | 'criteria',
-	total: number,
-	globalTotal: number,
-	term: string,
-	setTerm: (value: string) => void
-)}
-	{@const noun = next === 'parameters' ? 'parameter' : 'criteria'}
-	<div class="section-toolbar">
-		<div class="section-title">
-			<h2>{next === 'parameters' ? 'Parameter definitions' : 'Criteria definitions'}</h2>
-			<p>
-				{total}
-				{noun} definition{total === 1 ? '' : 's'} scoped to {label(device)}, plus {globalTotal} resolved
-				from Global.
-			</p>
-		</div>
-		<div class="section-actions">
-			<div class="section-search">
-				<Search size={16} /><Input
-					value={term}
-					oninput={(event) => setTerm(event.currentTarget.value)}
-					aria-label={`Search ${noun} definitions`}
-					placeholder="Search name, type or value"
-				/>
-			</div>
-			<Button onclick={() => openDefDialog(next)}
-				><Plus data-icon="inline-start" /> Add {noun} definition</Button
-			>
-		</div>
-	</div>
-{/snippet}
 
 <div class="device-workspace">
 	<Breadcrumb items={[{ label: 'Devices', href: resolve('devices') }, { label: label(device) }]} />
@@ -981,7 +623,7 @@
 								fn={selectedFunction}
 								{device}
 								onChanged={refreshFunctions}
-								onInspectDefinition={inspectDefinition}
+								onInspectDefinition={(kind, id) => defSections[kind].inspect(id)}
 							/>{/key}{:else if !fnLoading && !fnTerm && fnItems.length}<p class="banner-empty" role="status">
 							This function is not linked to this device. Select a function from the list.
 						</p>{/if}
@@ -990,411 +632,11 @@
 		</Tabs.Content>
 
 		<Tabs.Content value="parameters">
-			<div class="definition-browser">
-				<div class="definition-tables">
-					{#if paramError}
-						<div class="px-4">
-							<div class="banner-error" role="alert">
-								{paramError}<Button size="sm" variant="outline" onclick={loadParameters}
-									><RefreshCw size={16} /> Retry parameters</Button
-								>
-							</div>
-						</div>
-					{/if}
-					{@render defToolbar(
-						'parameters',
-						paramTotal,
-						paramGlobalTotal,
-						paramSearch,
-						(value) => setDefinitionSearch('parameters', value)
-					)}
-					<h3 class="group-heading">
-						Scoped <span class="group-count">{paramScopedView.length}</span>
-					</h3>
-					<Table class="border-0">
-						<TableHeader>
-							<TableRow>
-								<SortHead
-									label="Name"
-									col="name"
-									active={paramSortKey}
-									dir={paramSortDir}
-									onclick={() => applyParamSort('name')}
-								/>
-								<SortHead
-									label="Type"
-									col="type"
-									active={paramSortKey}
-									dir={paramSortDir}
-									onclick={() => applyParamSort('type')}
-								/>
-								<SortHead
-									label="Cardinality"
-									col="cardinality"
-									active={paramSortKey}
-									dir={paramSortDir}
-									onclick={() => applyParamSort('cardinality')}
-								/>
-								<SortHead
-									label="Allowed values"
-									col="allowed_values"
-									active={paramSortKey}
-									dir={paramSortDir}
-									onclick={() => applyParamSort('allowed_values')}
-								/>
-								<SortHead
-									label="Default"
-									col="default_value"
-									active={paramSortKey}
-									dir={paramSortDir}
-									onclick={() => applyParamSort('default_value')}
-								/>
-								<SortHead
-									label="Pattern"
-									col="value_pattern"
-									active={paramSortKey}
-									dir={paramSortDir}
-									onclick={() => applyParamSort('value_pattern')}
-								/>
-							</TableRow>
-						</TableHeader>
-						<TableBody>
-							{#each paramScopedView as d (d.id)}
-								<TableRow
-									class="cursor-pointer"
-									data-selected={selectedParameter?.id === d.id}
-									onclick={(event) => selectDefinitionFromRow(event, 'parameters', d.id)}
-								>
-									<TableCell class="font-medium"
-										><button
-											class="definition-choice focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none"
-											aria-label={`Inspect ${d.name} (${d.device_name || 'Global'})`}
-											onclick={() => {
-												void selectDefinition('parameters', d.id);
-											}}>{d.name}</button
-										></TableCell
-									>
-									<TableCell><Badge>{d.type}</Badge></TableCell>
-									<TableCell>{d.cardinality}</TableCell>
-									<TableCell class="font-mono text-xs">{d.allowed_values}</TableCell>
-									<TableCell class="font-mono text-xs">{d.default_value}</TableCell>
-									<TableCell class="font-mono text-xs">{d.value_pattern}</TableCell>
-								</TableRow>
-							{:else}
-								<TableRow>
-									<TableCell colspan={6} class="banner-empty text-center" aria-live="polite">
-										{paramLoading
-											? 'Loading…'
-											: paramTerm
-												? 'No scoped definitions match your search.'
-												: 'No definitions scoped to this device.'}
-									</TableCell>
-								</TableRow>
-							{/each}
-						</TableBody>
-					</Table>
-					{#if paramGlobalView.length > 0}
-						<h3 class="group-heading global">
-							Resolved from Global <span class="group-count">{paramGlobalView.length}</span>
-						</h3>
-						<Table class="text-muted-foreground border-0">
-							<TableHeader>
-								<TableRow>
-									<SortHead
-										label="Name"
-										col="name"
-										active={paramSortKey}
-										dir={paramSortDir}
-										onclick={() => applyParamSort('name')}
-									/>
-									<SortHead
-										label="Type"
-										col="type"
-										active={paramSortKey}
-										dir={paramSortDir}
-										onclick={() => applyParamSort('type')}
-									/>
-									<SortHead
-										label="Cardinality"
-										col="cardinality"
-										active={paramSortKey}
-										dir={paramSortDir}
-										onclick={() => applyParamSort('cardinality')}
-									/>
-									<SortHead
-										label="Allowed values"
-										col="allowed_values"
-										active={paramSortKey}
-										dir={paramSortDir}
-										onclick={() => applyParamSort('allowed_values')}
-									/>
-									<SortHead
-										label="Default"
-										col="default_value"
-										active={paramSortKey}
-										dir={paramSortDir}
-										onclick={() => applyParamSort('default_value')}
-									/>
-									<SortHead
-										label="Pattern"
-										col="value_pattern"
-										active={paramSortKey}
-										dir={paramSortDir}
-										onclick={() => applyParamSort('value_pattern')}
-									/>
-								</TableRow>
-							</TableHeader>
-							<TableBody>
-								{#each paramGlobalView as d (d.id)}
-									<TableRow
-										class="cursor-pointer"
-										data-selected={selectedParameter?.id === d.id}
-										onclick={(event) => selectDefinitionFromRow(event, 'parameters', d.id)}
-									>
-										<TableCell class="font-medium"
-											><button
-												class="definition-choice focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none"
-												aria-label={`Inspect ${d.name} (${d.device_name || 'Global'})`}
-												onclick={() => {
-													void selectDefinition('parameters', d.id);
-												}}>{d.name}</button
-											></TableCell
-										>
-										<TableCell><Badge>{d.type}</Badge></TableCell>
-										<TableCell>{d.cardinality}</TableCell>
-										<TableCell class="font-mono text-xs">{d.allowed_values}</TableCell>
-										<TableCell class="font-mono text-xs">{d.default_value}</TableCell>
-										<TableCell class="font-mono text-xs">{d.value_pattern}</TableCell>
-									</TableRow>
-								{/each}
-							</TableBody>
-						</Table>
-					{/if}
-					<Pagination
-						class="device-pagination"
-						bind:page={paramPage}
-						total={paramTotal}
-						bind:pageSize={paramPageSize}
-						onPageChange={cancelBookmarkRestore}
-						onPageSizeChange={cancelBookmarkRestore}
-					/>
-				</div>
-				<div class="definition-pane">
-					{#if selectedParameter && !paramLoading && !paramError}{#key `${device}/parameters/${selectedParameter.id}`}<DeviceDefinitionDetail
-								definition={selectedParameter}
-								kind="parameter-definitions"
-								{device}
-								onChanged={(row) => refreshDefinitions('parameters', row)}
-							/>{/key}
-					{:else if !paramLoading}<p class="banner-empty" role="status">
-							Select a parameter definition.
-						</p>{/if}
-				</div>
-			</div>
+			<DeviceDefinitionsPanel section={defSections.parameters} {device} />
 		</Tabs.Content>
 
 		<Tabs.Content value="criteria">
-			<div class="definition-browser">
-				<div class="definition-tables">
-					{#if critError}
-						<div class="px-4">
-							<div class="banner-error" role="alert">
-								{critError}<Button size="sm" variant="outline" onclick={loadCriteria}
-									><RefreshCw size={16} /> Retry criteria</Button
-								>
-							</div>
-						</div>
-					{/if}
-					{@render defToolbar(
-						'criteria',
-						critTotal,
-						critGlobalTotal,
-						critSearch,
-						(value) => setDefinitionSearch('criteria', value)
-					)}
-					<h3 class="group-heading">
-						Scoped <span class="group-count">{critScopedView.length}</span>
-					</h3>
-					<Table class="border-0">
-						<TableHeader>
-							<TableRow>
-								<SortHead
-									label="Name"
-									col="name"
-									active={critSortKey}
-									dir={critSortDir}
-									onclick={() => applyCritSort('name')}
-								/>
-								<SortHead
-									label="Type"
-									col="type"
-									active={critSortKey}
-									dir={critSortDir}
-									onclick={() => applyCritSort('type')}
-								/>
-								<SortHead
-									label="Cardinality"
-									col="cardinality"
-									active={critSortKey}
-									dir={critSortDir}
-									onclick={() => applyCritSort('cardinality')}
-								/>
-								<SortHead
-									label="Allowed values"
-									col="allowed_values"
-									active={critSortKey}
-									dir={critSortDir}
-									onclick={() => applyCritSort('allowed_values')}
-								/>
-								<SortHead
-									label="Default"
-									col="default_value"
-									active={critSortKey}
-									dir={critSortDir}
-									onclick={() => applyCritSort('default_value')}
-								/>
-								<SortHead
-									label="Pattern"
-									col="value_pattern"
-									active={critSortKey}
-									dir={critSortDir}
-									onclick={() => applyCritSort('value_pattern')}
-								/>
-							</TableRow>
-						</TableHeader>
-						<TableBody>
-							{#each critScopedView as d (d.id)}
-								<TableRow
-									class="cursor-pointer"
-									data-selected={selectedCriterion?.id === d.id}
-									onclick={(event) => selectDefinitionFromRow(event, 'criteria', d.id)}
-								>
-									<TableCell class="font-medium"
-										><button
-											class="definition-choice focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none"
-											aria-label={`Inspect ${d.name} (${d.device_name || 'Global'})`}
-											onclick={() => {
-												void selectDefinition('criteria', d.id);
-											}}>{d.name}</button
-										></TableCell
-									>
-									<TableCell><Badge>{d.type}</Badge></TableCell>
-									<TableCell>{d.cardinality}</TableCell>
-									<TableCell class="font-mono text-xs">{d.allowed_values}</TableCell>
-									<TableCell class="font-mono text-xs">{d.default_value}</TableCell>
-									<TableCell class="font-mono text-xs">{d.value_pattern}</TableCell>
-								</TableRow>
-							{:else}
-								<TableRow>
-									<TableCell colspan={6} class="banner-empty text-center" aria-live="polite">
-										{critLoading
-											? 'Loading…'
-											: critTerm
-												? 'No scoped definitions match your search.'
-												: 'No definitions scoped to this device.'}
-									</TableCell>
-								</TableRow>
-							{/each}
-						</TableBody>
-					</Table>
-					{#if critGlobalView.length > 0}
-						<h3 class="group-heading global">
-							Resolved from Global <span class="group-count">{critGlobalView.length}</span>
-						</h3>
-						<Table class="text-muted-foreground border-0">
-							<TableHeader>
-								<TableRow>
-									<SortHead
-										label="Name"
-										col="name"
-										active={critSortKey}
-										dir={critSortDir}
-										onclick={() => applyCritSort('name')}
-									/>
-									<SortHead
-										label="Type"
-										col="type"
-										active={critSortKey}
-										dir={critSortDir}
-										onclick={() => applyCritSort('type')}
-									/>
-									<SortHead
-										label="Cardinality"
-										col="cardinality"
-										active={critSortKey}
-										dir={critSortDir}
-										onclick={() => applyCritSort('cardinality')}
-									/>
-									<SortHead
-										label="Allowed values"
-										col="allowed_values"
-										active={critSortKey}
-										dir={critSortDir}
-										onclick={() => applyCritSort('allowed_values')}
-									/>
-									<SortHead
-										label="Default"
-										col="default_value"
-										active={critSortKey}
-										dir={critSortDir}
-										onclick={() => applyCritSort('default_value')}
-									/>
-									<SortHead
-										label="Pattern"
-										col="value_pattern"
-										active={critSortKey}
-										dir={critSortDir}
-										onclick={() => applyCritSort('value_pattern')}
-									/>
-								</TableRow>
-							</TableHeader>
-							<TableBody>
-								{#each critGlobalView as d (d.id)}
-									<TableRow
-										class="cursor-pointer"
-										data-selected={selectedCriterion?.id === d.id}
-										onclick={(event) => selectDefinitionFromRow(event, 'criteria', d.id)}
-									>
-										<TableCell class="font-medium"
-											><button
-												class="definition-choice focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none"
-												aria-label={`Inspect ${d.name} (${d.device_name || 'Global'})`}
-												onclick={() => {
-													void selectDefinition('criteria', d.id);
-												}}>{d.name}</button
-											></TableCell
-										>
-										<TableCell><Badge>{d.type}</Badge></TableCell>
-										<TableCell>{d.cardinality}</TableCell>
-										<TableCell class="font-mono text-xs">{d.allowed_values}</TableCell>
-										<TableCell class="font-mono text-xs">{d.default_value}</TableCell>
-										<TableCell class="font-mono text-xs">{d.value_pattern}</TableCell>
-									</TableRow>
-								{/each}
-							</TableBody>
-						</Table>
-					{/if}
-					<Pagination
-						class="device-pagination"
-						bind:page={critPage}
-						total={critTotal}
-						bind:pageSize={critPageSize}
-						onPageChange={cancelBookmarkRestore}
-						onPageSizeChange={cancelBookmarkRestore}
-					/>
-				</div>
-				<div class="definition-pane">
-					{#if selectedCriterion && !critLoading && !critError}{#key `${device}/criteria/${selectedCriterion.id}`}<DeviceDefinitionDetail
-								definition={selectedCriterion}
-								kind="criteria-definitions"
-								{device}
-								onChanged={(row) => refreshDefinitions('criteria', row)}
-							/>{/key}
-					{:else if !critLoading}<p class="banner-empty" role="status">
-							Select a criteria definition.
-						</p>{/if}
-				</div>
-			</div>
+			<DeviceDefinitionsPanel section={defSections.criteria} {device} />
 		</Tabs.Content>
 
 		<Tabs.Content value="examples">
@@ -1563,27 +805,8 @@
 		}}
 	/>{/if}
 
-<DefinitionDialog
-	bind:open={defDialogOpen}
-	kind={DEF_KIND[defTab]}
-	title={defTab === 'parameters' ? 'Parameter Definitions' : 'Criteria Definitions'}
-	prefillDevice={device}
-	lockDevice
-	onsaved={(row) => refreshDefinitions(defTab, row)}
-/>
 
 <style>
-	.definition-browser {
-		display: grid;
-		grid-template-columns: minmax(0, 3fr) minmax(280px, 2fr);
-		grid-template-rows: minmax(0, 1fr);
-		height: max(600px, calc(100dvh - 240px));
-		margin-top: 20px;
-		border: 1px solid var(--border);
-		border-radius: 6px;
-		background: var(--card);
-		overflow: clip;
-	}
 	.section-toolbar {
 		flex-shrink: 0;
 		display: flex;
@@ -1626,14 +849,6 @@
 		padding: 10px 16px;
 		background: var(--card);
 	}
-	.definition-tables > :global(table),
-	.group-heading {
-		flex-shrink: 0;
-	}
-	.definition-tables :global(tr[data-selected='true']) {
-		background: var(--device-soft);
-		box-shadow: inset 3px 0 var(--device-accent);
-	}
 	.section-title h2 {
 		font-size: 14px;
 		font-weight: 650;
@@ -1669,75 +884,6 @@
 	}
 	.section-search :global(input) {
 		padding-left: 32px;
-	}
-	.group-heading {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		padding: 14px 16px 6px;
-		color: var(--muted-foreground);
-		font-size: 11px;
-		font-weight: 650;
-		letter-spacing: 0.04em;
-		text-transform: uppercase;
-	}
-	.group-heading.global {
-		margin-top: 8px;
-		border-top: 1px solid var(--border);
-	}
-	.group-count {
-		min-width: 20px;
-		padding: 1px 6px;
-		border: 1px solid var(--border);
-		border-radius: 999px;
-		font-size: 10px;
-		text-align: center;
-		letter-spacing: 0;
-	}
-	.definition-tables,
-	.definition-pane {
-		min-width: 0;
-	}
-	.definition-tables {
-		display: flex;
-		flex-direction: column;
-		min-height: 0;
-		overflow-y: auto;
-		overscroll-behavior-y: contain;
-		scrollbar-gutter: stable;
-		overflow-x: auto;
-	}
-	.definition-pane {
-		min-height: 0;
-		overflow-y: auto;
-		border-left: 1px solid var(--border);
-	}
-	.definition-choice {
-		color: var(--primary);
-		font-family: var(--mono);
-		text-align: left;
-		text-decoration: underline;
-		cursor: pointer;
-	}
-	.definition-choice:focus-visible {
-		outline: 2px solid var(--ring);
-		outline-offset: 2px;
-	}
-	@media (max-width: 1100px) {
-		.definition-browser {
-			grid-template-columns: minmax(0, 1fr);
-			grid-template-rows: auto auto;
-			height: auto;
-		}
-		.definition-tables {
-			position: static;
-			max-height: 360px;
-		}
-		.definition-pane {
-			overflow: visible;
-			border-left: 0;
-			border-top: 1px solid var(--border);
-		}
 	}
 	.all-device-link {
 		display: inline-flex;
