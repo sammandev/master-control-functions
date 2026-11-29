@@ -260,24 +260,128 @@ func (q *Queries) ListSequenceSteps(ctx context.Context, sequenceID int64) ([]Li
 }
 
 const listSequences = `-- name: ListSequences :many
-SELECT s.id, s.name, s.description, s.created_at, s.updated_at,
-       (SELECT COUNT(*) FROM sequence_steps st WHERE st.sequence_id = s.id) AS step_count
+SELECT s.id, s.name, s.description, s.created_at, s.updated_at, s.step_count
 FROM (
-    SELECT id, name, description, created_at, updated_at
-    FROM sequences
+    SELECT s2.id, s2.name, s2.description, s2.created_at, s2.updated_at,
+           (SELECT COUNT(*) FROM sequence_steps st WHERE st.sequence_id = s2.id) AS step_count
+    FROM sequences AS s2
     WHERE ($1::text IS NULL
-           OR lower(name) LIKE lower($1::text)
-           OR lower(description) LIKE lower($1::text))
-    ORDER BY name, id
-    LIMIT $3::bigint OFFSET $2::bigint
+           OR lower(s2.name) LIKE lower($1::text)
+           OR lower(s2.description) LIKE lower($1::text))
+    -- Match the Go comparators: text sorts lowercase with digit runs
+    -- compared by value (a digit run encodes as its value's digit count
+    -- and digits, whose bytewise order is the numeric order; a leading
+    -- digit-length byte always orders against text like a digit does).
+    -- Equal comparator results keep the default (name, id) order on
+    -- every sort, matching SortStableFunc over this base order.
+    -- An unknown sort column means no comparator in Go, so only the
+    -- default order.
+    ORDER BY
+        (CASE WHEN $2::text IS NULL THEN s2.name END),
+        (CASE WHEN $2::text IN ('name', 'description', 'updated_at')
+                  AND NOT $3::boolean
+              THEN CASE $2::text
+                   WHEN 'name' THEN (SELECT coalesce(string_agg(
+                       CASE WHEN seg.m[1] ~ '^[0-9]'
+                            THEN lpad(length(ltrim(seg.m[1], '0'))::text, 12, '0') || ltrim(seg.m[1], '0')
+                            ELSE seg.m[1] END,
+                       '' ORDER BY seg.ord), '')
+                       FROM regexp_matches(lower(s2.name), '[0-9]+|[^0-9]+', 'g')
+                            WITH ORDINALITY AS seg(m, ord))
+                   WHEN 'description' THEN (SELECT coalesce(string_agg(
+                       CASE WHEN seg.m[1] ~ '^[0-9]'
+                            THEN lpad(length(ltrim(seg.m[1], '0'))::text, 12, '0') || ltrim(seg.m[1], '0')
+                            ELSE seg.m[1] END,
+                       '' ORDER BY seg.ord), '')
+                       FROM regexp_matches(lower(s2.description), '[0-9]+|[^0-9]+', 'g')
+                            WITH ORDINALITY AS seg(m, ord))
+                   WHEN 'updated_at' THEN s2.updated_at END
+         END) COLLATE "C",
+        (CASE WHEN $2::text IN ('name', 'description', 'updated_at')
+                  AND $3::boolean
+              THEN CASE $2::text
+                   WHEN 'name' THEN (SELECT coalesce(string_agg(
+                       CASE WHEN seg.m[1] ~ '^[0-9]'
+                            THEN lpad(length(ltrim(seg.m[1], '0'))::text, 12, '0') || ltrim(seg.m[1], '0')
+                            ELSE seg.m[1] END,
+                       '' ORDER BY seg.ord), '')
+                       FROM regexp_matches(lower(s2.name), '[0-9]+|[^0-9]+', 'g')
+                            WITH ORDINALITY AS seg(m, ord))
+                   WHEN 'description' THEN (SELECT coalesce(string_agg(
+                       CASE WHEN seg.m[1] ~ '^[0-9]'
+                            THEN lpad(length(ltrim(seg.m[1], '0'))::text, 12, '0') || ltrim(seg.m[1], '0')
+                            ELSE seg.m[1] END,
+                       '' ORDER BY seg.ord), '')
+                       FROM regexp_matches(lower(s2.description), '[0-9]+|[^0-9]+', 'g')
+                            WITH ORDINALITY AS seg(m, ord))
+                   WHEN 'updated_at' THEN s2.updated_at END
+         END) COLLATE "C" DESC,
+        (CASE WHEN $2::text = 'steps'
+                  AND NOT $3::boolean
+              THEN (SELECT COUNT(*) FROM sequence_steps st WHERE st.sequence_id = s2.id) END),
+        (CASE WHEN $2::text = 'steps'
+                  AND $3::boolean
+              THEN (SELECT COUNT(*) FROM sequence_steps st WHERE st.sequence_id = s2.id) END) DESC,
+        (CASE WHEN $2::text IS NOT NULL THEN s2.name END),
+        s2.id
+    LIMIT $5::bigint OFFSET $4::bigint
 ) s
-ORDER BY s.name, s.id
+ORDER BY
+    (CASE WHEN $2::text IS NULL THEN s.name END),
+    (CASE WHEN $2::text IN ('name', 'description', 'updated_at')
+              AND NOT $3::boolean
+          THEN CASE $2::text
+               WHEN 'name' THEN (SELECT coalesce(string_agg(
+                   CASE WHEN seg.m[1] ~ '^[0-9]'
+                        THEN lpad(length(ltrim(seg.m[1], '0'))::text, 12, '0') || ltrim(seg.m[1], '0')
+                        ELSE seg.m[1] END,
+                   '' ORDER BY seg.ord), '')
+                   FROM regexp_matches(lower(s.name), '[0-9]+|[^0-9]+', 'g')
+                        WITH ORDINALITY AS seg(m, ord))
+               WHEN 'description' THEN (SELECT coalesce(string_agg(
+                   CASE WHEN seg.m[1] ~ '^[0-9]'
+                        THEN lpad(length(ltrim(seg.m[1], '0'))::text, 12, '0') || ltrim(seg.m[1], '0')
+                        ELSE seg.m[1] END,
+                   '' ORDER BY seg.ord), '')
+                   FROM regexp_matches(lower(s.description), '[0-9]+|[^0-9]+', 'g')
+                        WITH ORDINALITY AS seg(m, ord))
+               WHEN 'updated_at' THEN s.updated_at END
+     END) COLLATE "C",
+    (CASE WHEN $2::text IN ('name', 'description', 'updated_at')
+              AND $3::boolean
+          THEN CASE $2::text
+               WHEN 'name' THEN (SELECT coalesce(string_agg(
+                   CASE WHEN seg.m[1] ~ '^[0-9]'
+                        THEN lpad(length(ltrim(seg.m[1], '0'))::text, 12, '0') || ltrim(seg.m[1], '0')
+                        ELSE seg.m[1] END,
+                   '' ORDER BY seg.ord), '')
+                   FROM regexp_matches(lower(s.name), '[0-9]+|[^0-9]+', 'g')
+                        WITH ORDINALITY AS seg(m, ord))
+               WHEN 'description' THEN (SELECT coalesce(string_agg(
+                   CASE WHEN seg.m[1] ~ '^[0-9]'
+                        THEN lpad(length(ltrim(seg.m[1], '0'))::text, 12, '0') || ltrim(seg.m[1], '0')
+                        ELSE seg.m[1] END,
+                   '' ORDER BY seg.ord), '')
+                   FROM regexp_matches(lower(s.description), '[0-9]+|[^0-9]+', 'g')
+                        WITH ORDINALITY AS seg(m, ord))
+               WHEN 'updated_at' THEN s.updated_at END
+     END) COLLATE "C" DESC,
+    (CASE WHEN $2::text = 'steps'
+              AND NOT $3::boolean
+          THEN s.step_count END),
+    (CASE WHEN $2::text = 'steps'
+              AND $3::boolean
+          THEN s.step_count END) DESC,
+    (CASE WHEN $2::text IS NOT NULL THEN s.name END),
+    s.id
 `
 
 type ListSequencesParams struct {
 	Search     sql.NullString
+	SortCol    sql.NullString
+	SortDesc   bool
 	PageOffset int64
-	PageLimit  sql.NullInt64
+	PageSize   int64
 }
 
 type ListSequencesRow struct {
@@ -290,7 +394,13 @@ type ListSequencesRow struct {
 }
 
 func (q *Queries) ListSequences(ctx context.Context, arg ListSequencesParams) ([]ListSequencesRow, error) {
-	rows, err := q.db.QueryContext(ctx, listSequences, arg.Search, arg.PageOffset, arg.PageLimit)
+	rows, err := q.db.QueryContext(ctx, listSequences,
+		arg.Search,
+		arg.SortCol,
+		arg.SortDesc,
+		arg.PageOffset,
+		arg.PageSize,
+	)
 	if err != nil {
 		return nil, err
 	}

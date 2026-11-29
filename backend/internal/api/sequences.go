@@ -5,8 +5,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"math"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -240,14 +238,16 @@ func registerSequenceRoutes(app *fiber.App, q *store.Queries, d *sql.DB) {
 	app.Post("/api/sequences/:id/emit", emitSequence(q))
 }
 
-// sequenceSortColumns whitelists the list's sortable columns; any other
-// sort value keeps the default (name, id) order. Text columns use
-// naturalCompare, matching the page's former client-side sort.
-var sequenceSortColumns = map[string]func(a, b store.ListSequencesRow) int{
-	"name":        func(a, b store.ListSequencesRow) int { return naturalCompare(a.Name, b.Name) },
-	"description": func(a, b store.ListSequencesRow) int { return naturalCompare(a.Description, b.Description) },
-	"steps":       func(a, b store.ListSequencesRow) int { return cmp.Compare(a.StepCount, b.StepCount) },
-	"updated_at":  func(a, b store.ListSequencesRow) int { return strings.Compare(a.UpdatedAt, b.UpdatedAt) },
+// sequenceSortColumns whitelists the list's sortable columns, paged in
+// PostgreSQL by ListSequences with the comparators this used to run in Go:
+// naturalCompare for text columns, numeric for steps, bytewise for
+// updated_at, with (name, id) order kept on ties. Any other sort value keeps
+// the default (name, id) order.
+var sequenceSortColumns = map[string]bool{
+	"name":        true,
+	"description": true,
+	"steps":       true,
+	"updated_at":  true,
 }
 
 // naturalCompare orders text case-insensitively with digit runs compared
@@ -295,33 +295,18 @@ func listSequences(q *store.Queries) fiber.Handler {
 			return serverError(c, "count sequences", err)
 		}
 		lq := parseListQuery(c)
-		start := int64(math.MaxInt64)
-		if lq.page-1 <= math.MaxInt64/lq.pageSize {
-			start = (lq.page - 1) * lq.pageSize
+		params := store.ListSequencesParams{
+			Search:     search,
+			SortDesc:   lq.sortDesc,
+			PageSize:   lq.pageSize,
+			PageOffset: lq.offset(),
 		}
-		compare := sequenceSortColumns[c.Query("sort")]
-		params := store.ListSequencesParams{Search: search}
-		if compare == nil {
-			params.PageLimit = sql.NullInt64{Int64: lq.pageSize, Valid: true}
-			params.PageOffset = start
+		if sequenceSortColumns[c.Query("sort")] {
+			params.SortCol = sql.NullString{String: lq.sortCol, Valid: true}
 		}
 		rows, err := q.ListSequences(c.Context(), params)
 		if err != nil {
 			return serverError(c, "list sequences", err)
-		}
-		// Custom sorts operate on all matches, keeping the SQL order
-		// (name, id) as the tiebreak.
-		if compare != nil {
-			desc := strings.EqualFold(c.Query("order"), "desc")
-			slices.SortStableFunc(rows, func(a, b store.ListSequencesRow) int {
-				if desc {
-					return compare(b, a)
-				}
-				return compare(a, b)
-			})
-			start = min(start, int64(len(rows)))
-			end := min(start+lq.pageSize, int64(len(rows)))
-			rows = rows[start:end]
 		}
 		items := make([]fiber.Map, 0, len(rows))
 		for _, r := range rows {
