@@ -113,12 +113,16 @@ func TestDeviceFunctionsSortParity(t *testing.T) {
 		{"WIFI_TEST", "PWR_FN9", "DLL", "radio", "on", "wakeup", "beta"},
 		{"WIFI_TEST", "PWR_FN2", "BUILT-IN", "link", "off", "sleep", "gamma"},
 		{"WIFI_TEST", "aux_fn", "BUILT-IN", "", "", "", "delta"},
+		// Punctuation sorts by collation order, not byte order: the client's
+		// localeCompare puts "PIN_A" before "PIN-A".
+		{"WIFI_TEST", "PIN-A", "DLL", "radio", "on", "wakeup", "pin a"},
+		{"WIFI_TEST", "PIN_A", "DLL", "radio", "on", "wakeup", "pin b"},
 		{"OTHER_DEV", "unrelated", "DLL", "radio", "on", "wakeup", "noise"},
 	})
 
 	rows := scopeOf(t, app, "WIFI_TEST")
-	if len(rows) != 4 {
-		t.Fatalf("scope rows = %v, want 4", names(rows))
+	if len(rows) != 6 {
+		t.Fatalf("scope rows = %v, want 6", names(rows))
 	}
 
 	cases := []struct {
@@ -137,20 +141,20 @@ func TestDeviceFunctionsSortParity(t *testing.T) {
 		want := names(clientSlice(slices.Clone(rows), tc.key, tc.order, 2, 2))
 		got := getDeviceFnPage(t, app,
 			fmt.Sprintf("/api/devices/WIFI_TEST/functions?sort=%s&order=%s&page=2&page_size=2", tc.sort, tc.order))
-		if got.Total != 4 || !slices.Equal(names(got.Items), want) {
+		if got.Total != 6 || !slices.Equal(names(got.Items), want) {
 			t.Errorf("sort=%s %s page 2: got %v (total %d), want %v", tc.sort, tc.order, names(got.Items), got.Total, want)
 		}
 	}
 
 	// Natural order must win over byte order for both directions.
 	got := getDeviceFnPage(t, app, "/api/devices/WIFI_TEST/functions?sort=name&order=asc&page_size=100")
-	wantNames := []string{"aux_fn", "PWR_FN2", "PWR_FN9", "PWR_FN10"}
+	wantNames := []string{"aux_fn", "PIN_A", "PIN-A", "PWR_FN2", "PWR_FN9", "PWR_FN10"}
 	if !slices.Equal(names(got.Items), wantNames) {
 		t.Errorf("natural name order: got %v, want %v", names(got.Items), wantNames)
 	}
 	got = getDeviceFnPage(t, app, "/api/devices/WIFI_TEST/functions?sort=updated_at&order=desc&page_size=100")
-	if got.Total != 4 {
-		t.Errorf("sort=updated_at: total %d, want 4", got.Total)
+	if got.Total != 6 {
+		t.Errorf("sort=updated_at: total %d, want 6", got.Total)
 	}
 	// Unknown sort keys fall back to the default order.
 	def := getDeviceFnPage(t, app, "/api/devices/WIFI_TEST/functions?sort=bogus&page_size=100")
@@ -167,6 +171,8 @@ func TestDeviceFunctionsSearchAndFilters(t *testing.T) {
 		{"WIFI_TEST", "TX_POWER", "DLL", "radio", "on", "wakeup", "boosts signal"},
 		{"WIFI_TEST", "RX_GAIN", "BUILT-IN", "audio", "off", "sleep", "reads antenna"},
 		{"WIFI_TEST", "CAL_TONE", "DLL", "radio", "on", "wakeup", "silent"},
+		// Padded stored values filter verbatim, as the old client did.
+		{"WIFI_TEST", "PAD_FN", "DLL", " radio ", "off", "sleep", "pad"},
 	})
 	// A linked row from another interface joins the scope and must obey the
 	// same filters as interface rows.
@@ -194,13 +200,14 @@ func TestDeviceFunctionsSearchAndFilters(t *testing.T) {
 		{"search=SIGNAL", []string{"TX_POWER"}}, // description, case-insensitive
 		{"search=antenna", []string{"RX_GAIN"}},
 		{"search=radio", []string{}}, // narrow search skips category
-		{"search_all=radio", []string{"CAL_TONE", "LINKED_FN", "TX_POWER"}},
+		{"search_all=radio", []string{"CAL_TONE", "LINKED_FN", "PAD_FN", "TX_POWER"}},
 		{"search_all=built-in", []string{"LINKED_FN", "RX_GAIN"}}, // source/interface text
 		{"category=radio", []string{"CAL_TONE", "LINKED_FN", "TX_POWER"}},
+		{"category=+radio+", []string{"PAD_FN"}},
 		{"source=BUILT-IN", []string{"LINKED_FN", "RX_GAIN"}},
-		{"execution_role=off", []string{"RX_GAIN"}},
-		{"execution_phase=sleep", []string{"RX_GAIN"}},
-		{"interface=WIFI_TEST", []string{"CAL_TONE", "RX_GAIN", "TX_POWER"}},
+		{"execution_role=off", []string{"PAD_FN", "RX_GAIN"}},
+		{"execution_phase=sleep", []string{"PAD_FN", "RX_GAIN"}},
+		{"interface=WIFI_TEST", []string{"CAL_TONE", "PAD_FN", "RX_GAIN", "TX_POWER"}},
 		{"category=radio&source=DLL", []string{"CAL_TONE", "TX_POWER"}},
 		{"search=rx&search_all=audio", []string{"RX_GAIN"}},
 	}

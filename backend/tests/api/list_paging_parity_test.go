@@ -7,9 +7,10 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"unicode/utf8"
 
 	"github.com/gofiber/fiber/v3"
+	"golang.org/x/text/collate"
+	"golang.org/x/text/language"
 )
 
 // Paging parity: the SQL ordering behind list pages must produce exactly
@@ -25,8 +26,20 @@ func digitRun(s string) string {
 	return s[:i]
 }
 
+// naturalLess mirrors the pages' former sortRows compare:
+// localeCompare(s, undefined, {numeric:true, sensitivity:'base'}) —
+// digit runs by value, everything else at base-strength collation.
+var looseCollator = collate.New(language.English, collate.Loose)
+
+func nonDigitRun(s string) string {
+	i := 0
+	for i < len(s) && !(s[i] >= '0' && s[i] <= '9') {
+		i++
+	}
+	return s[:i]
+}
+
 func naturalLess(a, b string) int {
-	a, b = strings.ToLower(a), strings.ToLower(b)
 	for a != "" && b != "" {
 		da, db := digitRun(a), digitRun(b)
 		if da != "" && db != "" {
@@ -37,12 +50,11 @@ func naturalLess(a, b string) int {
 			a, b = a[len(da):], b[len(db):]
 			continue
 		}
-		ra, sa := utf8.DecodeRuneInString(a)
-		rb, sb := utf8.DecodeRuneInString(b)
-		if c := cmp.Compare(ra, rb); c != 0 {
+		sa, sb := nonDigitRun(a), nonDigitRun(b)
+		if c := looseCollator.CompareString(sa, sb); c != 0 {
 			return c
 		}
-		a, b = a[sa:], b[sb:]
+		a, b = a[len(sa):], b[len(sb):]
 	}
 	return cmp.Compare(len(a), len(b))
 }

@@ -9,10 +9,12 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
-	"unicode/utf8"
 
 	"github.com/gofiber/fiber/v3"
+	"golang.org/x/text/collate"
+	"golang.org/x/text/language"
 
 	"webprogfndb/internal/store"
 )
@@ -250,10 +252,21 @@ var sequenceSortColumns = map[string]func(a, b store.ListSequencesRow) int{
 	"updated_at":  func(a, b store.ListSequencesRow) int { return strings.Compare(a.UpdatedAt, b.UpdatedAt) },
 }
 
-// naturalCompare orders text case-insensitively with digit runs compared
-// by value, so "Run 2" sorts before "Run 10".
+// naturalCompare orders text the way the pages' former client-side
+// sortRows did: String.localeCompare(s, undefined, {numeric:true,
+// sensitivity:'base'}) — digit runs compare by value, everything else by
+// base-strength collation (case and accents ignored, punctuation still
+// ordered, so "PIN_A" sorts before "PIN-A").
+var looseCollator = collate.New(language.English, collate.Loose)
+var looseCollatorMu sync.Mutex
+
+func looseCompare(a, b string) int {
+	looseCollatorMu.Lock()
+	defer looseCollatorMu.Unlock()
+	return looseCollator.CompareString(a, b)
+}
+
 func naturalCompare(a, b string) int {
-	a, b = strings.ToLower(a), strings.ToLower(b)
 	for a != "" && b != "" {
 		da, db := digitPrefix(a), digitPrefix(b)
 		if da != "" && db != "" {
@@ -264,12 +277,11 @@ func naturalCompare(a, b string) int {
 			a, b = a[len(da):], b[len(db):]
 			continue
 		}
-		ra, sa := utf8.DecodeRuneInString(a)
-		rb, sb := utf8.DecodeRuneInString(b)
-		if c := cmp.Compare(ra, rb); c != 0 {
+		sa, sb := nonDigitPrefix(a), nonDigitPrefix(b)
+		if c := looseCompare(sa, sb); c != 0 {
 			return c
 		}
-		a, b = a[sa:], b[sb:]
+		a, b = a[len(sa):], b[len(sb):]
 	}
 	return cmp.Compare(len(a), len(b))
 }
@@ -277,6 +289,14 @@ func naturalCompare(a, b string) int {
 func digitPrefix(s string) string {
 	i := 0
 	for i < len(s) && s[i] >= '0' && s[i] <= '9' {
+		i++
+	}
+	return s[:i]
+}
+
+func nonDigitPrefix(s string) string {
+	i := 0
+	for i < len(s) && !(s[i] >= '0' && s[i] <= '9') {
 		i++
 	}
 	return s[:i]
