@@ -150,6 +150,7 @@
 	// ---- functions tab -----------------------------------------------------
 	let fnItems = $state<DeviceFunctionRow[]>([]);
 	let fnTotal = $state(0);
+	let fnScopeTotal = $state(0);
 	let fnPage = $state(1);
 	let fnPageSize = $state(20);
 	let fnLoaded = $state(false);
@@ -158,9 +159,13 @@
 	let fnRevision = 0;
 	let newFunctionOpen = $state(false);
 	let fnSearch = $state('');
+	// fnQuery trails the input by 250 ms so typing doesn't fire a request
+	// per keystroke; fnTerm drives both the request and the match test.
+	let fnQuery = $state('');
 	let fnSelected = $state<DeviceFunctionRow | null>(null);
+	let fnRequestedId = $state(0);
 	let fnSearchTimer: ReturnType<typeof setTimeout> | undefined;
-	const fnTerm = $derived(fnSearch.trim().toLowerCase());
+	const fnTerm = $derived(fnQuery.trim().toLowerCase());
 
 	// ---- parameters / criteria tabs ----------------------------------------
 	let paramScoped = $state<DeviceDefinitionRow[]>([]);
@@ -479,8 +484,11 @@
 		deviceCopyStatus = '';
 		fnItems = [];
 		fnTotal = 0;
+		fnScopeTotal = 0;
 		fnSearch = '';
+		fnQuery = '';
 		fnSelected = null;
+		fnRequestedId = 0;
 		fnError = '';
 		paramScoped = [];
 		paramGlobal = [];
@@ -537,7 +545,7 @@
 	});
 	$effect(() => {
 		const id = Number(page.url.searchParams.get('function'));
-		if (id > 0 && fnLoaded && !fnItems.some((fn) => fn.id === id) && fnSelected?.id !== id)
+		if (id > 0 && id !== fnRequestedId && fnLoaded && !fnItems.some((fn) => fn.id === id))
 			fnLoaded = false;
 	});
 	$effect(() => {
@@ -573,13 +581,17 @@
 			if (!current()) return;
 			fnItems = result.items;
 			fnTotal = result.total;
+			if (!fnTerm) fnScopeTotal = result.total;
 			fnSelected = result.selected ?? null;
+			fnRequestedId = Number.isSafeInteger(bookmark) && bookmark > 0 ? bookmark : 0;
 			fnLoaded = true;
 		} catch (e) {
 			if (!current()) return;
 			fnItems = [];
 			fnTotal = 0;
+			fnScopeTotal = 0;
 			fnSelected = null;
+			fnRequestedId = 0;
 			fnError = e instanceof Error ? e.message : String(e);
 		} finally {
 			if (current()) fnLoading = false;
@@ -589,10 +601,8 @@
 	function setFunctionSearch(value: string) {
 		clearTimeout(fnSearchTimer);
 		fnSearchTimer = setTimeout(() => {
-			if (value !== fnSearch) {
-				fnPage = 1;
-				fnSearch = value;
-			}
+			fnPage = 1;
+			fnQuery = value;
 		}, 250);
 	}
 
@@ -611,6 +621,7 @@
 				});
 			}
 		}
+		if (deletedId !== undefined) fnScopeTotal = Math.max(0, fnScopeTotal - 1);
 		await loadFunctions();
 		if (scope !== device) return;
 		fnPage = Math.min(fnPage, Math.max(1, Math.ceil(fnTotal / fnPageSize)));
@@ -939,7 +950,7 @@
 							<div class="rail-heading">
 								<div class="rail-title">
 									<h2>Functions</h2>
-									<span>{fnTotal}</span>
+									<span>{fnScopeTotal}</span>
 								</div>
 								<Button
 									variant="outline"
