@@ -350,15 +350,24 @@ func deviceFunctions(q *store.Queries) fiber.Handler {
 		device := deviceFromSegment(c)
 		lq := parseListQuery(c)
 		searchAll := strings.TrimSpace(c.Query("search_all"))
+		// Filter values stay verbatim: the former client-side filter
+		// compared the raw query value, so padded stored values keep
+		// their padding. The unscoped catalog keeps its trimmed parsing.
+		rawFilter := func(name string) sql.NullString {
+			if v := c.Query(name); v != "" {
+				return sql.NullString{String: v, Valid: true}
+			}
+			return sql.NullString{}
+		}
 		match := store.DeviceFunctionInScopeParams{
 			Device:          device,
 			Search:          nullStrPtr(&lq.search),
 			SearchAll:       nullStrPtr(&searchAll),
-			Source:          rawNullStr(lq.filters["source"]),
-			InterfaceFilter: rawNullStr(lq.filters["interface"]),
-			Category:        rawNullStr(lq.filters["category"]),
-			ExecutionRole:   rawNullStr(lq.filters["execution_role"]),
-			ExecutionPhase:  rawNullStr(lq.filters["execution_phase"]),
+			Source:          rawFilter("source"),
+			InterfaceFilter: rawFilter("interface"),
+			Category:        rawFilter("category"),
+			ExecutionRole:   rawFilter("execution_role"),
+			ExecutionPhase:  rawFilter("execution_phase"),
 		}
 		total, err := q.CountFunctionsByDeviceScope(c.Context(), store.CountFunctionsByDeviceScopeParams{
 			Device:          match.Device,
