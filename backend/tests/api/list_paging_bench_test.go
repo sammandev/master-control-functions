@@ -71,7 +71,7 @@ func listPagingBenchTarget(targets []string, repeats int, functions int) func(*t
 }
 
 func TestListPagingBench(t *testing.T) {
-	if os.Getenv("LIST_PAGING_BENCH") == "" {
+	if os.Getenv("LIST_PAGING_BENCH") != "1" {
 		t.Skip("latency comparison: set LIST_PAGING_BENCH=1 to run")
 	}
 	targets := []string{
