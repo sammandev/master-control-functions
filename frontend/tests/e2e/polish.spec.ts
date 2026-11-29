@@ -2531,6 +2531,8 @@ test('Functions Device discovery filters complete pages and separates Global', a
 		pages.push(number);
 		const term = (params.get('search') ?? '').toLowerCase();
 		const category = params.get('category') ?? '';
+		expect(term).toBe('packet');
+		expect(category).toBe('Receive');
 		const filtered = [...rows, functions[1]].filter(
 			(fn) =>
 				(!term || `${fn.name} ${fn.description}`.toLowerCase().includes(term)) &&
@@ -3686,6 +3688,7 @@ test('function search includes later API pages and opens the matching function',
 			''
 		).toLowerCase();
 		if (term) {
+			expect(params.get('search_all')?.toLowerCase()).toBe('last_page_function');
 			const filtered = [...firstPage, last].filter((fn) =>
 				`${fn.name} ${fn.description} ${fn.source} ${fn.interface} ${fn.category}`
 					.toLowerCase()
