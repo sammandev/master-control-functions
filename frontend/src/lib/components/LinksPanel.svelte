@@ -266,9 +266,13 @@
 	) {
 		// bind:value on a number input yields a number, so coerce back.
 		const raw = String(form.position).trim();
+		const position = raw === '' ? null : Number(raw);
+		if (position !== null && !Number.isFinite(position)) {
+			throw new Error('Position must be a number');
+		}
 		const updated = await updateLink(fnId, kind, row.id, {
 			device_name: form.device_name,
-			position: raw === '' ? null : Number(raw),
+			position,
 			required: form.required
 		});
 		links = links.map((l) => (l.id === updated.id ? updated : l));
