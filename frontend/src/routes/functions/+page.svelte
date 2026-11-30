@@ -9,6 +9,7 @@
 		listDevices,
 		listDeviceFunctions,
 		devicePath,
+		type DeviceFunctionsParams,
 		type DeviceSummary
 	} from '#lib/devices.ts';
 	import FunctionDetail from '#lib/components/FunctionDetail.svelte';
@@ -26,8 +27,6 @@
 	import Input from '#lib/components/ui/input.svelte';
 	import Badge from '#lib/components/ui/badge.svelte';
 	import Pagination from '#lib/components/ui/pagination.svelte';
-	import { sortRows } from '#lib/table-sort.ts';
-	import { fetchAllPages } from '#lib/paging.ts';
 	import { toast } from 'svelte-sonner';
 
 	let search = $derived(routePage.url.searchParams.get('search') ?? '');
@@ -126,35 +125,19 @@
 	onMount(() => {
 		void loadMetadata();
 	});
-	async function scopedFunctions(query: ListParams, scope: string, stale = () => false) {
-		const device = scope === '_global' ? '' : scope;
-		const result = await fetchAllPages((page) => listDeviceFunctions(device, page, 100), {
-			stale,
-			changedMessage: 'The function list changed. Please retry.'
-		});
-		if (result === null) return null;
-		const matches = result.items.filter(
-			(row) =>
-				(!query.search ||
-					`${row.name} ${row.description ?? ''}`
-						.toLowerCase()
-						.includes(query.search.trim().toLowerCase())) &&
-				(!query.source || row.source === query.source) &&
-				(!query.interface || row.interface === query.interface) &&
-				(!query.category || row.category === query.category) &&
-				(!query.execution_role || row.execution_role === query.execution_role) &&
-				(!query.execution_phase || row.execution_phase === query.execution_phase)
-		);
-		return sortRows(
-			matches,
-			(row) =>
-				query.sort === 'interface'
-					? row.interface
-					: query.sort === 'updated_at'
-						? row.updated_at
-						: row.name,
-			query.order ?? 'asc'
-		);
+	function scopedParams(query: ListParams): DeviceFunctionsParams {
+		return {
+			search: query.search,
+			source: query.source,
+			interface: query.interface,
+			category: query.category,
+			execution_role: query.execution_role,
+			execution_phase: query.execution_phase,
+			sort: query.sort,
+			order: query.order,
+			page: query.page,
+			page_size: query.page_size
+		};
 	}
 	// The page holding the function under query and scope, or null when they hide it.
 	async function functionPage(query: ListParams, scope: string | null, id: number) {
@@ -162,9 +145,12 @@
 			const result = await listFunctions({ ...query, function_id: id });
 			return result.items.some((item) => item.id === id) ? result.page : null;
 		}
-		const rows = (await scopedFunctions(query, scope)) ?? [];
-		const index = rows.findIndex((item) => item.id === id);
-		return index < 0 ? null : Math.floor(index / (query.page_size ?? 20)) + 1;
+		const device = scope === '_global' ? '' : scope;
+		const result = await listDeviceFunctions(device, {
+			...scopedParams(query),
+			function_id: id
+		});
+		return result.items.some((item) => item.id === id) ? result.page : null;
 	}
 	async function selectCreatedFunction(row: FunctionRow) {
 		clearTimeout(searchTimer);
@@ -197,12 +183,11 @@
 		if (scope === null) {
 			res = await listFunctions(query);
 		} else {
-			const sorted = await scopedFunctions(query, scope, () => attempt !== revision);
-			if (!sorted) return { items: [], total: 0 };
-			const start = ((query.page ?? 1) - 1) * (query.page_size ?? 20);
+			const device = scope === '_global' ? '' : scope;
+			const result = await listDeviceFunctions(device, scopedParams(query));
 			res = {
-				total: sorted.length,
-				items: sorted.slice(start, start + (query.page_size ?? 20)).map((row): FunctionRow => ({
+				total: result.total,
+				items: result.items.map((row): FunctionRow => ({
 					...row,
 					description: row.description ?? '',
 					category: row.category ?? '',
@@ -248,10 +233,10 @@
 	<div>
 		<div class="directory-title">
 			<h1>Functions</h1>
-			<span role="status"
-				>{#await content}Loading functions...{:then result}{result.total} functions{:catch}Count
-					unavailable{/await}</span
-			>
+			<span role="status">
+				{#await content}Loading functions...{:then result}{result.total} functions{:catch}Count
+					unavailable{/await}
+			</span>
 		</div>
 	</div>
 	<Button onclick={openCreate}><Plus size={16} /> New function</Button>
@@ -333,16 +318,20 @@
 	{#if deviceFilter !== null}<a
 			href={resolve('/devices/[name]?tab=functions', {
 				name: devicePath(deviceFilter === '_global' ? '' : deviceFilter)
-			})}>Open Device workspace</a
-		>{:else}<span class="muted">All-Device discovery</span>{/if}
+			})}
+		>
+			Open Device workspace
+		</a>{:else}<span class="muted">All-Device discovery</span>{/if}
 </div>
 {#if metadataError}<div class="banner-error" role="alert">
 		{metadataError}<Button
 			variant="outline"
 			onclick={() => {
 				void loadMetadata();
-			}}><RefreshCw size={16} /> Retry filters</Button
+			}}
 		>
+			<RefreshCw size={16} /> Retry filters
+		</Button>
 	</div>{/if}
 
 <div class="functions-workspace">
@@ -426,8 +415,10 @@
 		{:catch error}<div class="banner-error" role="alert">
 				{error instanceof Error ? error.message : String(error)}<Button
 					variant="outline"
-					onclick={() => retry++}><RefreshCw size={16} /> Retry functions</Button
+					onclick={() => retry++}
 				>
+					<RefreshCw size={16} /> Retry functions
+				</Button>
 			</div>{/await}
 	</aside>
 	<div class="detail-pane">

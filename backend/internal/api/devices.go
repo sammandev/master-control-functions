@@ -5,7 +5,10 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"math"
 	"net/url"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -329,32 +332,125 @@ func listDevices(q *store.Queries) fiber.Handler {
 	}
 }
 
+// deviceFunctionSortColumns whitelists the sortable fields of the
+// device-scoped Function lists. Named sorts keep the natural order the
+// client used to compute, so the full match set is sorted in Go (the
+// sequences.go pattern); any other value keeps the SQL default
+// (name, source, interface) order and pages in the database.
+var deviceFunctionSortColumns = map[string]func(a, b store.Function) int{
+	"name":       func(a, b store.Function) int { return naturalCompare(a.Name, b.Name) },
+	"source":     func(a, b store.Function) int { return naturalCompare(a.Source, b.Source) },
+	"interface":  func(a, b store.Function) int { return naturalCompare(a.Interface, b.Interface) },
+	"category":   func(a, b store.Function) int { return naturalCompare(a.Category, b.Category) },
+	"updated_at": func(a, b store.Function) int { return strings.Compare(a.UpdatedAt, b.UpdatedAt) },
+}
+
 func deviceFunctions(q *store.Queries) fiber.Handler {
 	return func(c fiber.Ctx) error {
 		device := deviceFromSegment(c)
-		total, err := q.CountFunctionsByDeviceScope(c.Context(), device)
+		lq := parseListQuery(c)
+		searchAll := strings.TrimSpace(c.Query("search_all"))
+		// Filter values stay verbatim: the former client-side filter
+		// compared the raw query value, so padded stored values keep
+		// their padding. The unscoped catalog keeps its trimmed parsing.
+		rawFilter := func(name string) sql.NullString {
+			if v := c.Query(name); v != "" {
+				return sql.NullString{String: v, Valid: true}
+			}
+			return sql.NullString{}
+		}
+		match := store.DeviceFunctionInScopeParams{
+			Device:          device,
+			Search:          nullStrPtr(&lq.search),
+			SearchAll:       nullStrPtr(&searchAll),
+			Source:          rawFilter("source"),
+			InterfaceFilter: rawFilter("interface"),
+			Category:        rawFilter("category"),
+			ExecutionRole:   rawFilter("execution_role"),
+			ExecutionPhase:  rawFilter("execution_phase"),
+		}
+		total, err := q.CountFunctionsByDeviceScope(c.Context(), store.CountFunctionsByDeviceScopeParams{
+			Device:          match.Device,
+			Search:          match.Search,
+			SearchAll:       match.SearchAll,
+			Source:          match.Source,
+			InterfaceFilter: match.InterfaceFilter,
+			Category:        match.Category,
+			ExecutionRole:   match.ExecutionRole,
+			ExecutionPhase:  match.ExecutionPhase,
+		})
 		if err != nil {
 			return serverError(c, "count device functions", err)
 		}
-		lq := parseListQuery(c)
-		rows, err := q.ListFunctionsByDeviceScope(c.Context(), store.ListFunctionsByDeviceScopeParams{
-			Device:     device,
-			PageSize:   lq.pageSize,
-			PageOffset: lq.offset(),
-		})
+		compare := deviceFunctionSortColumns[lq.sortCol]
+		locate, locateErr := strconv.ParseInt(c.Query("function_id"), 10, 64)
+		// Custom sorts and the function_id lookup need the whole match set;
+		// the default order pages in the database.
+		fetchAll := compare != nil || (locateErr == nil && locate > 0)
+		params := store.ListFunctionsByDeviceScopeParams{
+			Device:          match.Device,
+			Search:          match.Search,
+			SearchAll:       match.SearchAll,
+			Source:          match.Source,
+			InterfaceFilter: match.InterfaceFilter,
+			Category:        match.Category,
+			ExecutionRole:   match.ExecutionRole,
+			ExecutionPhase:  match.ExecutionPhase,
+			PageSize:        lq.pageSize,
+			PageOffset:      lq.offset(),
+		}
+		if fetchAll {
+			params.PageSize = math.MaxInt64
+			params.PageOffset = 0
+		}
+		rows, err := q.ListFunctionsByDeviceScope(c.Context(), params)
 		if err != nil {
 			return serverError(c, "list device functions", err)
+		}
+		if compare != nil {
+			slices.SortStableFunc(rows, func(a, b store.Function) int {
+				if lq.sortDesc {
+					return compare(b, a)
+				}
+				return compare(a, b)
+			})
+		}
+		// function_id moves to the page holding the row, as on the catalog
+		// endpoint; an absent or out-of-scope id keeps the requested page.
+		if locateErr == nil && locate > 0 {
+			if i := slices.IndexFunc(rows, func(f store.Function) bool { return f.ID == locate }); i >= 0 {
+				lq.page = int64(i)/lq.pageSize + 1
+			}
+		}
+		if fetchAll {
+			start := min(lq.offset(), int64(len(rows)))
+			rows = rows[start:min(start+lq.pageSize, int64(len(rows)))]
+		}
+		var selected *fiber.Map
+		if id, err := strconv.ParseInt(c.Query("selected_id"), 10, 64); err == nil && id > 0 {
+			match.FunctionID = id
+			row, err := q.DeviceFunctionInScope(c.Context(), match)
+			if err == nil {
+				m := functionResponse(row)
+				selected = &m
+			} else if !errors.Is(err, sql.ErrNoRows) {
+				return serverError(c, "load selected device function", err)
+			}
 		}
 		items := make([]fiber.Map, 0, len(rows))
 		for _, f := range rows {
 			items = append(items, functionResponse(f))
 		}
-		return c.JSON(fiber.Map{
+		out := fiber.Map{
 			"items":     items,
 			"total":     total,
 			"page":      lq.page,
 			"page_size": lq.pageSize,
-		})
+		}
+		if selected != nil {
+			out["selected"] = *selected
+		}
+		return c.JSON(out)
 	}
 }
 

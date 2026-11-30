@@ -968,13 +968,23 @@ async function mockDeviceHub(page: Page, functionName = 'TX_MULTI_VERIFICATION')
 				created_at: '2026-10-06',
 				updated_at: '2026-10-06'
 			};
-		} else if (url.pathname.endsWith('/functions'))
-			json = {
-				items: url.pathname.includes('GPIB') ? [] : [functionRow, receive],
-				total: url.pathname.includes('GPIB') ? 0 : 2,
-				page: 1,
-				page_size: 100
-			};
+		} else if (url.pathname.endsWith('/functions')) {
+			const all = url.pathname.includes('GPIB') ? [] : [functionRow, receive];
+			const term = (
+				url.searchParams.get('search_all') ??
+				url.searchParams.get('search') ??
+				''
+			).toLowerCase();
+			const filtered = term
+				? all.filter(
+						(fn) =>
+							`${fn.name} ${fn.description} ${fn.source} ${fn.interface} ${fn.category}`
+								.toLowerCase()
+								.includes(term)
+					)
+				: all;
+			json = { items: filtered, total: filtered.length, page: 1, page_size: 100 };
+		}
 		else if (/^\/api\/functions\/\d+\/mcp-readiness$/.test(url.pathname)) {
 			json = {
 				function_id: Number(url.pathname.split('/')[3]),
@@ -2516,12 +2526,22 @@ test('Functions Device discovery filters complete pages and separates Global', a
 	}));
 	const pages: number[] = [];
 	await page.route('**/api/devices/WIFI_TEST/functions?*', (route) => {
-		const number = Number(new URL(route.request().url()).searchParams.get('page'));
+		const params = new URL(route.request().url()).searchParams;
+		const number = Number(params.get('page') || '1');
 		pages.push(number);
+		const term = (params.get('search') ?? '').toLowerCase();
+		const category = params.get('category') ?? '';
+		expect(term).toBe('packet');
+		expect(category).toBe('Receive');
+		const filtered = [...rows, functions[1]].filter(
+			(fn) =>
+				(!term || `${fn.name} ${fn.description}`.toLowerCase().includes(term)) &&
+				(!category || fn.category === category)
+		);
 		return route.fulfill({
 			json: {
-				items: number === 1 ? rows : [functions[1]],
-				total: 101,
+				items: filtered.slice((number - 1) * 100, number * 100),
+				total: filtered.length,
 				page: number,
 				page_size: 100
 			}
@@ -2530,7 +2550,7 @@ test('Functions Device discovery filters complete pages and separates Global', a
 	await page.goto('/functions?device=WIFI_TEST&search=packet&category=Receive&function=2');
 	await expect(page.getByText('1 functions', { exact: true })).toBeVisible();
 	await expect(page.getByRole('heading', { name: 'RX_PER', exact: true })).toBeVisible();
-	expect(pages).toEqual([1, 2]);
+	expect(pages).toEqual([1]);
 	await expect(
 		page.getByRole('link', { name: 'Open Device workspace', exact: true })
 	).toHaveAttribute('href', '/devices/WIFI_TEST?tab=functions');
@@ -3660,15 +3680,32 @@ test('function search includes later API pages and opens the matching function',
 		updated_at: '2026-10-06'
 	}));
 	const last = { ...firstPage[0], id: 101, name: 'LAST_PAGE_FUNCTION' };
-	await page.route('**/api/devices/WIFI_TEST/functions?*', (route) =>
-		route.fulfill({
+	await page.route('**/api/devices/WIFI_TEST/functions?*', (route) => {
+		const params = new URL(route.request().url()).searchParams;
+		const term = (
+			params.get('search_all') ??
+			params.get('search') ??
+			''
+		).toLowerCase();
+		if (term) {
+			expect(params.get('search_all')?.toLowerCase()).toBe('last_page_function');
+			const filtered = [...firstPage, last].filter((fn) =>
+				`${fn.name} ${fn.description} ${fn.source} ${fn.interface} ${fn.category}`
+					.toLowerCase()
+					.includes(term)
+			);
+			return route.fulfill({
+				json: { items: filtered, total: filtered.length, page: 1, page_size: 100 }
+			});
+		}
+		return route.fulfill({
 			json: {
-				items: new URL(route.request().url()).searchParams.get('page') === '1' ? firstPage : [last],
+				items: params.get('page') === '1' ? firstPage : [last],
 				total: 101,
 				page_size: 100
 			}
-		})
-	);
+		});
+	});
 	await page.goto('/devices/WIFI_TEST');
 	await page.getByRole('textbox', { name: 'Search device functions' }).fill('LAST_PAGE_FUNCTION');
 	await page.getByRole('button', { name: 'Select LAST_PAGE_FUNCTION', exact: true }).click();
