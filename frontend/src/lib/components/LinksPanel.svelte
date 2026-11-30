@@ -257,23 +257,57 @@
 		editError = '';
 	}
 
+	// Writes one link row's editable fields and merges the result into the
+	// list. Callers pass explicit values so a quick action on one row can
+	// never overwrite the shared editForm bound into an open editor.
+	async function persistEdit(
+		row: LinkRow,
+		form: { device_name: string; position: string; required: boolean }
+	) {
+		// bind:value on a number input yields a number, so coerce back.
+		const raw = String(form.position).trim();
+		const position = raw === '' ? null : Number(raw);
+		if (position !== null && !Number.isFinite(position)) {
+			throw new Error('Position must be a number');
+		}
+		const updated = await updateLink(fnId, kind, row.id, {
+			device_name: form.device_name,
+			position,
+			required: form.required
+		});
+		links = links.map((l) => (l.id === updated.id ? updated : l));
+	}
+
 	async function saveEdit(row: LinkRow) {
 		savingRow = true;
 		editError = '';
-		const raw = editForm.position.trim();
 		try {
-			const updated = await updateLink(fnId, kind, row.id, {
-				device_name: editForm.device_name,
-				position: raw === '' ? null : Number(raw),
-				required: editForm.required
-			});
-			links = links.map((l) => (l.id === updated.id ? updated : l));
+			await persistEdit(row, editForm);
 			editingId = null;
 			toast.success('Link updated');
 		} catch (e) {
 			editError = e instanceof Error ? e.message : String(e);
 		} finally {
 			savingRow = false;
+		}
+	}
+
+	// Required edits a row in place from its own values; routing it through
+	// editForm would clobber an inline edit open on another row. The row
+	// updates optimistically so an editor opened mid-flight reads the new
+	// value, not the pre-toggle one; a failure reloads to restore it.
+	async function toggleRequired(row: LinkRow, checked: boolean) {
+		links = links.map((l) => (l.id === row.id ? { ...l, required: checked } : l));
+		try {
+			await persistEdit(row, {
+				device_name: row.device_name,
+				position: row.position === null ? '' : String(row.position),
+				required: checked
+			});
+			toast.success('Link updated');
+		} catch (e) {
+			loadError = e instanceof Error ? e.message : String(e);
+			await load(fnId);
 		}
 	}
 
@@ -432,9 +466,9 @@
 					</TableRow>
 					{#if editError}
 						<TableRow>
-							<TableCell colspan={5} class="banner-error" aria-live="assertive"
-								>{editError}</TableCell
-							>
+							<TableCell colspan={5} class="banner-error" aria-live="assertive">
+								{editError}
+							</TableCell>
 						</TableRow>
 					{/if}
 				{:else}
@@ -469,15 +503,7 @@
 							<Checkbox
 								checked={row.required}
 								aria-label="Toggle required for {row.name}"
-								onCheckedChange={(checked) => {
-									// Required toggle edits in place, orphan links included.
-									editForm = {
-										device_name: row.device_name,
-										position: row.position === null ? '' : String(row.position),
-										required: checked
-									};
-									saveEdit(row);
-								}}
+								onCheckedChange={(checked) => toggleRequired(row, checked)}
 							/>
 						</TableCell>
 						<TableCell class="text-right">
