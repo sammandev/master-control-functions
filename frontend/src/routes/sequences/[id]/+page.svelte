@@ -15,7 +15,7 @@
 		type EmitResult
 	} from '#lib/sequences.ts';
 	import { parseAssignments } from '#lib/sequence-assignments.ts';
-	import { formatApiError } from '#lib/client.ts';
+	import { ApiError, formatApiError } from '#lib/client.ts';
 	import { createLatestRequestGuard } from '#lib/request-guard.ts';
 	import { toast } from 'svelte-sonner';
 	import Breadcrumb from '#lib/components/ui/breadcrumb.svelte';
@@ -24,15 +24,19 @@
 	import Textarea from '#lib/components/ui/textarea.svelte';
 	import Badge from '#lib/components/ui/badge.svelte';
 	import AlertDialog from '#lib/components/ui/alert-dialog.svelte';
-	import { RefreshCw } from '@lucide/svelte';
+	import { ChevronRight, RefreshCw, SearchX } from '@lucide/svelte';
 
 	// Step writes replace the ordered step list; metadata is saved separately.
 	// Reorder stays button-driven and gives no toast; durable saves and deletes toast.
-	let seqId = $derived(Number(page.params.id));
+	let routeId = $derived(page.params.id ?? '');
+	let seqId = $derived(Number(routeId));
+	let invalidId = $derived(!/^\+?\d+$/.test(routeId) || !Number.isSafeInteger(seqId) || seqId <= 0);
 
 	let seq = $state<SequenceDetail | null>(null);
 	let loading = $state(true);
 	let actionError = $state('');
+	let notFound = $state(false);
+	let announcement = $state('');
 
 	// ---- emission ----------------------------------------------------------
 	let emit = $state<EmitResult | null>(null);
@@ -63,19 +67,26 @@
 	let stepError = $state('');
 	let stepWritePending = $state(false);
 	$effect(() => {
-		const id = seqId;
-		load(id);
+		if (invalidId) announcement = 'Invalid Sequence id';
+		else if (notFound) announcement = `Sequence ${routeId} not found`;
+		else announcement = '';
+	});
+
+	$effect(() => {
+		if (!invalidId) load(seqId);
 	});
 
 	async function load(id: number) {
 		loading = true;
 		actionError = '';
+		notFound = false;
 		try {
 			seq = await getSequence(id);
 			await refreshEmit();
 		} catch (e) {
 			seq = null;
-			actionError = e instanceof Error ? e.message : String(e);
+			notFound = e instanceof ApiError && e.status === 404;
+			actionError = notFound ? '' : e instanceof Error ? e.message : String(e);
 		} finally {
 			loading = false;
 		}
@@ -259,7 +270,30 @@
 	}
 </script>
 
-{#if loading}
+<div class="sr-only sequence-announcer" aria-live="assertive" aria-atomic="true">
+	{announcement}
+</div>
+
+{#if invalidId || notFound}
+	<section class="sequence-missing" aria-labelledby="missing-sequence-title">
+		<div class="missing-symbol"><SearchX size={30} /></div>
+		<p class="missing-kicker">Sequence not found</p>
+		<h1 id="missing-sequence-title">
+			{#if invalidId}Invalid Sequence id{:else}No Sequence with id <span>{routeId}</span>{/if}
+		</h1>
+		<p class="missing-copy">
+			{#if invalidId}
+				“{routeId}” is not a positive numeric Sequence id. Check the address or choose an existing
+				Sequence.
+			{:else}
+				This Sequence does not exist. It may have been deleted, or the address may be wrong.
+			{/if}
+		</p>
+		<a class="missing-action" href={resolve('sequences')}>
+			Browse sequences <ChevronRight size={16} />
+		</a>
+	</section>
+{:else if loading}
 	<p class="muted">Loading…</p>
 {:else if !seq}
 	<div class="banner-error" role="alert">
@@ -531,9 +565,9 @@
 			{/each}
 		</ol>
 	</section>
-{/if}
 
-<a class="mt-4 inline-block" href={resolve('sequences')}>Back to sequences</a>
+	<a class="mt-4 inline-block" href={resolve('sequences')}>Back to sequences</a>
+{/if}
 
 <AlertDialog
 	open={confirmDelete}
@@ -545,6 +579,80 @@
 />
 
 <style>
+	.sequence-missing {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		max-width: 680px;
+		margin: 72px auto 96px;
+		padding: 48px 56px;
+		border: 1px solid var(--border);
+		border-radius: 8px;
+		background: var(--card);
+		box-shadow: 0 18px 44px color-mix(in srgb, var(--foreground) 5%, transparent);
+		text-align: center;
+	}
+	.missing-symbol {
+		display: grid;
+		place-items: center;
+		width: 64px;
+		height: 64px;
+		margin-bottom: 20px;
+		border: 1px solid color-mix(in srgb, var(--device-accent) 18%, var(--border));
+		border-radius: 8px;
+		background: var(--device-soft);
+		color: var(--device-accent);
+	}
+	.missing-kicker {
+		margin-bottom: 8px;
+		color: var(--device-accent);
+		font-size: 11px;
+		font-weight: 700;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+	}
+	.sequence-missing h1 {
+		max-width: 100%;
+		font-size: 24px;
+		font-weight: 650;
+		letter-spacing: -0.01em;
+		overflow-wrap: anywhere;
+	}
+	.sequence-missing h1 span {
+		font-family: var(--mono);
+		font-size: 0.92em;
+	}
+	.missing-copy {
+		max-width: 52ch;
+		margin-top: 12px;
+		color: var(--muted-foreground);
+		font-size: 14px;
+		line-height: 1.55;
+	}
+	.missing-action {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: 5px;
+		min-height: 32px;
+		margin-top: 24px;
+		padding: 0 12px;
+		border: 1px solid var(--primary);
+		border-radius: 4px;
+		background: var(--primary);
+		color: var(--primary-foreground);
+		font-size: 14px;
+		font-weight: 500;
+		text-decoration: none;
+		transition: background-color 120ms ease;
+	}
+	.missing-action:hover {
+		background: color-mix(in srgb, var(--primary) 90%, transparent);
+	}
+	.missing-action:focus-visible {
+		outline: 2px solid var(--ring);
+		outline-offset: 1px;
+	}
 	.crumbs :global(span:last-child) {
 		min-width: 0;
 		overflow-wrap: anywhere;
@@ -698,6 +806,13 @@
 		font-size: 13px;
 	}
 	@media (max-width: 600px) {
+		.sequence-missing {
+			margin: 40px auto 64px;
+			padding: 36px 24px;
+		}
+		.sequence-missing h1 {
+			font-size: 21px;
+		}
 		.rename-form {
 			flex-basis: 100%;
 		}

@@ -53,29 +53,42 @@ WHERE (sqlc.narg('search')::text IS NULL
   AND (sqlc.narg('error_code')::text IS NULL OR lower(g.error_code) = lower(sqlc.narg('error_code')::text));
 
 -- name: ListTroubleshootingGuides :many
-SELECT g.id, g.title, g.category, g.severity, g.device_name, g.function_name,
-       g.error_code, g.symptom, g.root_cause, g.created_at, g.updated_at,
-       (SELECT COUNT(*) FROM troubleshooting_steps s WHERE s.guide_id = g.id) AS step_count,
-       (SELECT COUNT(*) FROM troubleshooting_guides g2
-        WHERE g2.id <> g.id
-          AND ((g.error_code <> '' AND lower(g2.error_code) = lower(g.error_code))
-               OR (g.function_name <> '' AND lower(g2.function_name) = lower(g.function_name)))) AS related_count
-FROM troubleshooting_guides g
-JOIN troubleshooting_severities taxonomy_severity ON taxonomy_severity.key = g.severity
-JOIN troubleshooting_categories taxonomy_category ON taxonomy_category.key = g.category
+-- related_count is pre-aggregated with window functions: guides sharing the same
+-- non-empty lower(error_code) or lower(function_name), deduplicated by subtracting
+-- the overlap, replaces a per-row correlated subquery that rescanned the table.
+SELECT b.id, b.title, b.category, b.severity, b.device_name, b.function_name,
+       b.error_code, b.symptom, b.root_cause, b.created_at, b.updated_at,
+       (SELECT COUNT(*) FROM troubleshooting_steps s WHERE s.guide_id = b.id) AS step_count,
+       b.related_count
+FROM (
+    SELECT g.id, g.title, g.category, g.severity, g.device_name, g.function_name,
+           g.error_code, g.symptom, g.root_cause, g.created_at, g.updated_at,
+           (CASE WHEN g.error_code <> ''
+                THEN COUNT(*) OVER (PARTITION BY lower(g.error_code)) - 1
+                ELSE 0 END
+         + CASE WHEN g.function_name <> ''
+                THEN COUNT(*) OVER (PARTITION BY lower(g.function_name)) - 1
+                ELSE 0 END
+         - CASE WHEN g.error_code <> '' AND g.function_name <> ''
+                THEN COUNT(*) OVER (PARTITION BY lower(g.error_code), lower(g.function_name)) - 1
+                ELSE 0 END)::bigint AS related_count
+    FROM troubleshooting_guides g
+) b
+JOIN troubleshooting_severities taxonomy_severity ON taxonomy_severity.key = b.severity
+JOIN troubleshooting_categories taxonomy_category ON taxonomy_category.key = b.category
 WHERE (sqlc.narg('search')::text IS NULL
-       OR lower(g.title) LIKE lower(sqlc.narg('search')::text)
-       OR lower(g.symptom) LIKE lower(sqlc.narg('search')::text)
-       OR lower(g.root_cause) LIKE lower(sqlc.narg('search')::text)
-       OR lower(g.error_code) LIKE lower(sqlc.narg('search')::text)
-       OR lower(g.function_name) LIKE lower(sqlc.narg('search')::text))
-  AND (sqlc.narg('category')::text IS NULL OR g.category = sqlc.narg('category')::text)
-  AND (sqlc.narg('device_name')::text IS NULL OR g.device_name = sqlc.narg('device_name')::text)
-  AND (sqlc.narg('error_code')::text IS NULL OR lower(g.error_code) = lower(sqlc.narg('error_code')::text))
+       OR lower(b.title) LIKE lower(sqlc.narg('search')::text)
+       OR lower(b.symptom) LIKE lower(sqlc.narg('search')::text)
+       OR lower(b.root_cause) LIKE lower(sqlc.narg('search')::text)
+       OR lower(b.error_code) LIKE lower(sqlc.narg('search')::text)
+       OR lower(b.function_name) LIKE lower(sqlc.narg('search')::text))
+  AND (sqlc.narg('category')::text IS NULL OR b.category = sqlc.narg('category')::text)
+  AND (sqlc.narg('device_name')::text IS NULL OR b.device_name = sqlc.narg('device_name')::text)
+  AND (sqlc.narg('error_code')::text IS NULL OR lower(b.error_code) = lower(sqlc.narg('error_code')::text))
 ORDER BY taxonomy_severity.sort_order,
          taxonomy_category.sort_order,
-         lower(g.title),
-         g.id
+         lower(b.title),
+         b.id
 LIMIT sqlc.arg('limit')::bigint OFFSET sqlc.arg('offset')::bigint;
 
 -- name: ListTroubleshootingExportGuides :many

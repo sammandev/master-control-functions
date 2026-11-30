@@ -27,27 +27,21 @@
 		deviceTypeLabel,
 		listDevices,
 		listDeviceFunctions,
-		listDeviceDefinitions,
 		type DeviceSummary,
 		type DeviceFunctionRow,
-		type DeviceDefinitionRow
 	} from '#lib/devices.ts';
 	import { listTroubleshootingDevices } from '#lib/troubleshooting.ts';
-	import {
-		deleteExample,
-		listExampleMatches,
-		listExamples,
-		type ExampleRow
-	} from '#lib/examples.ts';
-	import type { DefinitionKind, DefinitionRow } from '#lib/definitions.ts';
+	import { deleteExample, listExampleMatches, listExamples, type ExampleRow } from '#lib/examples.ts';
 	import Breadcrumb from '#lib/components/ui/breadcrumb.svelte';
 	import Badge from '#lib/components/ui/badge.svelte';
 	import Button from '#lib/components/ui/button.svelte';
 	import Input from '#lib/components/ui/input.svelte';
 	import DevicePicker from '#lib/components/DevicePicker.svelte';
 	import DeviceFunctionDetail from '#lib/components/DeviceFunctionDetail.svelte';
-	import DeviceDefinitionDetail from '#lib/components/DeviceDefinitionDetail.svelte';
+	import DeviceDefinitionsPanel from '#lib/components/DeviceDefinitionsPanel.svelte';
 	import DefinitionDialog from '#lib/components/DefinitionDialog.svelte';
+	import { DeviceDefinitionSection } from '#lib/device-definition-section.svelte.ts';
+	import type { DefinitionKind } from '#lib/definitions.ts';
 	import FunctionDialog from '#lib/components/FunctionDialog.svelte';
 	import ExampleDialog from '#lib/components/ExampleDialog.svelte';
 	import AlertDialog from '#lib/components/ui/alert-dialog.svelte';
@@ -55,6 +49,7 @@
 	import Pagination from '#lib/components/ui/pagination.svelte';
 	import SortHead from '#lib/components/SortHead.svelte';
 	import { nextSort, sortRows, type SortDir, type SortValue } from '#lib/table-sort.ts';
+	import { fetchAllPages } from '#lib/paging.ts';
 	import {
 		Table,
 		TableHeader,
@@ -150,7 +145,6 @@
 	// ---- functions tab -----------------------------------------------------
 	let fnItems = $state<DeviceFunctionRow[]>([]);
 	let fnTotal = $state(0);
-	let fnScopeTotal = $state(0);
 	let fnPage = $state(1);
 	let fnPageSize = $state(20);
 	let fnLoaded = $state(false);
@@ -159,36 +153,7 @@
 	let fnRevision = 0;
 	let newFunctionOpen = $state(false);
 	let fnSearch = $state('');
-	// fnQuery trails the input by 250 ms so typing doesn't fire a request
-	// per keystroke; fnTerm drives both the request and the match test.
-	let fnQuery = $state('');
-	let fnSelected = $state<DeviceFunctionRow | null>(null);
-	let fnRequestedId = $state(0);
-	let fnSearchTimer: ReturnType<typeof setTimeout> | undefined;
-	const fnTerm = $derived(fnQuery.trim().toLowerCase());
-
-	// ---- parameters / criteria tabs ----------------------------------------
-	let paramScoped = $state<DeviceDefinitionRow[]>([]);
-	let paramGlobal = $state<DeviceDefinitionRow[]>([]);
-	let paramTotal = $state(0);
-	let paramGlobalTotal = $state(0);
-	let paramPage = $state(1);
-	let paramPageSize = $state(20);
-	let paramLoaded = $state(false);
-	let paramLoading = $state(false);
-	let paramError = $state('');
-	let paramRevision = 0;
-
-	let critScoped = $state<DeviceDefinitionRow[]>([]);
-	let critGlobal = $state<DeviceDefinitionRow[]>([]);
-	let critTotal = $state(0);
-	let critGlobalTotal = $state(0);
-	let critPage = $state(1);
-	let critPageSize = $state(20);
-	let critLoaded = $state(false);
-	let critLoading = $state(false);
-	let critError = $state('');
-	let critRevision = 0;
+	const fnTerm = $derived(fnSearch.trim().toLowerCase());
 
 	// ---- examples tab -------------------------------------------------------
 	let exampleItems = $state<ExampleRow[]>([]);
@@ -207,25 +172,15 @@
 	let deletingExample = $state(false);
 
 	// ---- sorting (ticket 09) ------------------------------------------------
-	// The Functions tab sorts server-side (`updated` maps to updated_at);
-	// definition tables and Examples still sort the loaded rows through
-	// sortRows. The Scoped and Resolved-from-Global tables of a definition
-	// tab share sort state. '' keeps the API's default order.
-	const FN_SORT_API: Record<string, string> = {
-		name: 'name',
-		source: 'source',
-		interface: 'interface',
-		category: 'category',
-		updated: 'updated_at'
-	};
-
-	const DEF_SORT_KEYS: Record<string, (row: DeviceDefinitionRow) => SortValue> = {
+	// Lists use sortRows; sorting Examples first loads all matches.
+	// The Scoped and Resolved-from-Global tables of a definition tab share
+	// sort state. '' keeps the API's default order.
+	const FN_SORT_KEYS: Record<string, (row: DeviceFunctionRow) => SortValue> = {
 		name: (r) => r.name,
-		type: (r) => r.type,
-		cardinality: (r) => r.cardinality,
-		allowed_values: (r) => r.allowed_values || '',
-		default_value: (r) => r.default_value || '',
-		value_pattern: (r) => r.value_pattern || ''
+		source: (r) => r.source,
+		interface: (r) => r.interface,
+		category: (r) => r.category || '',
+		updated: (r) => r.updated_at
 	};
 
 	const EX_SORT_KEYS: Record<string, (row: ExampleRow) => SortValue> = {
@@ -236,21 +191,9 @@
 
 	let fnSortKey = $state('name');
 	let fnSortDir = $state<SortDir>('asc');
-	let paramSortKey = $state('');
-	let paramSortDir = $state<SortDir>('asc');
-	let critSortKey = $state('');
-	let critSortDir = $state<SortDir>('asc');
 	let exSortKey = $state('');
 	let exSortDir = $state<SortDir>('asc');
 	const exSorting = $derived(exSortKey !== '');
-
-	function applyParamSort(col: string) {
-		({ key: paramSortKey, dir: paramSortDir } = nextSort(paramSortKey, paramSortDir, col));
-	}
-
-	function applyCritSort(col: string) {
-		({ key: critSortKey, dir: critSortDir } = nextSort(critSortKey, critSortDir, col));
-	}
 
 	function applyExSort(col: string) {
 		const { key, dir } = nextSort(exSortKey, exSortDir, col);
@@ -260,72 +203,31 @@
 		examplePage = 1;
 	}
 
-	// fnItems holds the current server page; fnSelected is the row the
-	// server returned for the ?function bookmark when it belongs to the
-	// filtered match set (it may sit outside the visible page).
+	const fnFiltered = $derived(
+		fnItems.filter((fn) =>
+			`${fn.name} ${fn.source} ${fn.interface} ${fn.description || ''} ${fn.category || ''}`
+				.toLowerCase()
+				.includes(fnTerm)
+		)
+	);
+	const fnView = $derived(
+		sortRows(fnFiltered, FN_SORT_KEYS[fnSortKey]!, fnSortDir).slice(
+			(fnPage - 1) * fnPageSize,
+			fnPage * fnPageSize
+		)
+	);
 	const selectedFunction = $derived.by(() => {
 		const id = page.url.searchParams.get('function');
-		if (fnTerm) return fnItems.find((fn) => fn.id === Number(id)) ?? fnSelected ?? fnItems[0];
-		return id === null
-			? fnItems[0]
-			: (fnItems.find((fn) => fn.id === Number(id)) ?? fnSelected ?? undefined);
+		if (fnTerm) return fnFiltered.find((fn) => fn.id === Number(id)) ?? fnView[0];
+		return id === null ? fnView[0] : fnItems.find((fn) => fn.id === Number(id));
 	});
-	let paramSearch = $state('');
-	let critSearch = $state('');
 	let exSearch = $state('');
-	const paramTerm = $derived(paramSearch.trim());
-	const critTerm = $derived(critSearch.trim());
 	const exTerm = $derived(exSearch.trim());
 
 	function setExampleSearch(value: string) {
 		if (value.trim() !== exTerm) examplePage = 1;
 		exSearch = value;
 	}
-
-	function setDefinitionSearch(next: 'parameters' | 'criteria', value: string) {
-		const term = value.trim();
-		const previousTerm = next === 'parameters' ? paramTerm : critTerm;
-		if (term !== previousTerm) cancelBookmarkRestore();
-		const selected = next === 'parameters' ? selectedParameter : selectedCriterion;
-		if (
-			!term &&
-			previousTerm &&
-			selected &&
-			page.url.searchParams.get('definition') === String(selected.id)
-		) {
-			void inspectDefinition(next, selected.id);
-			return;
-		}
-		if (next === 'parameters') {
-			if (term !== previousTerm) paramPage = 1;
-			paramSearch = value;
-		} else {
-			if (term !== previousTerm) critPage = 1;
-			critSearch = value;
-		}
-	}
-	function viewDefinitions(rows: DeviceDefinitionRow[], key: string, dir: SortDir) {
-		return key === '' ? rows : sortRows(rows, DEF_SORT_KEYS[key]!, dir);
-	}
-	const paramScopedView = $derived(viewDefinitions(paramScoped, paramSortKey, paramSortDir));
-	const paramGlobalView = $derived(viewDefinitions(paramGlobal, paramSortKey, paramSortDir));
-	const critScopedView = $derived(viewDefinitions(critScoped, critSortKey, critSortDir));
-	const critGlobalView = $derived(viewDefinitions(critGlobal, critSortKey, critSortDir));
-
-	function selectedDefinition(
-		scoped: DeviceDefinitionRow[],
-		global: DeviceDefinitionRow[],
-		term: string
-	) {
-		const id = page.url.searchParams.get('definition');
-		return (
-			scoped.find((row) => row.id === Number(id)) ??
-			global.find((row) => row.id === Number(id)) ??
-			(id === null || term ? (scoped[0] ?? global[0]) : undefined)
-		);
-	}
-	const selectedParameter = $derived(selectedDefinition(paramScoped, paramGlobal, paramTerm));
-	const selectedCriterion = $derived(selectedDefinition(critScoped, critGlobal, critTerm));
 
 	const sortedExamples = $derived(
 		exSorting ? sortRows(exampleItems, EX_SORT_KEYS[exSortKey]!, exSortDir) : exampleItems
@@ -336,10 +238,23 @@
 			: exampleItems
 	);
 
-	// ---- definition shortcuts (ticket 05) -----------------------------------
-	// The Parameters and Criteria tabs can open the shared dictionary form
-	// with the device prefilled and locked, so a definition is born scoped
-	// to the device in context without leaving the page.
+	// ---- parameters / criteria tabs ---------------------------------------
+	// The Parameters and Criteria tabs share one implementation: all
+	// per-kind state lives in a DeviceDefinitionSection instance so it
+	// survives the tab content unmounting, and DeviceDefinitionsPanel
+	// renders it. Bookmark deep links are captured for whichever tab the
+	// URL activates.
+	async function refreshDefinitionSummaries() {
+		try {
+			summaries = (await listDevices()).items;
+			summaryError = '';
+		} catch (error) {
+			summaryError = error instanceof Error ? error.message : String(error);
+		}
+	}
+	// The Parameters and Criteria tabs share one dictionary dialog at page
+	// level, so a draft survives tab history navigation while it is open
+	// (ticket 05); each panel's Add button picks its kind first.
 	let defDialogOpen = $state(false);
 	let defTab = $state<'parameters' | 'criteria'>('parameters');
 
@@ -353,127 +268,28 @@
 		defDialogOpen = true;
 	}
 
-	function selectDefinition(next: 'parameters' | 'criteria', id?: number, replaceState = false) {
-		const query = new SvelteURLSearchParams(page.url.searchParams.toString());
-		query.set('tab', next);
-		if (id === undefined) query.delete('definition');
-		else query.set('definition', String(id));
-		return goto(resolve(`/devices/[name]?${query.toString()}`, { name: devicePath(device) }), {
-			reset: false,
-			replace: replaceState
-		});
-	}
-	function selectDefinitionFromRow(event: MouseEvent, next: 'parameters' | 'criteria', id: number) {
-		if (event.target instanceof Element && event.target.closest('button, a')) return;
-		void selectDefinition(next, id);
-	}
+	const defSections = {
+		parameters: new DeviceDefinitionSection('parameters', {
+			getDevice: () => device,
+			getActive: () => tab === 'parameters',
+			refreshSummaries: refreshDefinitionSummaries
+		}),
+		criteria: new DeviceDefinitionSection('criteria', {
+			getDevice: () => device,
+			getActive: () => tab === 'criteria',
+			refreshSummaries: refreshDefinitionSummaries
+		})
+	};
 
-	let pendingBookmark: number | null = null;
-	let bookmarkRevision = 0;
-
-	function cancelBookmarkRestore() {
-		pendingBookmark = null;
-		bookmarkRevision++;
-	}
-
-	beforeNavigate(cancelBookmarkRestore);
+	beforeNavigate(() => {
+		defSections.parameters.cancelBookmarkRestore();
+		defSections.criteria.cancelBookmarkRestore();
+	});
 	afterNavigate(({ type, from, to }) => {
 		if (type === 'goto' && from?.route.id === to?.route.id) return;
 		if (tab !== 'parameters' && tab !== 'criteria') return;
-		const id = Number(page.url.searchParams.get('definition'));
-		if (!Number.isSafeInteger(id) || id <= 0) return;
-		pendingBookmark = id;
-		restoreBookmarkIfReady();
+		defSections[tab].captureBookmark();
 	});
-
-	function restoreBookmarkIfReady() {
-		const id = pendingBookmark;
-		const next = tab;
-		if (id === null || (next !== 'parameters' && next !== 'criteria')) return;
-		if (!(next === 'parameters' ? paramLoaded : critLoaded)) return;
-		pendingBookmark = null;
-		if (next === 'parameters' ? paramTerm : critTerm) return;
-		void inspectDefinition(next, id, { restoreBookmark: true });
-	}
-
-	async function inspectDefinition(
-		next: 'parameters' | 'criteria',
-		id: number,
-		{ refresh = false, restoreBookmark = false } = {}
-	) {
-		const scope = device;
-		const revision = deviceRevision;
-		const restoreRevision = bookmarkRevision;
-		const filtered = next === 'parameters' ? paramTerm : critTerm;
-		if (!restoreBookmark) {
-			cancelBookmarkRestore();
-			if (next === 'parameters') paramSearch = '';
-			else critSearch = '';
-			if (tab !== next || page.url.searchParams.get('definition') !== String(id)) {
-				await selectDefinition(next, id);
-			}
-		}
-		const loaded =
-			next === 'parameters' ? [...paramScoped, ...paramGlobal] : [...critScoped, ...critGlobal];
-		if (!refresh && !filtered && loaded.some((row) => row.id === id)) return;
-		const size = next === 'parameters' ? paramPageSize : critPageSize;
-		const current = () =>
-			revision === deviceRevision &&
-			(!restoreBookmark || restoreRevision === bookmarkRevision) &&
-			scope === device &&
-			tab === next &&
-			Number(page.url.searchParams.get('definition')) === id &&
-			!(next === 'parameters' ? paramTerm : critTerm);
-		try {
-			for (let requested = 1; ; requested++) {
-				const result = await listDeviceDefinitions(next, scope, requested, size);
-				if (!current()) return;
-				if ([...result.items, ...result.global_items].some((row) => row.id === id)) {
-					if (next === 'parameters') {
-						paramPage = requested;
-						paramLoaded = false;
-					} else {
-						critPage = requested;
-						critLoaded = false;
-					}
-					return;
-				}
-				if (!result.items.length || requested * size >= result.total) {
-					if (restoreBookmark) return;
-					if (refresh) {
-						await clearDefinitionSelection(next);
-						return;
-					}
-					throw new Error('This definition is no longer available for this device.');
-				}
-			}
-		} catch (error) {
-			if (!current() || restoreBookmark) return;
-			const message = error instanceof Error ? error.message : String(error);
-			if (next === 'parameters') paramError = message;
-			else critError = message;
-		}
-	}
-	async function clearDefinitionSelection(next: 'parameters' | 'criteria') {
-		await selectDefinition(next, undefined, true);
-		if (next === 'parameters') await loadParameters();
-		else await loadCriteria();
-	}
-	async function refreshDefinitions(next: 'parameters' | 'criteria', row: DefinitionRow | null) {
-		const scope = device;
-		if (row) {
-			await inspectDefinition(next, row.id, { refresh: true });
-		} else {
-			await clearDefinitionSelection(next);
-		}
-		if (scope !== device) return;
-		try {
-			summaries = (await listDevices()).items;
-			summaryError = '';
-		} catch (error) {
-			summaryError = error instanceof Error ? error.message : String(error);
-		}
-	}
 	// Tabs load lazily on first activation and cache afterwards. Switching
 	// device clears the per-tab caches and pagination so the active tab
 	// reloads for the new device.
@@ -482,50 +298,19 @@
 		deviceRevision++;
 		copiedExample = null;
 		deviceCopyStatus = '';
-		clearTimeout(fnSearchTimer);
 		fnItems = [];
 		fnTotal = 0;
-		fnScopeTotal = 0;
 		fnSearch = '';
-		fnQuery = '';
-		fnSelected = null;
-		fnRequestedId = 0;
 		fnError = '';
-		paramScoped = [];
-		paramGlobal = [];
-		paramTotal = 0;
-		paramGlobalTotal = 0;
-		paramError = '';
-		critScoped = [];
-		critGlobal = [];
-		critTotal = 0;
-		critGlobalTotal = 0;
-		critError = '';
 		exampleItems = [];
 		exampleTotal = 0;
 		exampleError = '';
 		fnLoaded = false;
-		paramLoaded = false;
-		critLoaded = false;
 		exampleLoaded = false;
 		fnPage = 1;
-		paramPage = 1;
-		critPage = 1;
 		examplePage = 1;
 	});
 	// List controls invalidate the lazy tab caches.
-	$effect(() => {
-		void paramPage;
-		void paramPageSize;
-		void paramTerm;
-		paramLoaded = false;
-	});
-	$effect(() => {
-		void critPage;
-		void critPageSize;
-		void critTerm;
-		critLoaded = false;
-	});
 	$effect(() => {
 		if (!exSorting) {
 			void examplePage;
@@ -534,29 +319,8 @@
 		void exTerm;
 		exampleLoaded = false;
 	});
-	// List controls invalidate the lazy functions cache; the ?function
-	// bookmark does too when it points outside the loaded page.
-	$effect(() => {
-		void fnPage;
-		void fnPageSize;
-		void fnTerm;
-		void fnSortKey;
-		void fnSortDir;
-		fnLoaded = false;
-	});
-	$effect(() => {
-		const id = Number(page.url.searchParams.get('function'));
-		if (id > 0 && id !== fnRequestedId && fnLoaded && !fnItems.some((fn) => fn.id === id))
-			fnLoaded = false;
-	});
 	$effect(() => {
 		if (tab === 'functions' && !fnLoaded) loadFunctions();
-	});
-	$effect(() => {
-		if (tab === 'parameters' && !paramLoaded) loadParameters();
-	});
-	$effect(() => {
-		if (tab === 'criteria' && !critLoaded) loadCriteria();
 	});
 	$effect(() => {
 		if (tab === 'examples' && !exampleLoaded) loadExamples();
@@ -569,45 +333,23 @@
 		const current = () => revision === deviceRevision && attempt === fnRevision;
 		fnLoading = true;
 		fnError = '';
-		const bookmark = Number(page.url.searchParams.get('function'));
 		try {
-			const result = await listDeviceFunctions(scope, {
-				search_all: fnTerm || undefined,
-				sort: FN_SORT_API[fnSortKey] ?? 'name',
-				order: fnSortDir,
-				page: fnPage,
-				page_size: fnPageSize,
-				selected_id: Number.isSafeInteger(bookmark) && bookmark > 0 ? bookmark : undefined
+			const result = await fetchAllPages((page) => listDeviceFunctions(scope, page, 100), {
+				stale: () => !current(),
+				changedMessage: 'The function list changed. Please retry.'
 			});
-			if (!current()) return;
+			if (result === null || !current()) return;
 			fnItems = result.items;
-			fnTotal = result.total;
-			if (!fnTerm) fnScopeTotal = result.total;
-			fnSelected = result.selected ?? null;
-			// Record the raw bookmark, not just the integer selected_id sent:
-			// a fractional value still satisfies the reload guard's `id > 0`,
-			// so recording 0 would refetch forever.
-			fnRequestedId = bookmark > 0 ? bookmark : 0;
+			fnTotal = result.first.total;
 			fnLoaded = true;
 		} catch (e) {
 			if (!current()) return;
 			fnItems = [];
 			fnTotal = 0;
-			fnScopeTotal = 0;
-			fnSelected = null;
-			fnRequestedId = 0;
 			fnError = e instanceof Error ? e.message : String(e);
 		} finally {
 			if (current()) fnLoading = false;
 		}
-	}
-
-	function setFunctionSearch(value: string) {
-		clearTimeout(fnSearchTimer);
-		fnSearchTimer = setTimeout(() => {
-			fnPage = 1;
-			fnQuery = value;
-		}, 250);
 	}
 
 	async function refreshFunctions(deletedId?: number) {
@@ -616,6 +358,7 @@
 		exampleItems = [];
 		exampleLoaded = false;
 		if (deletedId !== undefined) {
+			fnItems = fnItems.filter((row) => row.id !== deletedId);
 			if (Number(page.url.searchParams.get('function')) === deletedId) {
 				const query = new SvelteURLSearchParams(page.url.searchParams.toString());
 				query.delete('function');
@@ -625,10 +368,9 @@
 				});
 			}
 		}
-		if (deletedId !== undefined) fnScopeTotal = Math.max(0, fnScopeTotal - 1);
 		await loadFunctions();
 		if (scope !== device) return;
-		fnPage = Math.min(fnPage, Math.max(1, Math.ceil(fnTotal / fnPageSize)));
+		fnPage = Math.min(fnPage, Math.max(1, Math.ceil(fnFiltered.length / fnPageSize)));
 		try {
 			summaries = (await listDevices()).items;
 		} catch (error) {
@@ -636,99 +378,6 @@
 		}
 	}
 
-	async function loadParameters() {
-		const scope = device;
-		const revision = deviceRevision;
-		const attempt = ++paramRevision;
-		const requestedPage = paramPage;
-		const requestedSize = paramPageSize;
-		const search = paramTerm;
-		const current = () =>
-			revision === deviceRevision &&
-			attempt === paramRevision &&
-			requestedPage === paramPage &&
-			requestedSize === paramPageSize &&
-			search === paramTerm;
-		paramLoading = true;
-		paramError = '';
-		try {
-			const res = await listDeviceDefinitions(
-				'parameters',
-				scope,
-				requestedPage,
-				requestedSize,
-				search
-			);
-			if (!current()) return;
-			const last = Math.max(1, Math.ceil(res.total / requestedSize));
-			if (requestedPage > last) {
-				paramPage = last;
-				return;
-			}
-			paramScoped = res.items;
-			paramGlobal = res.global_items;
-			paramTotal = res.total;
-			paramGlobalTotal = res.global_total;
-			paramLoaded = true;
-			restoreBookmarkIfReady();
-		} catch (e) {
-			if (!current()) return;
-			paramScoped = [];
-			paramGlobal = [];
-			paramTotal = 0;
-			paramGlobalTotal = 0;
-			paramError = e instanceof Error ? e.message : String(e);
-		} finally {
-			if (current()) paramLoading = false;
-		}
-	}
-
-	async function loadCriteria() {
-		const scope = device;
-		const revision = deviceRevision;
-		const attempt = ++critRevision;
-		const requestedPage = critPage;
-		const requestedSize = critPageSize;
-		const search = critTerm;
-		const current = () =>
-			revision === deviceRevision &&
-			attempt === critRevision &&
-			requestedPage === critPage &&
-			requestedSize === critPageSize &&
-			search === critTerm;
-		critLoading = true;
-		critError = '';
-		try {
-			const res = await listDeviceDefinitions(
-				'criteria',
-				scope,
-				requestedPage,
-				requestedSize,
-				search
-			);
-			if (!current()) return;
-			const last = Math.max(1, Math.ceil(res.total / requestedSize));
-			if (requestedPage > last) {
-				critPage = last;
-				return;
-			}
-			critScoped = res.items;
-			critGlobal = res.global_items;
-			critTotal = res.total;
-			critGlobalTotal = res.global_total;
-			critLoaded = true;
-			restoreBookmarkIfReady();
-		} catch (e) {
-			if (!current()) return;
-			critScoped = [];
-			critGlobal = [];
-			critTotal = 0;
-			critGlobalTotal = 0;
-			critError = e instanceof Error ? e.message : String(e);
-		} finally {
-			if (current()) critLoading = false;
-		}
-	}
 
 	async function loadExamples() {
 		const scope = device;
@@ -826,39 +475,6 @@
 	>
 </svelte:head>
 
-{#snippet defToolbar(
-	next: 'parameters' | 'criteria',
-	total: number,
-	globalTotal: number,
-	term: string,
-	setTerm: (value: string) => void
-)}
-	{@const noun = next === 'parameters' ? 'parameter' : 'criteria'}
-	<div class="section-toolbar">
-		<div class="section-title">
-			<h2>{next === 'parameters' ? 'Parameter definitions' : 'Criteria definitions'}</h2>
-			<p>
-				{total}
-				{noun} definition{total === 1 ? '' : 's'} scoped to {label(device)}, plus {globalTotal} resolved
-				from Global.
-			</p>
-		</div>
-		<div class="section-actions">
-			<div class="section-search">
-				<Search size={16} /><Input
-					value={term}
-					oninput={(event) => setTerm(event.currentTarget.value)}
-					aria-label={`Search ${noun} definitions`}
-					placeholder="Search name, type or value"
-				/>
-			</div>
-			<Button onclick={() => openDefDialog(next)}>
-				<Plus data-icon="inline-start" /> Add {noun} definition
-			</Button>
-		</div>
-	</div>
-{/snippet}
-
 <div class="device-workspace">
 	<Breadcrumb items={[{ label: 'Devices', href: resolve('devices') }, { label: label(device) }]} />
 
@@ -874,717 +490,306 @@
 			<p class="missing-kicker">Device not found</p>
 			<h1 id="missing-device-title">No Device named <span>{device}</span></h1>
 			<p class="missing-copy">
-				This name is not registered, and no Function, definition, Example, or Troubleshooting guide
-				uses it. Check the spelling or choose an existing Device.
+				This name is not registered, and no Function, definition, Example, or Troubleshooting
+				guide uses it. Check the spelling or choose an existing Device.
 			</p>
-			<a class="missing-action" href={resolve('devices')}>
-				Browse devices <ChevronRight size={16} />
-			</a>
+			<a class="missing-action" href={resolve('devices')}
+				>Browse devices <ChevronRight size={16} /></a
+			>
 		</section>
 	{:else}
 		<header class="device-heading">
-			<div class="device-identity">
-				<div
-					class="device-symbol"
-					role="img"
-					aria-label={`${summary ? deviceTypeLabel(summary) : 'Unassigned'} type`}
-				>
-					{#if summary?.source === 'BUILT-IN'}<CircuitBoard size={28} />
-					{:else if summary?.source === 'DLL'}<Blocks size={28} />
-					{:else if (summary?.sources?.length ?? 0) > 1}<Layers size={28} />
-					{:else if summary?.sources?.[0] === 'BUILT-IN'}<CircuitBoard size={28} />
-					{:else if summary?.sources?.[0] === 'DLL'}<Blocks size={28} />
-					{:else}<CircleHelp size={28} />{/if}
-				</div>
-				<div>
-					<span class="device-label">
-						{isGlobal ? 'Global definitions' : summary ? deviceTypeLabel(summary) : 'Device'}
-					</span>
-					<DevicePicker
-						heading
-						{device}
-						blankLabel="Global definitions"
-						label="Device"
-						summaries={summaries.length ? summaries : undefined}
-						onValueChange={(nextDevice) => {
-							void goto(resolve('/devices/[name]', { name: devicePath(nextDevice) }), {
-								reset: false
-							});
-						}}
-					/>
-				</div>
+		<div class="device-identity">
+			<div
+				class="device-symbol"
+				role="img"
+				aria-label={`${summary ? deviceTypeLabel(summary) : 'Unassigned'} type`}
+			>
+				{#if summary?.source === 'BUILT-IN'}<CircuitBoard size={28} />
+				{:else if summary?.source === 'DLL'}<Blocks size={28} />
+				{:else if (summary?.sources?.length ?? 0) > 1}<Layers size={28} />
+				{:else if summary?.sources?.[0] === 'BUILT-IN'}<CircuitBoard size={28} />
+				{:else if summary?.sources?.[0] === 'DLL'}<Blocks size={28} />
+				{:else}<CircleHelp size={28} />{/if}
 			</div>
-			{#if tab === 'functions'}
-				<a class="all-device-link" href={resolve('functions')}>
-					All-Device discovery <ChevronRight size={16} />
-				</a>
+			<div>
+				<span class="device-label"
+					>{isGlobal ? 'Global definitions' : summary ? deviceTypeLabel(summary) : 'Device'}</span
+				>
+				<DevicePicker
+					heading
+					{device}
+					blankLabel="Global definitions"
+					label="Device"
+					summaries={summaries.length ? summaries : undefined}
+					onValueChange={(nextDevice) => {
+						void goto(resolve('/devices/[name]', { name: devicePath(nextDevice) }), {
+							reset: false
+						});
+					}}
+				/>
+			</div>
+		</div>
+		{#if tab === 'functions'}
+			<a class="all-device-link" href={resolve('functions')}>
+				All-Device discovery <ChevronRight size={16} />
+			</a>
+		{/if}
+	</header>
+	{#if summaryError}<p class="banner-error" role="alert">
+			Device switcher unavailable: {summaryError}
+		</p>{/if}
+	{#if unverifiedDevice}<p class="banner-error" role="alert">
+			Could not verify whether {device} is used by a Troubleshooting guide, so this page may be
+			incomplete. {guideCatalogError}
+		</p>{/if}
+
+	<Tabs.Root value={tab} onValueChange={setTab}>
+		<Tabs.List class="device-sections" aria-label="Device sections">
+			{#each DEVICE_TABS as section (section)}
+				<Tabs.Trigger class="device-section" value={section}>
+					<span>{section[0].toUpperCase() + section.slice(1)}</span>
+					{#if summary}<span class="section-count" aria-hidden="true">{summary[section]}</span>{/if}
+				</Tabs.Trigger>
+			{/each}
+		</Tabs.List>
+
+		<Tabs.Content value="functions">
+			{#if fnError}
+				<div class="banner-error" role="alert">
+					{fnError}<Button size="sm" variant="outline" onclick={loadFunctions}
+						><RefreshCw size={16} /> Retry functions</Button
+					>
+				</div>
 			{/if}
-		</header>
-		{#if summaryError}<p class="banner-error" role="alert">
-				Device switcher unavailable: {summaryError}
-			</p>{/if}
-		{#if unverifiedDevice}<p class="banner-error" role="alert">
-				Could not verify whether {device} is used by a Troubleshooting guide, so this page may be incomplete.
-				{guideCatalogError}
-			</p>{/if}
-
-		<Tabs.Root value={tab} onValueChange={setTab}>
-			<Tabs.List class="device-sections" aria-label="Device sections">
-				{#each DEVICE_TABS as section (section)}
-					<Tabs.Trigger class="device-section" value={section}>
-						<span>{section[0].toUpperCase() + section.slice(1)}</span>
-						{#if summary}<span class="section-count" aria-hidden="true">
-								{summary[section]}
-							</span>{/if}
-					</Tabs.Trigger>
-				{/each}
-			</Tabs.List>
-
-			<Tabs.Content value="functions">
-				{#if fnError}
-					<div class="banner-error" role="alert">
-						{fnError}<Button size="sm" variant="outline" onclick={loadFunctions}>
-							<RefreshCw size={16} /> Retry functions
-						</Button>
-					</div>
-				{/if}
-				<div class="function-browser">
-					<aside class="function-list" aria-label="Device functions">
-						<div class="rail-controls">
-							<div class="rail-heading">
-								<div class="rail-title">
-									<h2>Functions</h2>
-									<span>{fnScopeTotal}</span>
-								</div>
-								<Button
-									variant="outline"
-									size="sm"
-									aria-label="New function"
-									title="New function"
-									onclick={() => (newFunctionOpen = true)}
-								>
-									<Plus data-icon="inline-start" /> Add
-								</Button>
+			<div class="function-browser">
+				<aside class="function-list" aria-label="Device functions">
+					<div class="rail-controls">
+						<div class="rail-heading">
+							<div class="rail-title">
+								<h2>Functions</h2>
+								<span>{fnTotal}</span>
 							</div>
-							<div class="function-search">
-								<Search size={16} /><Input
-									bind:value={fnSearch}
-									aria-label="Search device functions"
-									placeholder="Search functions"
-									oninput={(event) => setFunctionSearch(event.currentTarget.value)}
-								/>
-							</div>
-							<div class="function-sort">
-								<Select
-									ariaLabel="Sort functions"
-									bind:value={fnSortKey}
-									options={[
-										{ value: 'name', label: 'Name' },
-										{ value: 'source', label: 'Source' },
-										{ value: 'interface', label: 'Device / Interface' },
-										{ value: 'category', label: 'Category' },
-										{ value: 'updated', label: 'Updated' }
-									]}
-								/>
-								<Select
-									ariaLabel="Function sort order"
-									bind:value={fnSortDir}
-									options={[
-										{ value: 'asc', label: 'Ascending' },
-										{ value: 'desc', label: 'Descending' }
-									]}
-								/>
-							</div>
-						</div>
-						{#each fnItems as fn (fn.id)}<button
-								class="function-choice focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none"
-								class:chosen={selectedFunction?.id === fn.id}
-								aria-label={`Select ${fn.name}`}
-								aria-pressed={selectedFunction?.id === fn.id}
-								onclick={() => setTab('functions', fn.id)}
+							<Button
+								variant="outline"
+								size="sm"
+								aria-label="New function"
+								title="New function"
+								onclick={() => (newFunctionOpen = true)}
 							>
-								<strong>{fn.name}</strong><span>{fn.source} / {fn.interface}</span><small
-									title={fn.description || fn.category || 'Uncategorized'}
-								>
-									{fn.description || fn.category || 'Uncategorized'}
-								</small><ChevronRight size={16} />
-							</button>{:else}<p class="banner-empty" role="status">
-								{fnLoading
-									? 'Loading functions...'
-									: fnTerm
-										? 'No matching functions.'
-										: 'No linked functions.'}
-							</p>{/each}
-						{#if fnTotal > 10}<Pagination
-								variant="rail"
-								bind:page={fnPage}
-								total={fnTotal}
-								bind:pageSize={fnPageSize}
-							/>{/if}
-					</aside>
-					<div class="detail-pane">
-						{#if selectedFunction}{#key `${device}/${selectedFunction.id}`}<DeviceFunctionDetail
-									fn={selectedFunction}
-									{device}
-									onChanged={refreshFunctions}
-									onInspectDefinition={inspectDefinition}
-								/>{/key}{:else if !fnLoading && !fnTerm && fnTotal > 0}<p
-								class="banner-empty"
-								role="status"
-							>
-								This function is not linked to this device. Select a function from the list.
-							</p>{/if}
-					</div>
-				</div>
-			</Tabs.Content>
-
-			<Tabs.Content value="parameters">
-				<div class="definition-browser">
-					<div class="definition-tables">
-						{#if paramError}
-							<div class="px-4">
-								<div class="banner-error" role="alert">
-									{paramError}<Button size="sm" variant="outline" onclick={loadParameters}>
-										<RefreshCw size={16} /> Retry parameters
-									</Button>
-								</div>
-							</div>
-						{/if}
-						{@render defToolbar('parameters', paramTotal, paramGlobalTotal, paramSearch, (value) =>
-							setDefinitionSearch('parameters', value)
-						)}
-						<h3 class="group-heading">
-							Scoped <span class="group-count">{paramScopedView.length}</span>
-						</h3>
-						<Table class="border-0">
-							<TableHeader>
-								<TableRow>
-									<SortHead
-										label="Name"
-										col="name"
-										active={paramSortKey}
-										dir={paramSortDir}
-										onclick={() => applyParamSort('name')}
-									/>
-									<SortHead
-										label="Type"
-										col="type"
-										active={paramSortKey}
-										dir={paramSortDir}
-										onclick={() => applyParamSort('type')}
-									/>
-									<SortHead
-										label="Cardinality"
-										col="cardinality"
-										active={paramSortKey}
-										dir={paramSortDir}
-										onclick={() => applyParamSort('cardinality')}
-									/>
-									<SortHead
-										label="Allowed values"
-										col="allowed_values"
-										active={paramSortKey}
-										dir={paramSortDir}
-										onclick={() => applyParamSort('allowed_values')}
-									/>
-									<SortHead
-										label="Default"
-										col="default_value"
-										active={paramSortKey}
-										dir={paramSortDir}
-										onclick={() => applyParamSort('default_value')}
-									/>
-									<SortHead
-										label="Pattern"
-										col="value_pattern"
-										active={paramSortKey}
-										dir={paramSortDir}
-										onclick={() => applyParamSort('value_pattern')}
-									/>
-								</TableRow>
-							</TableHeader>
-							<TableBody>
-								{#each paramScopedView as d (d.id)}
-									<TableRow
-										class="cursor-pointer"
-										data-selected={selectedParameter?.id === d.id}
-										onclick={(event) => selectDefinitionFromRow(event, 'parameters', d.id)}
-									>
-										<TableCell class="font-medium">
-											<button
-												class="definition-choice focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none"
-												aria-label={`Inspect ${d.name} (${d.device_name || 'Global'})`}
-												onclick={() => {
-													void selectDefinition('parameters', d.id);
-												}}
-											>
-												{d.name}
-											</button>
-										</TableCell>
-										<TableCell><Badge>{d.type}</Badge></TableCell>
-										<TableCell>{d.cardinality}</TableCell>
-										<TableCell class="font-mono text-xs">{d.allowed_values}</TableCell>
-										<TableCell class="font-mono text-xs">{d.default_value}</TableCell>
-										<TableCell class="font-mono text-xs">{d.value_pattern}</TableCell>
-									</TableRow>
-								{:else}
-									<TableRow>
-										<TableCell colspan={6} class="banner-empty text-center" aria-live="polite">
-											{paramLoading
-												? 'Loading…'
-												: paramTerm
-													? 'No scoped definitions match your search.'
-													: 'No definitions scoped to this device.'}
-										</TableCell>
-									</TableRow>
-								{/each}
-							</TableBody>
-						</Table>
-						{#if paramGlobalView.length > 0}
-							<h3 class="group-heading global">
-								Resolved from Global <span class="group-count">{paramGlobalView.length}</span>
-							</h3>
-							<Table class="text-muted-foreground border-0">
-								<TableHeader>
-									<TableRow>
-										<SortHead
-											label="Name"
-											col="name"
-											active={paramSortKey}
-											dir={paramSortDir}
-											onclick={() => applyParamSort('name')}
-										/>
-										<SortHead
-											label="Type"
-											col="type"
-											active={paramSortKey}
-											dir={paramSortDir}
-											onclick={() => applyParamSort('type')}
-										/>
-										<SortHead
-											label="Cardinality"
-											col="cardinality"
-											active={paramSortKey}
-											dir={paramSortDir}
-											onclick={() => applyParamSort('cardinality')}
-										/>
-										<SortHead
-											label="Allowed values"
-											col="allowed_values"
-											active={paramSortKey}
-											dir={paramSortDir}
-											onclick={() => applyParamSort('allowed_values')}
-										/>
-										<SortHead
-											label="Default"
-											col="default_value"
-											active={paramSortKey}
-											dir={paramSortDir}
-											onclick={() => applyParamSort('default_value')}
-										/>
-										<SortHead
-											label="Pattern"
-											col="value_pattern"
-											active={paramSortKey}
-											dir={paramSortDir}
-											onclick={() => applyParamSort('value_pattern')}
-										/>
-									</TableRow>
-								</TableHeader>
-								<TableBody>
-									{#each paramGlobalView as d (d.id)}
-										<TableRow
-											class="cursor-pointer"
-											data-selected={selectedParameter?.id === d.id}
-											onclick={(event) => selectDefinitionFromRow(event, 'parameters', d.id)}
-										>
-											<TableCell class="font-medium">
-												<button
-													class="definition-choice focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none"
-													aria-label={`Inspect ${d.name} (${d.device_name || 'Global'})`}
-													onclick={() => {
-														void selectDefinition('parameters', d.id);
-													}}
-												>
-													{d.name}
-												</button>
-											</TableCell>
-											<TableCell><Badge>{d.type}</Badge></TableCell>
-											<TableCell>{d.cardinality}</TableCell>
-											<TableCell class="font-mono text-xs">{d.allowed_values}</TableCell>
-											<TableCell class="font-mono text-xs">{d.default_value}</TableCell>
-											<TableCell class="font-mono text-xs">{d.value_pattern}</TableCell>
-										</TableRow>
-									{/each}
-								</TableBody>
-							</Table>
-						{/if}
-						<Pagination
-							class="device-pagination"
-							bind:page={paramPage}
-							total={paramTotal}
-							bind:pageSize={paramPageSize}
-							onPageChange={cancelBookmarkRestore}
-							onPageSizeChange={cancelBookmarkRestore}
-						/>
-					</div>
-					<div class="definition-pane">
-						{#if selectedParameter && !paramLoading && !paramError}{#key `${device}/parameters/${selectedParameter.id}`}<DeviceDefinitionDetail
-									definition={selectedParameter}
-									kind="parameter-definitions"
-									{device}
-									onChanged={(row) => refreshDefinitions('parameters', row)}
-								/>{/key}
-						{:else if !paramLoading}<p class="banner-empty" role="status">
-								Select a parameter definition.
-							</p>{/if}
-					</div>
-				</div>
-			</Tabs.Content>
-
-			<Tabs.Content value="criteria">
-				<div class="definition-browser">
-					<div class="definition-tables">
-						{#if critError}
-							<div class="px-4">
-								<div class="banner-error" role="alert">
-									{critError}<Button size="sm" variant="outline" onclick={loadCriteria}>
-										<RefreshCw size={16} /> Retry criteria
-									</Button>
-								</div>
-							</div>
-						{/if}
-						{@render defToolbar('criteria', critTotal, critGlobalTotal, critSearch, (value) =>
-							setDefinitionSearch('criteria', value)
-						)}
-						<h3 class="group-heading">
-							Scoped <span class="group-count">{critScopedView.length}</span>
-						</h3>
-						<Table class="border-0">
-							<TableHeader>
-								<TableRow>
-									<SortHead
-										label="Name"
-										col="name"
-										active={critSortKey}
-										dir={critSortDir}
-										onclick={() => applyCritSort('name')}
-									/>
-									<SortHead
-										label="Type"
-										col="type"
-										active={critSortKey}
-										dir={critSortDir}
-										onclick={() => applyCritSort('type')}
-									/>
-									<SortHead
-										label="Cardinality"
-										col="cardinality"
-										active={critSortKey}
-										dir={critSortDir}
-										onclick={() => applyCritSort('cardinality')}
-									/>
-									<SortHead
-										label="Allowed values"
-										col="allowed_values"
-										active={critSortKey}
-										dir={critSortDir}
-										onclick={() => applyCritSort('allowed_values')}
-									/>
-									<SortHead
-										label="Default"
-										col="default_value"
-										active={critSortKey}
-										dir={critSortDir}
-										onclick={() => applyCritSort('default_value')}
-									/>
-									<SortHead
-										label="Pattern"
-										col="value_pattern"
-										active={critSortKey}
-										dir={critSortDir}
-										onclick={() => applyCritSort('value_pattern')}
-									/>
-								</TableRow>
-							</TableHeader>
-							<TableBody>
-								{#each critScopedView as d (d.id)}
-									<TableRow
-										class="cursor-pointer"
-										data-selected={selectedCriterion?.id === d.id}
-										onclick={(event) => selectDefinitionFromRow(event, 'criteria', d.id)}
-									>
-										<TableCell class="font-medium">
-											<button
-												class="definition-choice focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none"
-												aria-label={`Inspect ${d.name} (${d.device_name || 'Global'})`}
-												onclick={() => {
-													void selectDefinition('criteria', d.id);
-												}}
-											>
-												{d.name}
-											</button>
-										</TableCell>
-										<TableCell><Badge>{d.type}</Badge></TableCell>
-										<TableCell>{d.cardinality}</TableCell>
-										<TableCell class="font-mono text-xs">{d.allowed_values}</TableCell>
-										<TableCell class="font-mono text-xs">{d.default_value}</TableCell>
-										<TableCell class="font-mono text-xs">{d.value_pattern}</TableCell>
-									</TableRow>
-								{:else}
-									<TableRow>
-										<TableCell colspan={6} class="banner-empty text-center" aria-live="polite">
-											{critLoading
-												? 'Loading…'
-												: critTerm
-													? 'No scoped definitions match your search.'
-													: 'No definitions scoped to this device.'}
-										</TableCell>
-									</TableRow>
-								{/each}
-							</TableBody>
-						</Table>
-						{#if critGlobalView.length > 0}
-							<h3 class="group-heading global">
-								Resolved from Global <span class="group-count">{critGlobalView.length}</span>
-							</h3>
-							<Table class="text-muted-foreground border-0">
-								<TableHeader>
-									<TableRow>
-										<SortHead
-											label="Name"
-											col="name"
-											active={critSortKey}
-											dir={critSortDir}
-											onclick={() => applyCritSort('name')}
-										/>
-										<SortHead
-											label="Type"
-											col="type"
-											active={critSortKey}
-											dir={critSortDir}
-											onclick={() => applyCritSort('type')}
-										/>
-										<SortHead
-											label="Cardinality"
-											col="cardinality"
-											active={critSortKey}
-											dir={critSortDir}
-											onclick={() => applyCritSort('cardinality')}
-										/>
-										<SortHead
-											label="Allowed values"
-											col="allowed_values"
-											active={critSortKey}
-											dir={critSortDir}
-											onclick={() => applyCritSort('allowed_values')}
-										/>
-										<SortHead
-											label="Default"
-											col="default_value"
-											active={critSortKey}
-											dir={critSortDir}
-											onclick={() => applyCritSort('default_value')}
-										/>
-										<SortHead
-											label="Pattern"
-											col="value_pattern"
-											active={critSortKey}
-											dir={critSortDir}
-											onclick={() => applyCritSort('value_pattern')}
-										/>
-									</TableRow>
-								</TableHeader>
-								<TableBody>
-									{#each critGlobalView as d (d.id)}
-										<TableRow
-											class="cursor-pointer"
-											data-selected={selectedCriterion?.id === d.id}
-											onclick={(event) => selectDefinitionFromRow(event, 'criteria', d.id)}
-										>
-											<TableCell class="font-medium">
-												<button
-													class="definition-choice focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none"
-													aria-label={`Inspect ${d.name} (${d.device_name || 'Global'})`}
-													onclick={() => {
-														void selectDefinition('criteria', d.id);
-													}}
-												>
-													{d.name}
-												</button>
-											</TableCell>
-											<TableCell><Badge>{d.type}</Badge></TableCell>
-											<TableCell>{d.cardinality}</TableCell>
-											<TableCell class="font-mono text-xs">{d.allowed_values}</TableCell>
-											<TableCell class="font-mono text-xs">{d.default_value}</TableCell>
-											<TableCell class="font-mono text-xs">{d.value_pattern}</TableCell>
-										</TableRow>
-									{/each}
-								</TableBody>
-							</Table>
-						{/if}
-						<Pagination
-							class="device-pagination"
-							bind:page={critPage}
-							total={critTotal}
-							bind:pageSize={critPageSize}
-							onPageChange={cancelBookmarkRestore}
-							onPageSizeChange={cancelBookmarkRestore}
-						/>
-					</div>
-					<div class="definition-pane">
-						{#if selectedCriterion && !critLoading && !critError}{#key `${device}/criteria/${selectedCriterion.id}`}<DeviceDefinitionDetail
-									definition={selectedCriterion}
-									kind="criteria-definitions"
-									{device}
-									onChanged={(row) => refreshDefinitions('criteria', row)}
-								/>{/key}
-						{:else if !critLoading}<p class="banner-empty" role="status">
-								Select a criteria definition.
-							</p>{/if}
-					</div>
-				</div>
-			</Tabs.Content>
-
-			<Tabs.Content value="examples">
-				<div class="examples-panel">
-					{#if exampleError}
-						<div class="px-4">
-							<div class="banner-error" role="alert">
-								{exampleError}<Button
-									variant="outline"
-									size="sm"
-									disabled={exampleLoading}
-									onclick={() => void loadExamples()}
-								>
-									<RefreshCw size={16} /> Retry examples
-								</Button>
-							</div>
-						</div>
-					{/if}
-					<div class="section-toolbar">
-						<div class="section-title">
-							<h2>Device examples</h2>
-							<p>{exampleTotal} example{exampleTotal === 1 ? '' : 's'} carrying this device.</p>
-						</div>
-						<div class="section-actions">
-							<div class="section-search">
-								<Search size={16} /><Input
-									value={exSearch}
-									oninput={(event) => setExampleSearch(event.currentTarget.value)}
-									aria-label="Search device examples"
-									placeholder="Search function, script or meaning"
-								/>
-							</div>
-							<Button onclick={openCreateExample}>
-								<Plus data-icon="inline-start" /> New example
+								<Plus data-icon="inline-start" /> Add
 							</Button>
 						</div>
+						<div class="function-search">
+							<Search size={16} /><Input
+								bind:value={fnSearch}
+								aria-label="Search device functions"
+								placeholder="Search functions"
+								oninput={() => {
+									fnPage = 1;
+								}}
+							/>
+						</div>
+						<div class="function-sort">
+							<Select
+								ariaLabel="Sort functions"
+								bind:value={fnSortKey}
+								options={[
+									{ value: 'name', label: 'Name' },
+									{ value: 'source', label: 'Source' },
+									{ value: 'interface', label: 'Device / Interface' },
+									{ value: 'category', label: 'Category' },
+									{ value: 'updated', label: 'Updated' }
+								]}
+							/>
+							<Select
+								ariaLabel="Function sort order"
+								bind:value={fnSortDir}
+								options={[
+									{ value: 'asc', label: 'Ascending' },
+									{ value: 'desc', label: 'Descending' }
+								]}
+							/>
+						</div>
 					</div>
-					<div class="examples-table-scroll">
-						<Table class="min-w-[560px] table-fixed border-0">
-							<colgroup>
-								<col style="width: 20%" />
-								<col />
-								<col />
-								<col style="width: 96px" />
-							</colgroup>
-							<TableHeader>
-								<TableRow>
-									<SortHead
-										label="Function"
-										col="function"
-										active={exSortKey}
-										dir={exSortDir}
-										onclick={() => applyExSort('function')}
-									/>
-									<SortHead
-										label="Script"
-										col="script"
-										active={exSortKey}
-										dir={exSortDir}
-										onclick={() => applyExSort('script')}
-									/>
-									<SortHead
-										label="Meaning"
-										col="meaning"
-										active={exSortKey}
-										dir={exSortDir}
-										onclick={() => applyExSort('meaning')}
-									/>
-									<TableHead class="text-right">Actions</TableHead>
-								</TableRow>
-							</TableHeader>
-							<TableBody>
-								{#each exampleView as ex (ex.id)}
-									<TableRow>
-										<TableCell class="whitespace-nowrap">
-											<Badge>{ex.function_source}</Badge>
-											{ex.function_name}
-										</TableCell>
-										<TableCell>
-											<pre class="device-script"><code>{ex.script}</code></pre>
-											<Button
-												variant="ghost"
-												size="icon"
-												aria-label={`Copy device example ${ex.id}`}
-												title="Copy script"
-												onclick={() => copyDeviceExample(ex)}
-											>
-												{#if copiedExample === ex.id}
-													<Check size={16} />
-												{:else}
-													<Copy size={16} />
-												{/if}
-											</Button>
-										</TableCell>
-										<TableCell class="text-sm">{ex.meaning}</TableCell>
-										<TableCell class="text-right whitespace-nowrap">
-											<Button
-												size="icon"
-												variant="ghost"
-												aria-label={`Edit example ${ex.id}`}
-												title="Edit example"
-												onclick={() => openEditExample(ex)}
-											>
-												<Pencil size={16} />
-											</Button>
-											<Button
-												size="icon"
-												variant="ghost"
-												aria-label={`Delete example ${ex.id}`}
-												title="Delete example"
-												disabled={deletingExample}
-												onclick={() => (exampleConfirmRow = ex)}
-											>
-												<Trash2 size={16} />
-											</Button>
-										</TableCell>
-									</TableRow>
-								{:else}
-									<TableRow>
-										<TableCell colspan={4} class="banner-empty text-center" aria-live="polite">
-											{exampleLoading
-												? 'Loading…'
-												: exTerm
-													? 'No examples match your search.'
-													: 'No examples carry this device.'}
-										</TableCell>
-									</TableRow>
-								{/each}
-							</TableBody>
-						</Table>
-					</div>
-					<Pagination
-						class="device-pagination"
-						bind:page={examplePage}
-						total={exampleTotal}
-						bind:pageSize={examplePageSize}
-					/>
+					{#each fnView as fn (fn.id)}<button
+							class="function-choice focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none"
+							class:chosen={selectedFunction?.id === fn.id}
+							aria-label={`Select ${fn.name}`}
+							aria-pressed={selectedFunction?.id === fn.id}
+							onclick={() => setTab('functions', fn.id)}
+							><strong>{fn.name}</strong><span>{fn.source} / {fn.interface}</span><small
+								title={fn.description || fn.category || 'Uncategorized'}
+								>{fn.description || fn.category || 'Uncategorized'}</small
+							><ChevronRight size={16} /></button
+						>{:else}<p class="banner-empty" role="status">
+							{fnLoading
+								? 'Loading functions...'
+								: fnTerm
+									? 'No matching functions.'
+									: 'No linked functions.'}
+						</p>{/each}
+					{#if fnFiltered.length > 10}<Pagination
+							variant="rail"
+							bind:page={fnPage}
+							total={fnFiltered.length}
+							bind:pageSize={fnPageSize}
+						/>{/if}
+				</aside>
+				<div class="detail-pane">
+					{#if selectedFunction}{#key `${device}/${selectedFunction.id}`}<DeviceFunctionDetail
+								fn={selectedFunction}
+								{device}
+								onChanged={refreshFunctions}
+								onInspectDefinition={(kind, id) => defSections[kind].inspect(id)}
+							/>{/key}{:else if !fnLoading && !fnTerm && fnItems.length}<p class="banner-empty" role="status">
+							This function is not linked to this device. Select a function from the list.
+						</p>{/if}
 				</div>
-				<p role="status" class="text-muted-foreground text-sm">{deviceCopyStatus}</p>
-			</Tabs.Content>
-		</Tabs.Root>
+			</div>
+		</Tabs.Content>
+
+		<Tabs.Content value="parameters">
+			<DeviceDefinitionsPanel section={defSections.parameters} {device} onadd={() => openDefDialog('parameters')} />
+		</Tabs.Content>
+
+		<Tabs.Content value="criteria">
+			<DeviceDefinitionsPanel section={defSections.criteria} {device} onadd={() => openDefDialog('criteria')} />
+		</Tabs.Content>
+
+		<Tabs.Content value="examples">
+			<div class="examples-panel">
+				{#if exampleError}
+					<div class="px-4">
+						<div class="banner-error" role="alert">
+							{exampleError}<Button
+								variant="outline"
+								size="sm"
+								disabled={exampleLoading}
+								onclick={() => void loadExamples()}><RefreshCw size={16} /> Retry examples</Button
+							>
+						</div>
+					</div>
+				{/if}
+				<div class="section-toolbar">
+					<div class="section-title">
+						<h2>Device examples</h2>
+						<p>{exampleTotal} example{exampleTotal === 1 ? '' : 's'} carrying this device.</p>
+					</div>
+					<div class="section-actions">
+						<div class="section-search">
+							<Search size={16} /><Input
+								value={exSearch}
+								oninput={(event) => setExampleSearch(event.currentTarget.value)}
+								aria-label="Search device examples"
+								placeholder="Search function, script or meaning"
+							/>
+						</div>
+						<Button onclick={openCreateExample}
+							><Plus data-icon="inline-start" /> New example</Button
+						>
+					</div>
+				</div>
+				<div class="examples-table-scroll">
+					<Table class="min-w-[560px] table-fixed border-0">
+						<colgroup>
+							<col style="width: 20%" />
+							<col />
+							<col />
+							<col style="width: 96px" />
+						</colgroup>
+						<TableHeader>
+							<TableRow>
+								<SortHead
+									label="Function"
+									col="function"
+									active={exSortKey}
+									dir={exSortDir}
+									onclick={() => applyExSort('function')}
+								/>
+								<SortHead
+									label="Script"
+									col="script"
+									active={exSortKey}
+									dir={exSortDir}
+									onclick={() => applyExSort('script')}
+								/>
+								<SortHead
+									label="Meaning"
+									col="meaning"
+									active={exSortKey}
+									dir={exSortDir}
+									onclick={() => applyExSort('meaning')}
+								/>
+								<TableHead class="text-right">Actions</TableHead>
+							</TableRow>
+						</TableHeader>
+						<TableBody>
+							{#each exampleView as ex (ex.id)}
+								<TableRow>
+									<TableCell class="whitespace-nowrap">
+										<Badge>{ex.function_source}</Badge>
+										{ex.function_name}
+									</TableCell>
+									<TableCell>
+										<pre class="device-script"><code>{ex.script}</code></pre>
+										<Button
+											variant="ghost"
+											size="icon"
+											aria-label={`Copy device example ${ex.id}`}
+											title="Copy script"
+											onclick={() => copyDeviceExample(ex)}
+										>
+											{#if copiedExample === ex.id}
+												<Check size={16} />
+											{:else}
+												<Copy size={16} />
+											{/if}
+										</Button>
+									</TableCell>
+									<TableCell class="text-sm">{ex.meaning}</TableCell>
+									<TableCell class="text-right whitespace-nowrap">
+										<Button
+											size="icon"
+											variant="ghost"
+											aria-label={`Edit example ${ex.id}`}
+											title="Edit example"
+											onclick={() => openEditExample(ex)}><Pencil size={16} /></Button
+										>
+										<Button
+											size="icon"
+											variant="ghost"
+											aria-label={`Delete example ${ex.id}`}
+											title="Delete example"
+											disabled={deletingExample}
+											onclick={() => (exampleConfirmRow = ex)}><Trash2 size={16} /></Button
+										>
+									</TableCell>
+								</TableRow>
+							{:else}
+								<TableRow>
+									<TableCell colspan={4} class="banner-empty text-center" aria-live="polite">
+										{exampleLoading
+											? 'Loading…'
+											: exTerm
+												? 'No examples match your search.'
+												: 'No examples carry this device.'}
+									</TableCell>
+								</TableRow>
+							{/each}
+						</TableBody>
+					</Table>
+				</div>
+				<Pagination
+					class="device-pagination"
+					bind:page={examplePage}
+					total={exampleTotal}
+					bind:pageSize={examplePageSize}
+				/>
+			</div>
+			<p role="status" class="text-muted-foreground text-sm">{deviceCopyStatus}</p>
+		</Tabs.Content>
+	</Tabs.Root>
 	{/if}
 </div>
 
@@ -1618,27 +823,17 @@
 		}}
 	/>{/if}
 
+
 <DefinitionDialog
 	bind:open={defDialogOpen}
 	kind={DEF_KIND[defTab]}
 	title={defTab === 'parameters' ? 'Parameter Definitions' : 'Criteria Definitions'}
 	prefillDevice={device}
 	lockDevice
-	onsaved={(row) => refreshDefinitions(defTab, row)}
+	onsaved={(row) => defSections[defTab].refreshDefinitions(row)}
 />
 
 <style>
-	.definition-browser {
-		display: grid;
-		grid-template-columns: minmax(0, 3fr) minmax(280px, 2fr);
-		grid-template-rows: minmax(0, 1fr);
-		height: max(600px, calc(100dvh - 240px));
-		margin-top: 20px;
-		border: 1px solid var(--border);
-		border-radius: 6px;
-		background: var(--card);
-		overflow: clip;
-	}
 	.section-toolbar {
 		flex-shrink: 0;
 		display: flex;
@@ -1681,14 +876,6 @@
 		padding: 10px 16px;
 		background: var(--card);
 	}
-	.definition-tables > :global(table),
-	.group-heading {
-		flex-shrink: 0;
-	}
-	.definition-tables :global(tr[data-selected='true']) {
-		background: var(--device-soft);
-		box-shadow: inset 3px 0 var(--device-accent);
-	}
 	.section-title h2 {
 		font-size: 14px;
 		font-weight: 650;
@@ -1724,75 +911,6 @@
 	}
 	.section-search :global(input) {
 		padding-left: 32px;
-	}
-	.group-heading {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		padding: 14px 16px 6px;
-		color: var(--muted-foreground);
-		font-size: 11px;
-		font-weight: 650;
-		letter-spacing: 0.04em;
-		text-transform: uppercase;
-	}
-	.group-heading.global {
-		margin-top: 8px;
-		border-top: 1px solid var(--border);
-	}
-	.group-count {
-		min-width: 20px;
-		padding: 1px 6px;
-		border: 1px solid var(--border);
-		border-radius: 999px;
-		font-size: 10px;
-		text-align: center;
-		letter-spacing: 0;
-	}
-	.definition-tables,
-	.definition-pane {
-		min-width: 0;
-	}
-	.definition-tables {
-		display: flex;
-		flex-direction: column;
-		min-height: 0;
-		overflow-y: auto;
-		overscroll-behavior-y: contain;
-		scrollbar-gutter: stable;
-		overflow-x: auto;
-	}
-	.definition-pane {
-		min-height: 0;
-		overflow-y: auto;
-		border-left: 1px solid var(--border);
-	}
-	.definition-choice {
-		color: var(--primary);
-		font-family: var(--mono);
-		text-align: left;
-		text-decoration: underline;
-		cursor: pointer;
-	}
-	.definition-choice:focus-visible {
-		outline: 2px solid var(--ring);
-		outline-offset: 2px;
-	}
-	@media (max-width: 1100px) {
-		.definition-browser {
-			grid-template-columns: minmax(0, 1fr);
-			grid-template-rows: auto auto;
-			height: auto;
-		}
-		.definition-tables {
-			position: static;
-			max-height: 360px;
-		}
-		.definition-pane {
-			overflow: visible;
-			border-left: 0;
-			border-top: 1px solid var(--border);
-		}
 	}
 	.all-device-link {
 		display: inline-flex;
