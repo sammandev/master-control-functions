@@ -293,8 +293,11 @@
 	}
 
 	// Required edits a row in place from its own values; routing it through
-	// editForm would clobber an inline edit open on another row.
+	// editForm would clobber an inline edit open on another row. The row
+	// updates optimistically so an editor opened mid-flight reads the new
+	// value, not the pre-toggle one; a failure reloads to restore it.
 	async function toggleRequired(row: LinkRow, checked: boolean) {
+		links = links.map((l) => (l.id === row.id ? { ...l, required: checked } : l));
 		try {
 			await persistEdit(row, {
 				device_name: row.device_name,
@@ -304,6 +307,7 @@
 			toast.success('Link updated');
 		} catch (e) {
 			loadError = e instanceof Error ? e.message : String(e);
+			await load(fnId);
 		}
 	}
 
@@ -462,9 +466,9 @@
 					</TableRow>
 					{#if editError}
 						<TableRow>
-							<TableCell colspan={5} class="banner-error" aria-live="assertive"
-								>{editError}</TableCell
-							>
+							<TableCell colspan={5} class="banner-error" aria-live="assertive">
+								{editError}
+							</TableCell>
 						</TableRow>
 					{/if}
 				{:else}
