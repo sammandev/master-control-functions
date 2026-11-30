@@ -237,7 +237,7 @@ func checkExampleAgainst(script string, target exampleTarget) []scriptIssue {
 			// 7 and 9 are historical widths the MCP still accepts.
 			if count < 7 || count > 9 {
 				issues = append(issues, scriptIssue{Field: "script", Code: "field_count",
-					Message: "convention 2 lines have 8 pipe-separated fields, found " + strconv.Itoa(count)})
+					Message: "convention 2 lines have 7 to 9 pipe-separated fields, found " + strconv.Itoa(count)})
 			}
 		}
 	}

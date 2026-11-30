@@ -2,6 +2,7 @@ package api
 
 import (
 	"database/sql"
+	"strings"
 	"testing"
 
 	"webprogfndb/internal/store"
@@ -99,6 +100,11 @@ func TestCheckExampleScript(t *testing.T) {
 	for _, want := range []string{"device_mismatch", "function_mismatch", "field_count"} {
 		if !codes[want] {
 			t.Fatalf("missing %s in %v", want, issues)
+		}
+	}
+	for _, issue := range issues {
+		if issue.Code == "field_count" && !strings.Contains(issue.Message, "7 to 9 pipe-separated fields") {
+			t.Fatalf("field_count message must state the 7-9 field range: %q", issue.Message)
 		}
 	}
 	if issues := checkExampleScript("SSH#QUICK|OPEN|host|NULL|5", []exampleTarget{ssh}); issues == nil {
