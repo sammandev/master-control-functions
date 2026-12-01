@@ -259,7 +259,7 @@
 		selectedId = id;
 		const url = new URL(appPage.url.href);
 		url.searchParams.set('guide', String(id));
-		if (url.href !== appPage.url.href) {
+		if (url.href !== window.location.href) {
 			const target = `${resolve('/troubleshooting')}?${url.searchParams}${url.hash}`;
 			// eslint-disable-next-line svelte/no-navigation-without-resolve -- preserves the current guide hash while adding the dynamic guide query parameter
 			void goto(target, { replace: true, shallow: true });
