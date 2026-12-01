@@ -1,6 +1,6 @@
 // Shared HTTP client for the app's REST API: one error type, one request
 // wrapper. Both the functions client (api.ts) and the dictionary client
-// (definitions.ts) build on this so error handling stays identical.
+// build on this so error handling stays identical.
 
 export class ApiError extends Error {
 	status: number;

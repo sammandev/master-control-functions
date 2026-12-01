@@ -1,5 +1,5 @@
 // Typed client for the sequence builder (ticket 10). HTTP plumbing from
-// the shared client, mirroring examples.ts/compose.ts.
+// the shared client, mirroring compose.ts.
 import { ApiError, request } from './client';
 
 export { ApiError };
