@@ -27,6 +27,8 @@ describe('Troubleshooting documentation layout', () => {
 		expect(page).toContain('class="docs-filter-controls"');
 		expect(page).toContain('class="guide-nav-list"');
 		expect(page).toContain('aria-label="Guides in selected group"');
+		expect(page).toContain("url.searchParams.set('guide', String(id))");
+		expect(page).toContain('shallow: true');
 		expect(page).toContain("variant={selectedId === guide.id ? 'secondary' : 'ghost'}");
 		expect(page).toContain('max-height: 116px;');
 		expect(page).toContain('background: var(--background);\n\t}\n\t.docs-sidebar');
