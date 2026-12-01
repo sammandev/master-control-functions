@@ -32,7 +32,6 @@
 	import Input from '#lib/components/ui/input.svelte';
 	import Label from '#lib/components/ui/label.svelte';
 	import Select from '#lib/components/ui/select.svelte';
-	import { sortRows, type SortDir } from '#lib/table-sort.ts';
 
 	let items = $state<DeviceSummary[]>([]);
 	let loading = $state(true);
@@ -75,30 +74,21 @@
 		return count === 1 ? col.singular : col.plural;
 	}
 
-	const DEVICE_SORT_KEYS: Record<
-		string,
-		(row: DeviceSummary) => string | number | null | undefined
-	> = {
-		device: (r) => r.device_name,
-		functions: (r) => r.functions,
-		parameters: (r) => r.parameters,
-		criteria: (r) => r.criteria,
-		examples: (r) => r.examples
-	};
+	let typeFilter = $state<'_all' | DeviceSource>('_all');
 
-	let sortKey = $state('device');
-	let sortDir = $state<SortDir>('asc');
+	function matchesTypeFilter(row: DeviceSummary): boolean {
+		if (typeFilter === '_all') return true;
+		if (row.source) return row.source === typeFilter;
+		return (row.sources ?? []).includes(typeFilter);
+	}
 
 	const deviceItems = $derived(items.filter((row) => row.device_name !== ''));
 	const global = $derived(items.find((row) => row.device_name === ''));
 	const view = $derived(
-		sortRows(
-			deviceItems.filter((row) =>
-				row.device_name.toLowerCase().includes(search.trim().toLowerCase())
-			),
-			DEVICE_SORT_KEYS[sortKey]!,
-			sortDir
-		)
+		deviceItems
+			.filter((row) => row.device_name.toLowerCase().includes(search.trim().toLowerCase()))
+			.filter(matchesTypeFilter)
+			.sort((a, b) => a.device_name.localeCompare(b.device_name))
 	);
 
 	// ---- create dialog -------------------------------------------------------
@@ -224,30 +214,15 @@
 			placeholder="Search devices"
 		/>
 	</div>
-	<div class="sort-field">
-		<Label for="device-sort">Sort by</Label><Select
+	<div class="type-filter">
+		<Select
 			class="h-10"
-			id="device-sort"
-			bind:value={sortKey}
-			ariaLabel="Sort devices"
+			bind:value={typeFilter}
+			ariaLabel="Filter device type"
 			options={[
-				{ value: 'device', label: 'Device name' },
-				...COUNT_COLUMNS.map((col) => ({
-					value: col.key,
-					label: col.plural[0].toUpperCase() + col.plural.slice(1)
-				}))
-			]}
-		/>
-	</div>
-	<div class="sort-field">
-		<Label for="device-order">Order</Label><Select
-			class="h-10"
-			id="device-order"
-			bind:value={sortDir}
-			ariaLabel="Sort order"
-			options={[
-				{ value: 'asc', label: 'Ascending' },
-				{ value: 'desc', label: 'Descending' }
+				{ value: '_all', label: 'All types' },
+				{ value: 'DLL', label: 'DLL' },
+				{ value: 'BUILT-IN', label: 'BUILT-IN' }
 			]}
 		/>
 	</div>
@@ -551,10 +526,10 @@
 	.device-search :global(input) {
 		padding-left: 36px;
 	}
-	.sort-field {
+	.type-filter {
 		display: grid;
 		gap: 5px;
-		min-width: 168px;
+		width: 172px;
 		font-size: 11px;
 	}
 	.list-heading {

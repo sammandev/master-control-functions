@@ -21,7 +21,32 @@ beforeEach(() => {
 					{ device_name: '', functions: 1, parameters: 2, criteria: 1, examples: 1 },
 					...(deleted
 						? []
-						: [{ device_name: name, functions: 2, parameters: 3, criteria: 1, examples: 1 }])
+						: [
+								{
+									device_name: name,
+									source: 'BUILT-IN',
+									functions: 2,
+									parameters: 3,
+									criteria: 1,
+									examples: 1
+								}
+							]),
+					{
+						device_name: 'DLL INSTRUMENT',
+						source: 'DLL',
+						functions: 1,
+						parameters: 1,
+						criteria: 1,
+						examples: 1
+					},
+					{
+						device_name: 'HYBRID INSTRUMENT',
+						sources: ['DLL', 'BUILT-IN'],
+						functions: 1,
+						parameters: 1,
+						criteria: 1,
+						examples: 1
+					}
 				],
 				total: deleted ? 1 : 2
 			});
@@ -56,6 +81,34 @@ it('presents the directory as a dense documentation-style catalog', async () => 
 			)
 		)
 		.toBeVisible();
+});
+
+it('uses only search and a DLL/BUILT-IN type filter for the directory controls', async () => {
+	render(Devices);
+	await expect.element(page.getByRole('textbox', { name: 'Search devices' })).toBeVisible();
+	await expect.element(page.getByRole('button', { name: 'Filter device type' })).toBeVisible();
+	await expect.element(page.getByRole('button', { name: 'Sort devices' })).not.toBeInTheDocument();
+	await expect.element(page.getByRole('button', { name: 'Sort order' })).not.toBeInTheDocument();
+
+	const filter = page.getByRole('button', { name: 'Filter device type' });
+	await filter.click();
+	await page.getByRole('option', { name: 'DLL', exact: true }).click();
+	await expect.element(page.getByRole('article', { name: 'DLL INSTRUMENT' })).toBeVisible();
+	await expect.element(page.getByRole('article', { name: 'HYBRID INSTRUMENT' })).toBeVisible();
+	await expect.element(page.getByRole('article', { name, exact: true })).not.toBeInTheDocument();
+
+	await filter.click();
+	await page.getByRole('option', { name: 'BUILT-IN', exact: true }).click();
+	await expect.element(page.getByRole('article', { name, exact: true })).toBeVisible();
+	await expect.element(page.getByRole('article', { name: 'HYBRID INSTRUMENT' })).toBeVisible();
+	await expect
+		.element(page.getByRole('article', { name: 'DLL INSTRUMENT' }))
+		.not.toBeInTheDocument();
+
+	await filter.click();
+	await page.getByRole('option', { name: 'All types', exact: true }).click();
+	await expect.element(page.getByRole('article', { name, exact: true })).toBeVisible();
+	await expect.element(page.getByRole('article', { name: 'DLL INSTRUMENT' })).toBeVisible();
 });
 
 it('requires exact text, resets after Cancel, and deletes a populated device', async () => {
