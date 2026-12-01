@@ -8,7 +8,6 @@
 		ListOrdered,
 		Menu,
 		Moon,
-		PanelLeft,
 		Sun,
 		Wrench,
 		X
@@ -101,22 +100,12 @@
 		}
 	}
 
-	const navGroups = [
-		{
-			label: 'Catalog',
-			items: [
-				{ href: '/', label: 'Devices', icon: CircuitBoard },
-				{ href: '/review', label: 'Review', icon: Inbox },
-				{ href: '/import', label: 'Import', icon: FileUp }
-			]
-		},
-		{
-			label: 'Operations',
-			items: [
-				{ href: '/sequences', label: 'Sequences', icon: ListOrdered },
-				{ href: '/troubleshooting', label: 'Troubleshooting', icon: Wrench }
-			]
-		}
+	const navItems = [
+		{ href: '/', label: 'Home', icon: CircuitBoard },
+		{ href: '/review', label: 'Review', icon: Inbox },
+		{ href: '/troubleshooting', label: 'Troubleshooting', icon: Wrench },
+		{ href: '/sequences', label: 'Sequence', icon: ListOrdered },
+		{ href: '/import', label: 'Import', icon: FileUp }
 	] as const;
 
 	function isActive(href: string): boolean {
@@ -153,41 +142,56 @@
 <a href="#main-content" class="skip-link">Skip to main content</a>
 
 <div class="app-shell">
-	<header class="topbar" inert={prototypePage} style:display={prototypePage ? 'none' : undefined}>
-		<a href={resolve('/')} class="brand" aria-label="MasterControl Functions Database">
-			<img src={appIcon} alt="" width="28" height="28" />
-			<span class="brand-name">
-				<strong>MasterControl</strong><small>Functions Database</small>
-			</span>
-		</a>
-		<div class="topbar-search"><CommandSearch /></div>
-		<div class="topbar-actions">
-			<Button
-				variant="outline"
-				size="sm"
-				class="theme-toggle"
-				onclick={toggleTheme}
-				aria-label="Toggle dark mode"
-				aria-pressed={dark}
-				title={dark ? 'Switch to light mode' : 'Switch to dark mode'}
-			>
-				{#if dark}<Moon size={16} />{:else}<Sun size={16} />{/if}
-				<span class="theme-label">{dark ? 'Dark' : 'Light'}</span>
-			</Button>
-			<Button
-				id="navigation-toggle"
-				variant="outline"
-				size="icon"
-				class="nav-toggle"
-				onclick={() => (navOpen = !navOpen)}
-				aria-label="Toggle navigation"
-				aria-controls="primary-sidebar"
-				aria-expanded={navOpen}
-				title="Toggle navigation"
-			>
-				{#if navOpen}<X size={18} />{:else}<Menu size={18} />{/if}
-			</Button>
+	<header
+		class="app-header"
+		inert={prototypePage}
+		style:display={prototypePage ? 'none' : undefined}
+	>
+		<div class="topbar">
+			<a href={resolve('/')} class="brand" aria-label="MasterControl Functions Database">
+				<img src={appIcon} alt="" width="28" height="28" />
+				<span class="brand-name">
+					<strong>MasterControl</strong><small>Functions Database</small>
+				</span>
+			</a>
+			<div class="topbar-search"><CommandSearch /></div>
+			<div class="topbar-actions">
+				<Button
+					variant="outline"
+					size="sm"
+					class="theme-toggle"
+					onclick={toggleTheme}
+					aria-label="Toggle dark mode"
+					aria-pressed={dark}
+					title={dark ? 'Switch to light mode' : 'Switch to dark mode'}
+				>
+					{#if dark}<Moon size={16} />{:else}<Sun size={16} />{/if}
+					<span class="theme-label">{dark ? 'Dark' : 'Light'}</span>
+				</Button>
+				<Button
+					id="navigation-toggle"
+					variant="outline"
+					size="icon"
+					class="nav-toggle"
+					onclick={() => (navOpen = !navOpen)}
+					aria-label="Toggle navigation"
+					aria-controls="primary-sidebar"
+					aria-expanded={navOpen}
+					title="Toggle navigation"
+				>
+					{#if navOpen}<X size={18} />{:else}<Menu size={18} />{/if}
+				</Button>
+			</div>
 		</div>
+		<nav class="primary-nav" aria-label="Primary">
+			{#each navItems as item (item.href)}
+				{@const Icon = item.icon}
+				<a href={resolve(item.href)} aria-current={isActive(item.href) ? 'page' : undefined}>
+					<Icon size={15} />
+					<span>{item.label}</span>
+				</a>
+			{/each}
+		</nav>
 	</header>
 
 	<div class="shell-body">
@@ -199,28 +203,19 @@
 			style:display={prototypePage ? 'none' : undefined}
 			aria-label="Primary"
 		>
-			<nav aria-label="Main navigation">
-				{#each navGroups as group (group.label)}
-					<section class="nav-group" aria-labelledby={`nav-${group.label.toLowerCase()}`}>
-						<h2 id={`nav-${group.label.toLowerCase()}`}>{group.label}</h2>
-						{#each group.items as item (item.href)}
-							{@const Icon = item.icon}
-							<a
-								href={resolve(item.href)}
-								aria-current={isActive(item.href) ? 'page' : undefined}
-								onclick={() => closeNavigation()}
-							>
-								<Icon size={16} />
-								<span>{item.label}</span>
-							</a>
-						{/each}
-					</section>
+			<nav aria-label="Mobile navigation">
+				{#each navItems as item (item.href)}
+					{@const Icon = item.icon}
+					<a
+						href={resolve(item.href)}
+						aria-current={isActive(item.href) ? 'page' : undefined}
+						onclick={() => closeNavigation()}
+					>
+						<Icon size={16} />
+						<span>{item.label}</span>
+					</a>
 				{/each}
 			</nav>
-			<div class="sidebar-note">
-				<PanelLeft size={14} />
-				<span>Device-owned function catalog</span>
-			</div>
 		</aside>
 		{#if navOpen}<button
 				type="button"
@@ -271,6 +266,7 @@
 		--primary: var(--device-accent);
 		--accent: var(--device-soft);
 		--ring: var(--device-accent);
+		--app-chrome-height: 102px;
 		min-height: 100dvh;
 		background:
 			linear-gradient(
@@ -280,18 +276,20 @@
 			),
 			var(--background);
 	}
-	.topbar {
+	.app-header {
 		position: sticky;
 		top: 0;
 		z-index: 50;
+		background: color-mix(in oklab, var(--background), transparent 7%);
+		backdrop-filter: blur(14px);
+		box-shadow: 0 1px 0 var(--border);
+	}
+	.topbar {
 		display: flex;
 		align-items: center;
 		gap: 20px;
 		height: 60px;
 		padding: 0 24px;
-		border-bottom: 1px solid var(--border);
-		background: color-mix(in oklab, var(--background), transparent 7%);
-		backdrop-filter: blur(14px);
 	}
 	.brand {
 		display: flex;
@@ -341,75 +339,46 @@
 		width: 38px;
 		height: 38px;
 	}
-	.shell-body {
-		display: grid;
-		grid-template-columns: 252px minmax(0, 1fr);
-		min-height: calc(100dvh - 60px);
-	}
-	.side-nav {
-		position: sticky;
-		top: 60px;
+	.primary-nav {
 		display: flex;
-		flex-direction: column;
-		height: calc(100dvh - 60px);
-		overflow-y: auto;
-		border-right: 1px solid var(--border);
-		background: color-mix(in oklab, var(--background), var(--card) 34%);
-		padding: 22px 12px 16px;
+		align-items: stretch;
+		gap: 3px;
+		height: 42px;
+		padding: 0 24px;
+		overflow-x: auto;
+		border-top: 1px solid color-mix(in oklab, var(--border), transparent 38%);
+		scrollbar-width: none;
 	}
-	.nav-group + .nav-group {
-		margin-top: 24px;
+	.primary-nav::-webkit-scrollbar {
+		display: none;
 	}
-	.nav-group h2 {
-		margin: 0 10px 6px;
-		color: var(--muted-foreground);
-		font-size: 10px;
-		font-weight: 760;
-		letter-spacing: 0.11em;
-		text-transform: uppercase;
-	}
-	.nav-group a {
+	.primary-nav a {
 		position: relative;
 		display: flex;
 		align-items: center;
-		gap: 9px;
-		margin: 1px 0;
-		padding: 8px 10px;
-		border: 1px solid transparent;
-		border-radius: 9px;
+		gap: 7px;
+		padding: 0 12px;
+		border-bottom: 2px solid transparent;
 		color: var(--muted-foreground);
 		font-size: 13px;
-		font-weight: 560;
+		font-weight: 620;
 		text-decoration: none;
+		white-space: nowrap;
 	}
-	.nav-group a:hover {
-		background: color-mix(in oklab, var(--device-soft), transparent 55%);
+	.primary-nav a:hover {
 		color: var(--foreground);
 	}
-	.nav-group a[aria-current='page'] {
-		border-color: color-mix(in oklab, var(--device-accent), transparent 76%);
-		background: color-mix(in oklab, var(--device-soft), transparent 18%);
+	.primary-nav a[aria-current='page'] {
+		border-bottom-color: var(--device-accent);
 		color: var(--device-badge-foreground);
-		font-weight: 720;
+		font-weight: 730;
 	}
-	.nav-group a[aria-current='page']::before {
-		position: absolute;
-		left: -13px;
-		width: 3px;
-		height: 22px;
-		border-radius: 999px;
-		background: var(--device-accent);
-		content: '';
+	.shell-body {
+		display: block;
+		min-height: calc(100dvh - var(--app-chrome-height));
 	}
-	.sidebar-note {
-		display: flex;
-		align-items: center;
-		gap: 7px;
-		margin-top: auto;
-		padding: 12px 10px 0;
-		border-top: 1px solid var(--border);
-		color: var(--muted-foreground);
-		font-size: 11px;
+	.side-nav {
+		display: none;
 	}
 	.nav-scrim {
 		display: none;
@@ -428,7 +397,8 @@
 		line-height: 1.18;
 	}
 	@media (max-width: 1180px) {
-		.topbar {
+		.topbar,
+		.primary-nav {
 			padding-inline: 18px;
 		}
 		.content-canvas {
@@ -436,6 +406,9 @@
 		}
 	}
 	@media (max-width: 900px) {
+		.app-shell {
+			--app-chrome-height: 58px;
+		}
 		.topbar {
 			gap: 10px;
 			height: 58px;
@@ -452,9 +425,11 @@
 		.topbar :global(.nav-toggle) {
 			display: inline-flex;
 		}
+		.primary-nav {
+			display: none;
+		}
 		.shell-body {
-			display: block;
-			min-height: calc(100dvh - 58px);
+			min-height: calc(100dvh - var(--app-chrome-height));
 		}
 		.side-nav {
 			position: fixed;
@@ -462,8 +437,14 @@
 			bottom: 0;
 			left: 0;
 			z-index: 45;
+			display: flex;
+			flex-direction: column;
 			width: min(304px, calc(100vw - 56px));
 			height: auto;
+			overflow-y: auto;
+			border-right: 1px solid var(--border);
+			background: color-mix(in oklab, var(--background), var(--card) 34%);
+			padding: 18px 12px;
 			visibility: hidden;
 			transform: translateX(-102%);
 			transition:
@@ -475,6 +456,33 @@
 			visibility: visible;
 			transform: translateX(0);
 			transition: transform 160ms ease;
+		}
+		.side-nav nav {
+			display: grid;
+			gap: 2px;
+		}
+		.side-nav a {
+			position: relative;
+			display: flex;
+			align-items: center;
+			gap: 9px;
+			padding: 9px 10px;
+			border: 1px solid transparent;
+			border-radius: 9px;
+			color: var(--muted-foreground);
+			font-size: 13px;
+			font-weight: 560;
+			text-decoration: none;
+		}
+		.side-nav a:hover {
+			background: color-mix(in oklab, var(--device-soft), transparent 55%);
+			color: var(--foreground);
+		}
+		.side-nav a[aria-current='page'] {
+			border-color: color-mix(in oklab, var(--device-accent), transparent 76%);
+			background: color-mix(in oklab, var(--device-soft), transparent 18%);
+			color: var(--device-badge-foreground);
+			font-weight: 720;
 		}
 		.nav-scrim {
 			position: fixed;

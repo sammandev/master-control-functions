@@ -25,24 +25,24 @@
 	and visible keyboard focus when changing those surfaces. */
 :root {
 	/* shadcn-svelte canonical vocabulary */
-	--background: #fbfcfa;
-	--foreground: #151917;
+	--background: #fbfcfe;
+	--foreground: #15181d;
 	--card: #ffffff;
-	--card-foreground: #151917;
+	--card-foreground: #15181d;
 	--popover: #ffffff;
-	--popover-foreground: #151917;
+	--popover-foreground: #15181d;
 	--primary: var(--device-accent);
 	--primary-foreground: #ffffff;
-	--secondary: #f1f4ef;
-	--secondary-foreground: #151917;
-	--muted: #f1f4ef;
-	--muted-foreground: #667168;
+	--secondary: #f1f5f9;
+	--secondary-foreground: #15181d;
+	--muted: #f1f5f9;
+	--muted-foreground: #667085;
 	--accent: var(--device-soft);
-	--accent-foreground: #151917;
+	--accent-foreground: #15181d;
 	--destructive: #c62828;
 	--destructive-foreground: #ffffff;
-	--border: #dfe4dd;
-	--input: #dfe4dd;
+	--border: #dde3ea;
+	--input: #dde3ea;
 	--ring: var(--device-accent);
 	--radius: 0.5rem;
 
@@ -52,31 +52,31 @@
 	--crit-soft: #fdecea;
 	--overlay: #000000;
 	--mono: 'Cascadia Code', Consolas, 'Courier New', monospace;
-	--device-accent: #0b7f56;
-	--device-badge-foreground: #09663f;
-	--device-soft: #e8f6ee;
+	--device-accent: #2563eb;
+	--device-badge-foreground: #1d4ed8;
+	--device-soft: #e8f1ff;
 }
 
 .dark {
 	/* shadcn-svelte canonical vocabulary */
-	--background: #0e1311;
-	--foreground: #edf4ef;
-	--card: #151c18;
-	--card-foreground: #edf4ef;
-	--popover: #18211d;
-	--popover-foreground: #edf4ef;
+	--background: #0e131a;
+	--foreground: #edf4fb;
+	--card: #141b24;
+	--card-foreground: #edf4fb;
+	--popover: #17202b;
+	--popover-foreground: #edf4fb;
 	--primary: var(--device-accent);
 	--primary-foreground: #10151d;
-	--secondary: #1b2420;
-	--secondary-foreground: #edf4ef;
-	--muted: #1b2420;
-	--muted-foreground: #9daaa2;
+	--secondary: #1a2330;
+	--secondary-foreground: #edf4fb;
+	--muted: #1a2330;
+	--muted-foreground: #9aa8b8;
 	--accent: var(--device-soft);
-	--accent-foreground: #edf4ef;
+	--accent-foreground: #edf4fb;
 	--destructive: #ef5350;
 	--destructive-foreground: var(--background);
-	--border: #2a352f;
-	--input: #2a352f;
+	--border: #293444;
+	--input: #293444;
 	--ring: var(--device-accent);
 	--radius: 0.5rem;
 
@@ -84,9 +84,9 @@
 	--ok: #66bb6a;
 	--warn: #fbbf24;
 	--crit-soft: #381e1e;
-	--device-accent: #68d8a6;
-	--device-badge-foreground: #68d8a6;
-	--device-soft: #123327;
+	--device-accent: #60a5fa;
+	--device-badge-foreground: #60a5fa;
+	--device-soft: #12283f;
 }
 
 @theme inline {

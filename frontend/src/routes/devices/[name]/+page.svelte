@@ -145,7 +145,7 @@
 	.device-shell {
 		display: grid;
 		grid-template-columns: 330px minmax(0, 1fr);
-		height: calc(100dvh - 60px);
+		height: calc(100dvh - var(--app-chrome-height, 102px));
 		overflow: hidden;
 		border-top: 1px solid var(--border);
 		background: var(--background);
@@ -250,7 +250,7 @@
 		.device-shell {
 			display: block;
 			height: auto;
-			min-height: calc(100dvh - 58px);
+			min-height: calc(100dvh - var(--app-chrome-height, 58px));
 			overflow: visible;
 		}
 		.function-rail {

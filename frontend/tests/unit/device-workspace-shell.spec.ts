@@ -6,7 +6,7 @@ const page = readFileSync(
 	'utf8'
 );
 
-test('device workspace consumes the full canvas beneath the slim top bar', () => {
+test('device workspace consumes the full canvas beneath the documentation header', () => {
 	expect(page).toContain('.content-canvas:has(.device-shell)');
-	expect(page).toContain('height: calc(100dvh - 60px);');
+	expect(page).toContain('height: calc(100dvh - var(--app-chrome-height, 102px));');
 });
