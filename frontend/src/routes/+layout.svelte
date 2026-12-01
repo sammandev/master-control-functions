@@ -32,6 +32,16 @@
 	let navOpen = $state(false);
 
 	onMount(() => {
+		const navMq = matchMedia('(min-width: 901px)');
+		const closeDesktopNavigation = () => {
+			if (navMq.matches) navOpen = false;
+		};
+		closeDesktopNavigation();
+		navMq.addEventListener('change', closeDesktopNavigation);
+		return () => navMq.removeEventListener('change', closeDesktopNavigation);
+	});
+
+	onMount(() => {
 		dark = document.documentElement.classList.contains('dark');
 		try {
 			manualTheme = localStorage.getItem('theme') !== null;
@@ -119,11 +129,12 @@
 		functionsPrototype || (dev && isOptionalRoute(page.route.id, '/demo/device-prototype'))
 	);
 
-	function closeNavigation() {
+	function closeNavigation(restoreFocus = false) {
 		navOpen = false;
+		if (restoreFocus) document.getElementById('navigation-toggle')?.focus();
 	}
 	function windowKeydown(event: KeyboardEvent) {
-		if (event.key === 'Escape' && navOpen) closeNavigation();
+		if (event.key === 'Escape' && navOpen) closeNavigation(true);
 	}
 </script>
 
@@ -159,6 +170,7 @@
 				<span class="theme-label">{dark ? 'Dark' : 'Light'}</span>
 			</Button>
 			<Button
+				id="navigation-toggle"
 				variant="outline"
 				size="icon"
 				class="nav-toggle"
@@ -191,7 +203,7 @@
 							<a
 								href={resolve(item.href)}
 								aria-current={isActive(item.href) ? 'page' : undefined}
-								onclick={closeNavigation}
+								onclick={() => closeNavigation()}
 							>
 								<Icon size={16} />
 								<span>{item.label}</span>
@@ -209,11 +221,12 @@
 				type="button"
 				class="nav-scrim"
 				aria-label="Close navigation"
-				onclick={closeNavigation}
+				onclick={() => closeNavigation()}
 			></button>{/if}
 		<main
 			id="main-content"
 			tabindex="-1"
+			inert={navOpen}
 			class="content-canvas"
 			data-reference-theme={prototypePage ? undefined : ''}
 			style:padding={functionsPrototype ? '0' : undefined}

@@ -174,3 +174,25 @@ test('legacy catalog routes redirect into the redesigned shell', async ({ page }
 	await page.goto('/orphans');
 	await expect(page).toHaveURL(/\/review$/);
 });
+
+test('mobile drawer keeps covered content inert and restores focus on Escape', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 800 });
+	await page.goto('/');
+	const toggle = page.getByRole('button', { name: 'Toggle navigation' });
+	await expect(toggle).toBeVisible();
+	await toggle.click();
+	await expect(page.locator('#main-content')).toHaveJSProperty('inert', true);
+	await page.locator('#primary-sidebar a').first().focus();
+	await page.keyboard.press('Escape');
+	await expect(toggle).toBeFocused();
+	await expect(page.locator('#main-content')).toHaveJSProperty('inert', false);
+});
+
+test('closing or leaving mobile navigation re-enables the content canvas', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 800 });
+	await page.goto('/');
+	await page.getByRole('button', { name: 'Toggle navigation' }).click();
+	await expect(page.locator('#main-content')).toHaveJSProperty('inert', true);
+	await page.setViewportSize({ width: 1280, height: 900 });
+	await expect(page.locator('#main-content')).toHaveJSProperty('inert', false);
+});
