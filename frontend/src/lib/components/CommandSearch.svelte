@@ -1,8 +1,9 @@
 <script lang="ts">
-	import { onMount, untrack } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { searchCatalog, type SearchResponse, type SearchHit } from '#lib/search.ts';
 	import { flattenGroups, nextIndex } from '#lib/search-navigation.ts';
+	import Dialog from '#lib/components/ui/dialog.svelte';
 	import { Search, CornerDownLeft } from '@lucide/svelte';
 
 	let term = $state(''),
@@ -35,7 +36,7 @@
 			} finally {
 				if (token === requestToken) loading = false;
 			}
-		}, 180);
+		}, 200);
 	}
 	$effect(() => {
 		const value = term;
@@ -45,13 +46,22 @@
 		const key = (event: KeyboardEvent) => {
 			if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
 				event.preventDefault();
-				inputEl?.focus();
-				open = true;
+				setOpen(!open);
 			}
 		};
 		window.addEventListener('keydown', key);
 		return () => window.removeEventListener('keydown', key);
 	});
+	function setOpen(next: boolean) {
+		open = next;
+		if (next) {
+			void tick().then(() => inputEl?.focus());
+		} else {
+			controller?.abort();
+			loading = false;
+			activeIndex = -1;
+		}
+	}
 	function keydown(event: KeyboardEvent) {
 		if (event.key === 'Escape') {
 			open = false;
@@ -68,7 +78,7 @@
 		}
 	}
 	async function visit(hit: SearchHit) {
-		open = false;
+		setOpen(false);
 		term = '';
 		result = null;
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- backend search hits carry exact deep links
@@ -76,25 +86,31 @@
 	}
 </script>
 
-<div class="command-search">
-	<Search size={15} />
-	<input
-		role="combobox"
-		aria-expanded={open}
-		aria-controls="catalog-search-results"
-		aria-autocomplete="list"
-		aria-haspopup="listbox"
-		bind:this={inputEl}
-		bind:value={term}
-		placeholder="Search catalog…"
-		aria-label="Search catalog"
-		onfocus={() => (open = true)}
-		oninput={() => (open = true)}
-		onkeydown={keydown}
-		onblur={() => setTimeout(() => (open = false), 120)}
-	/>
-	<kbd>Ctrl K</kbd>
-	{#if open && (term.trim() || loading)}
+<button
+	class="search-trigger"
+	type="button"
+	aria-keyshortcuts="Meta+K Control+K"
+	onclick={() => setOpen(true)}
+>
+	<Search size={15} /><span>Search catalog…</span><kbd>Ctrl K</kbd>
+</button>
+<Dialog {open} onOpenChange={setOpen} title="Search catalog" class="max-w-[720px]">
+	<div class="palette-input">
+		<Search size={16} />
+		<input
+			role="combobox"
+			aria-expanded={open}
+			aria-controls="catalog-search-results"
+			aria-autocomplete="list"
+			aria-haspopup="listbox"
+			bind:this={inputEl}
+			bind:value={term}
+			placeholder="Search devices, Functions, sequences and guides…"
+			aria-label="Search catalog"
+			onkeydown={keydown}
+		/>
+	</div>
+	{#if term.trim() || loading}
 		<div id="catalog-search-results" class="results" role="listbox">
 			{#if loading}<p class="state">Searching…</p>{:else if !flat.length}<p class="state">
 					No matches
@@ -117,12 +133,13 @@
 				{/each}
 			{/if}
 		</div>
-	{/if}
-</div>
+	{:else}<p class="state empty-state">
+			Type to search the catalog. Enter opens the selected result.
+		</p>{/if}
+</Dialog>
 
 <style>
-	.command-search {
-		position: relative;
+	.search-trigger {
 		display: flex;
 		align-items: center;
 		gap: 7px;
@@ -133,8 +150,27 @@
 		border-radius: 8px;
 		background: var(--background);
 		color: var(--muted-foreground);
+		cursor: pointer;
+		font-size: 13px;
 	}
-	input {
+	.search-trigger span {
+		flex: 1;
+		overflow: hidden;
+		text-align: left;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.palette-input {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		padding: 0 10px;
+		height: 40px;
+		border: 1px solid var(--border);
+		border-radius: 9px;
+		color: var(--muted-foreground);
+	}
+	.palette-input input {
 		min-width: 0;
 		flex: 1;
 		border: 0;
@@ -151,18 +187,14 @@
 		color: var(--muted-foreground);
 	}
 	.results {
-		position: absolute;
-		top: calc(100% + 7px);
-		left: 0;
-		right: 0;
-		max-height: 430px;
+		margin-top: 8px;
+		max-height: min(430px, 55dvh);
 		overflow: auto;
 		padding: 5px;
 		border: 1px solid var(--border);
 		border-radius: 12px;
 		background: var(--popover);
 		box-shadow: 0 18px 48px rgb(0 0 0/0.18);
-		z-index: 60;
 	}
 	.state {
 		margin: 12px;
@@ -214,7 +246,7 @@
 		font-size: 11px;
 	}
 	@media (max-width: 900px) {
-		.command-search {
+		.search-trigger {
 			width: 180px;
 		}
 		kbd {

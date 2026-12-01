@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { page as appPage } from '$app/state';
 	import { toast } from 'svelte-sonner';
 	import { formatApiError } from '#lib/client.ts';
 	import {
@@ -52,6 +53,13 @@
 			void load();
 		});
 	});
+	const highlighted = $derived(appPage.url.searchParams.get('example') ?? '');
+	$effect(() => {
+		if (!highlighted || loading) return;
+		const row = examples.find((example) => String(example.id) === highlighted);
+		if (!row) return;
+		document.getElementById(`example-${row.id}`)?.scrollIntoView({ block: 'center' });
+	});
 	function edit(row: FunctionExample | null) {
 		editing = row;
 		script = row?.script ?? '';
@@ -97,7 +105,11 @@
 		</p>{:else if examples.length === 0}<div class="empty">
 			<strong>No examples yet.</strong><span>Capture a validated script and what it means.</span>
 		</div>{:else}<div class="list">
-			{#each examples as row (row.id)}<article class="example-row">
+			{#each examples as row (row.id)}<article
+					id={`example-${row.id}`}
+					class="example-row"
+					class:highlighted={String(row.id) === highlighted}
+				>
 					<div class="script-block">
 						<code>{row.script}</code>{#if row.script_issues?.length}<span class="issue">
 								<CircleAlert size={13} />
@@ -195,6 +207,10 @@
 	.list {
 		display: grid;
 		gap: 8px;
+	}
+	.example-row.highlighted {
+		border-color: color-mix(in oklab, var(--primary), var(--border) 35%);
+		box-shadow: 0 0 0 2px color-mix(in oklab, var(--primary), transparent 82%);
 	}
 	.example-row {
 		display: grid;

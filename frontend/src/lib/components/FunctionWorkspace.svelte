@@ -34,13 +34,13 @@
 		onDeleted?: () => void;
 		onChanged?: () => void;
 	} = $props();
-	type Tab = 'parameters' | 'criteria' | 'examples' | 'compose' | 'mcp';
+	type Tab = 'parameters' | 'criteria' | 'examples' | 'compose' | 'readiness';
 	const tabs: { id: Tab; label: string; icon: Component }[] = [
 		{ id: 'parameters', label: 'Parameters', icon: Settings2 },
 		{ id: 'criteria', label: 'Criteria', icon: ListChecks },
 		{ id: 'examples', label: 'Examples', icon: BookOpenText },
 		{ id: 'compose', label: 'Compose', icon: CopyPlus },
-		{ id: 'mcp', label: 'MCP readiness', icon: ShieldCheck }
+		{ id: 'readiness', label: 'MCP readiness', icon: ShieldCheck }
 	];
 	let dialog = $state<'edit' | 'delete' | null>(null);
 	const active = $derived((page.url.searchParams.get('tab') as Tab | null) ?? 'parameters');

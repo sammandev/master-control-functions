@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { page as appPage } from '$app/state';
 	import { toast } from 'svelte-sonner';
 	import { formatApiError } from '#lib/client.ts';
 	import {
@@ -44,6 +45,11 @@
 		movingGlobal = $state<number | null>(null),
 		globalDevice = $state('');
 	const counts = $derived(data?.counts ?? { pending: 0, global_functions: 0 });
+	const highlightedItem = $derived(appPage.url.searchParams.get('item') ?? '');
+	$effect(() => {
+		if (!highlightedItem || loading) return;
+		document.getElementById(`review-item-${highlightedItem}`)?.scrollIntoView({ block: 'center' });
+	});
 	async function load() {
 		const token = ++loadToken;
 		loading = true;
@@ -222,7 +228,12 @@
 		<div class="queue-grid">
 			<section class="items-panel">
 				{#each data?.items ?? [] as row (row.id)}
-					<article class="review-item" class:expanded={assigning === row.id}>
+					<article
+						id={`review-item-${row.id}`}
+						class="review-item"
+						class:expanded={assigning === row.id}
+						class:highlighted={String(row.id) === highlightedItem}
+					>
 						<label class="check">
 							<input
 								type="checkbox"
@@ -405,6 +416,10 @@
 	.items-panel {
 		display: grid;
 		gap: 8px;
+	}
+	.review-item.highlighted {
+		border-color: color-mix(in oklab, var(--primary), var(--border) 35%);
+		box-shadow: 0 0 0 2px color-mix(in oklab, var(--primary), transparent 82%);
 	}
 	.review-item {
 		display: grid;

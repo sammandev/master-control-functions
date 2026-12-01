@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { page } from '$app/state';
 	import { toast } from 'svelte-sonner';
 	import { formatApiError } from '#lib/client.ts';
 	import {
@@ -68,6 +69,15 @@
 		}
 	}
 	const title = $derived(kind === 'parameters' ? 'Parameters' : 'Criteria');
+	const highlighted = $derived(page.url.searchParams.get('field') ?? '');
+	$effect(() => {
+		if (!highlighted || loading) return;
+		const row = fields.find(
+			(field) => String(field.id) === highlighted || field.name === highlighted
+		);
+		if (!row) return;
+		document.getElementById(`${kind}-${row.id}`)?.scrollIntoView({ block: 'center' });
+	});
 </script>
 
 <section class="panel-section">
@@ -89,7 +99,11 @@
 		</div>{:else}
 		<div class="field-list">
 			{#each fields as field (field.id)}
-				<article class="field-row">
+				<article
+					id={`${kind}-${field.id}`}
+					class="field-row"
+					class:highlighted={String(field.id) === highlighted || field.name === highlighted}
+				>
 					<div class="field-order">{field.position ?? '—'}</div>
 					<div class="field-main">
 						<div class="name-line">
@@ -182,6 +196,10 @@
 		border-radius: 12px;
 		overflow: hidden;
 		background: var(--card);
+	}
+	.field-row.highlighted {
+		border-color: color-mix(in oklab, var(--primary), var(--border) 35%);
+		box-shadow: 0 0 0 2px color-mix(in oklab, var(--primary), transparent 82%);
 	}
 	.field-row {
 		display: grid;
