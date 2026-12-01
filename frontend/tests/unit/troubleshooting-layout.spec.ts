@@ -22,7 +22,8 @@ describe('Troubleshooting documentation layout', () => {
 	});
 
 	test('moves search, filters, and guide navigation into the documentation sidebar', () => {
-		expect(page).toContain('aria-label="Guide catalog"');
+		expect(page).toContain('aria-label="Troubleshooting guides"');
+		expect(page.split('New Guide')).toHaveLength(2);
 		expect(page).toContain('class="docs-filter-controls"');
 		expect(page).toContain('class="guide-nav-list"');
 		expect(page).toContain('aria-label="Guides in selected group"');

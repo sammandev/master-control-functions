@@ -362,7 +362,7 @@
 </script>
 
 <div class="troubleshooting-docs-shell">
-	<aside aria-label="Guide catalog" class="docs-sidebar">
+	<aside aria-label="Troubleshooting guides" class="docs-sidebar">
 		<div class="sidebar-inner">
 			<div class="sidebar-heading">
 				<div>
@@ -621,10 +621,6 @@
 				<p class="eyebrow">Troubleshooting</p>
 				<h1>Select a guide</h1>
 				<p>Choose a troubleshooting guide from the catalog or create a new one.</p>
-				<Button onclick={openCreate}>
-					<Plus size={15} />
-					<span>New Guide</span>
-				</Button>
 			</div>
 		{/if}
 	</div>
