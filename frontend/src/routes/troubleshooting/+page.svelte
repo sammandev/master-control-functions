@@ -380,7 +380,14 @@
 					<span>New Guide</span>
 				</Button>
 				<div class="sidebar-action-row">
-					<Button variant="ghost" size="sm" onclick={() => (manageOpen = true)}>Labels</Button>
+					<Button
+						variant="ghost"
+						size="sm"
+						aria-label="Manage Labels"
+						onclick={() => (manageOpen = true)}
+					>
+						Labels
+					</Button>
 					<Button variant="ghost" size="sm" onclick={() => (bulkImportOpen = true)}>
 						<Upload size={13} /> Import
 					</Button>
@@ -407,7 +414,7 @@
 					/>
 				</div>
 				<label class="sidebar-filter">
-					<span>Stage</span>
+					<span>Testing Stage / Category</span>
 					<Select
 						ariaLabel={`Filter by category: ${categories.find((item) => item.key === category)?.label ?? 'All Stages'}`}
 						class="registry-filter"
@@ -424,7 +431,7 @@
 					/>
 				</label>
 				<label class="sidebar-filter">
-					<span>Device</span>
+					<span>Device / Interface</span>
 					<DevicePicker
 						id="troubleshooting-device-filter"
 						label="Device / Interface"
