@@ -202,11 +202,15 @@
 <svelte:head><title>Devices | MasterControl Functions Database</title></svelte:head>
 
 <div class="directory-heading">
-	<div>
+	<div class="title-copy">
+		<p class="eyebrow">Device catalog</p>
 		<div class="directory-title">
 			<h1>Devices</h1>
 			<span>{deviceItems.length} devices</span>
 		</div>
+		<p class="subtitle">
+			Choose a Device to inspect owned Functions, fields, examples and MCP readiness.
+		</p>
 	</div>
 	<Button onclick={openCreate}><Plus size={16} /> Create device</Button>
 </div>
@@ -481,28 +485,57 @@
 	.directory-heading {
 		justify-content: space-between;
 		flex-wrap: wrap;
-		margin: 8px 0 32px;
+		margin: 2px 0 24px;
+		padding-bottom: 22px;
+		border-bottom: 1px solid var(--border);
+	}
+	.title-copy {
+		display: grid;
+		gap: 6px;
+	}
+	.eyebrow {
+		margin: 0;
+		color: var(--device-badge-foreground);
+		font-size: 11px;
+		font-weight: 760;
+		letter-spacing: 0.11em;
+		text-transform: uppercase;
 	}
 	h1 {
-		font-size: 28px;
-		font-weight: 650;
-		line-height: 1.3;
+		margin: 0;
+		font-size: 32px;
+		font-weight: 720;
+		letter-spacing: -0.03em;
+		line-height: 1.16;
+	}
+	.subtitle {
+		max-width: 720px;
+		margin: 3px 0 0;
+		color: var(--muted-foreground);
+		font-size: 14px;
+		line-height: 1.5;
 	}
 	.directory-title {
-		gap: 8px;
+		gap: 10px;
 		align-items: baseline;
 	}
 	.directory-title span {
-		color: var(--muted-foreground);
-		font-size: 12px;
-		background: var(--muted);
-		border-radius: 4px;
-		padding: 4px 8px;
+		color: var(--device-badge-foreground);
+		font-size: 11px;
+		font-weight: 680;
+		background: var(--device-soft);
+		border: 1px solid color-mix(in oklab, var(--device-accent), transparent 78%);
+		border-radius: 999px;
+		padding: 3px 8px;
 	}
 	.directory-tools {
 		align-items: end;
 		flex-wrap: wrap;
 		margin-bottom: 24px;
+		padding: 12px;
+		border: 1px solid var(--border);
+		border-radius: 14px;
+		background: color-mix(in oklab, var(--card), var(--background) 22%);
 	}
 	.device-search {
 		position: relative;
@@ -527,33 +560,37 @@
 	.list-heading {
 		display: flex;
 		justify-content: space-between;
-		margin: 32px 0 12px;
+		margin: 28px 0 12px;
 		color: var(--muted-foreground);
-		font-size: 11px;
-		font-weight: 700;
+		font-size: 10px;
+		font-weight: 760;
+		letter-spacing: 0.1em;
 		text-transform: uppercase;
 	}
 	.device-grid {
 		display: grid;
-		grid-template-columns: repeat(4, minmax(0, 1fr));
-		gap: 16px;
+		grid-template-columns: repeat(auto-fill, minmax(238px, 1fr));
+		gap: 14px;
 	}
 	.device-tile {
 		display: flex;
 		flex-direction: column;
-		padding: 18px;
+		padding: 16px;
 		border: 1px solid var(--border);
-		border-radius: 8px;
+		border-radius: 14px;
 		background: var(--card);
 		min-width: 0;
+		box-shadow: 0 1px 2px color-mix(in srgb, var(--foreground) 3%, transparent);
 		transition:
 			border-color 150ms ease,
-			box-shadow 150ms ease;
+			box-shadow 150ms ease,
+			transform 150ms ease;
 	}
 	.device-tile:hover,
 	.device-tile:focus-within {
-		border-color: var(--muted-foreground);
-		box-shadow: 0 2px 8px color-mix(in srgb, var(--foreground) 6%, transparent);
+		border-color: color-mix(in oklab, var(--device-accent), transparent 54%);
+		box-shadow: 0 10px 28px color-mix(in srgb, var(--device-accent) 10%, transparent);
+		transform: translateY(-1px);
 	}
 	.device-open {
 		display: block;
@@ -569,7 +606,8 @@
 		place-items: center;
 		width: 38px;
 		height: 38px;
-		border-radius: 6px;
+		border: 1px solid color-mix(in oklab, var(--device-accent), transparent 78%);
+		border-radius: 10px;
 		background: var(--device-soft);
 		color: var(--device-accent);
 	}
@@ -602,8 +640,8 @@
 	}
 	.tile-counts {
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(76px, 1fr));
-		gap: 8px;
+		grid-template-columns: repeat(auto-fit, minmax(72px, 1fr));
+		gap: 7px;
 		margin-top: auto;
 		padding-top: 14px;
 		border-top: 1px solid var(--border);
@@ -637,14 +675,13 @@
 		outline: 2px solid var(--ring);
 		outline-offset: 4px;
 	}
-	@media (max-width: 1050px) {
-		.device-grid {
-			grid-template-columns: repeat(2, minmax(0, 1fr));
-		}
-	}
 	@media (max-width: 680px) {
 		.device-grid {
 			grid-template-columns: minmax(0, 1fr);
+		}
+		.directory-heading {
+			align-items: flex-start;
+			flex-direction: column;
 		}
 	}
 </style>

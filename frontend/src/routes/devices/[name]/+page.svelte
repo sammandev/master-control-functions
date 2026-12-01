@@ -139,14 +139,16 @@
 	/>{/if}
 
 <style>
-	:global(.app-workspace:has(.device-shell)) {
+	:global(.content-canvas:has(.device-shell)) {
 		padding: 0;
 	}
 	.device-shell {
 		display: grid;
 		grid-template-columns: 330px minmax(0, 1fr);
-		height: calc(100dvh - 128px);
+		height: calc(100dvh - 60px);
 		overflow: hidden;
+		border-top: 1px solid var(--border);
+		background: var(--background);
 	}
 	.function-rail {
 		display: flex;
@@ -248,6 +250,7 @@
 		.device-shell {
 			display: block;
 			height: auto;
+			min-height: calc(100dvh - 58px);
 			overflow: visible;
 		}
 		.function-rail {

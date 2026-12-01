@@ -45,6 +45,19 @@ beforeEach(() => {
 
 afterEach(() => vi.restoreAllMocks());
 
+it('presents the directory as a dense documentation-style catalog', async () => {
+	render(Devices);
+	await expect.element(page.getByText('Device catalog', { exact: true })).toBeVisible();
+	await expect
+		.element(
+			page.getByText(
+				'Choose a Device to inspect owned Functions, fields, examples and MCP readiness.',
+				{ exact: true }
+			)
+		)
+		.toBeVisible();
+});
+
 it('requires exact text, resets after Cancel, and deletes a populated device', async () => {
 	render(Devices);
 	const remove = page.getByRole('button', { name: `Delete ${name}`, exact: true });
