@@ -1,6 +1,9 @@
 package db
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestTroubleshootingGuideDetailsMigrationPreservesContent(t *testing.T) {
 	migrations, err := loadMigrationsFrom("postgres_migrations")
@@ -96,5 +99,48 @@ func TestTroubleshootingTestLogSplitMigrationKeepsLogAsNormal(t *testing.T) {
 	}
 	if err := d.QueryRow(`SELECT count(*) FROM information_schema.table_privileges WHERE table_schema=current_schema() AND table_name='mcp_v1_troubleshooting_guides' AND grantee='PUBLIC' AND privilege_type='SELECT'`).Scan(&count); err != nil || count != 1 {
 		t.Fatalf("MCP reader grant lost: %d %v", count, err)
+	}
+}
+
+func TestTroubleshootingDescriptionMigrationDefinition(t *testing.T) {
+	migrations, err := loadMigrationsFrom("postgres_migrations")
+	if err != nil {
+		t.Fatal(err)
+	}
+	migration := findMigration(t, migrations, 16, "0016_troubleshooting_guide_description.sql")
+	for _, snippet := range []string{
+		"ADD COLUMN description TEXT NOT NULL DEFAULT ''",
+		"g.description",
+		"mcp_v1_troubleshooting_guides",
+	} {
+		if !strings.Contains(migration.SQL, snippet) {
+			t.Errorf("0016_troubleshooting_guide_description.sql missing %q", snippet)
+		}
+	}
+}
+
+func TestTroubleshootingDescriptionMigrationApplies(t *testing.T) {
+	migrations, err := loadMigrationsFrom("postgres_migrations")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := openIsolatedPostgres(t)
+	for _, migration := range migrations {
+		if migration.Version > 16 {
+			break
+		}
+		if _, err := d.Exec(migration.SQL); err != nil {
+			t.Fatalf("migration %d: %v", migration.Version, err)
+		}
+	}
+	if _, err := d.Exec(`UPDATE troubleshooting_guides SET description='Operator summary' WHERE id=(SELECT min(id) FROM troubleshooting_guides)`); err != nil {
+		t.Fatal(err)
+	}
+	var description string
+	if err := d.QueryRow(`SELECT description FROM mcp_v1_troubleshooting_guides WHERE id=(SELECT min(id) FROM troubleshooting_guides)`).Scan(&description); err != nil {
+		t.Fatal(err)
+	}
+	if description != "Operator summary" {
+		t.Fatalf("description = %q", description)
 	}
 }

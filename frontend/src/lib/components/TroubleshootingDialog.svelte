@@ -71,6 +71,9 @@
 	}
 
 	let title = $state(untrack(() => (mode === 'edit' ? (initialGuide?.title ?? '') : '')));
+	let description = $state(
+		untrack(() => (mode === 'edit' ? (initialGuide?.description ?? '') : ''))
+	);
 	let category = $state<TroubleshootingCategory>(
 		untrack(() => initialGuide?.category ?? 'connection')
 	);
@@ -161,6 +164,7 @@
 		try {
 			const draft = await getTroubleshootingImportDraft(file);
 			title = draft.title;
+			description = draft.description;
 			category = draft.category;
 			projectKeys = [...draft.project_keys];
 			deviceName = draft.device_name;
@@ -199,6 +203,7 @@
 		busy = true;
 		const payload: TroubleshootingGuideInput = {
 			title: title.trim(),
+			description: description.trim(),
 			category,
 			project_keys: projectKeys,
 			device_name: deviceName,
@@ -302,6 +307,18 @@
 					{#if fieldErrors.title}
 						<span id="guide-title-error" class="text-destructive text-xs">{fieldErrors.title}</span>
 					{/if}
+				</div>
+
+				<div class="grid gap-1.5 sm:col-span-2">
+					<label for="guide-description" class="text-foreground text-xs font-semibold">
+						Description
+					</label>
+					<Textarea
+						id="guide-description"
+						rows={2}
+						bind:value={description}
+						placeholder="Briefly explain when this solution applies and what the reader will verify."
+					/>
 				</div>
 
 				<div class="grid gap-1.5">

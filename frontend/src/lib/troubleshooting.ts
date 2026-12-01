@@ -21,6 +21,7 @@ export interface TroubleshootingStep {
 export interface TroubleshootingGuideDetail {
 	id: number;
 	title: string;
+	description: string;
 	category: TroubleshootingCategory;
 	project_keys: string[];
 	device_name: string;
@@ -38,6 +39,7 @@ export interface TroubleshootingGuideDetail {
 export interface TroubleshootingGuideListItem {
 	id: number;
 	title: string;
+	description: string;
 	category: TroubleshootingCategory;
 	project_keys: string[];
 	device_name: string;
@@ -84,6 +86,7 @@ export interface TroubleshootingStepInput {
 
 export interface TroubleshootingGuideInput {
 	title: string;
+	description: string;
 	category: TroubleshootingCategory;
 	project_keys: string[];
 	device_name: string;
@@ -293,7 +296,7 @@ export function formatTroubleshootingAiContext(
 ): string {
 	const lines: string[] = [
 		`# MCV2 Troubleshooting Guide: ${guide.title}`,
-		'',
+		...(guide.description ? [guide.description, ''] : []),
 		`- **Category**: ${categoryLabel(guide.category)} (\`${guide.category}\`)`,
 		`- **Projects**: ${guide.project_keys.join(', ') || 'None'}`,
 		`- **Device Scope**: ${guide.device_name || 'Global'}`,

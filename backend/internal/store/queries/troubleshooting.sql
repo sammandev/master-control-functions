@@ -1,11 +1,11 @@
 -- name: InsertTroubleshootingGuide :one
-INSERT INTO troubleshooting_guides (title, category, device_name, function_name, symptom, root_cause, test_log_normal, test_log_debug, notes, created_at, updated_at)
-VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+INSERT INTO troubleshooting_guides (title, description, category, device_name, function_name, symptom, root_cause, test_log_normal, test_log_debug, notes, created_at, updated_at)
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
 RETURNING *;
 
 -- name: UpdateTroubleshootingGuideMeta :exec
-UPDATE troubleshooting_guides SET title=$1, category=$2, device_name=$3, function_name=$4,
-symptom=$5, root_cause=$6, test_log_normal=$7, test_log_debug=$8, notes=$9, updated_at=$10 WHERE id=$11;
+UPDATE troubleshooting_guides SET title=$1, description=$2, category=$3, device_name=$4, function_name=$5,
+symptom=$6, root_cause=$7, test_log_normal=$8, test_log_debug=$9, notes=$10, updated_at=$11 WHERE id=$12;
 
 -- name: DeleteTroubleshootingGuide :execrows
 DELETE FROM troubleshooting_guides WHERE id=$1;

@@ -117,7 +117,7 @@ func listTroubleshootingGroupGuides(q *store.Queries) fiber.Handler {
 				return serverError(c, "read troubleshooting group guide projects", err)
 			}
 			items = append(items, troubleshootingListItem{
-				ID: row.ID, Title: row.Title, Category: row.Category, DeviceName: row.DeviceName, FunctionName: row.FunctionName,
+				ID: row.ID, Title: row.Title, Description: row.Description, Category: row.Category, DeviceName: row.DeviceName, FunctionName: row.FunctionName,
 				ProjectKeys: keys, Symptom: row.Symptom, RootCause: row.RootCause, StepCount: row.StepCount, RelatedCount: row.RelatedCount,
 				TestLogNormal: row.TestLogNormal, TestLogDebug: row.TestLogDebug, Notes: row.Notes,
 				CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,

@@ -1,5 +1,8 @@
 <script lang="ts">
-	import DictionaryPage from '#lib/components/DictionaryPage.svelte';
+	import { onMount } from 'svelte';
+	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
+	onMount(() => void goto(resolve('/'), { replace: true }));
 </script>
 
-<DictionaryPage kind="parameter-definitions" title="Parameter Definitions" />
+<p class="text-muted-foreground">Redirecting…</p>

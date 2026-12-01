@@ -14,6 +14,7 @@ import {
 const guide: TroubleshootingGuideDetail = {
 	id: 1,
 	title: 'SSH prompt mismatch',
+	description: 'Diagnose SSH prompt mismatches.',
 	category: 'connection',
 	project_keys: ['alpha'],
 	device_name: 'SSH',
@@ -39,6 +40,7 @@ const guide: TroubleshootingGuideDetail = {
 
 const input: TroubleshootingGuideInput = {
 	title: guide.title,
+	description: guide.description,
 	category: guide.category,
 	project_keys: guide.project_keys,
 	device_name: guide.device_name,

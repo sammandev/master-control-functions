@@ -40,6 +40,7 @@ func normalizeTroubleshootingProjects(keys []string) []string {
 
 type troubleshootingBody struct {
 	Title         string                    `json:"title"`
+	Description   *string                   `json:"description"`
 	Category      string                    `json:"category"`
 	ProjectKeys   []string                  `json:"project_keys"`
 	DeviceName    string                    `json:"device_name"`
@@ -52,6 +53,17 @@ type troubleshootingBody struct {
 	Steps         []troubleshootingStepBody `json:"steps"`
 }
 
+func troubleshootingDescription(value string) *string {
+	return &value
+}
+
+func troubleshootingDescriptionValue(value *string) string {
+	if value == nil {
+		return ""
+	}
+	return *value
+}
+
 func (b *troubleshootingBody) validate() map[string]string {
 	return b.validateWithTextNormalization(true)
 }
@@ -59,6 +71,10 @@ func (b *troubleshootingBody) validate() map[string]string {
 func (b *troubleshootingBody) validateWithTextNormalization(trimText bool) map[string]string {
 	fields := map[string]string{}
 	b.Title = strings.TrimSpace(b.Title)
+	if b.Description != nil {
+		description := strings.TrimSpace(*b.Description)
+		b.Description = &description
+	}
 	b.Category = strings.ToLower(strings.TrimSpace(b.Category))
 	b.ProjectKeys = normalizeTroubleshootingProjects(b.ProjectKeys)
 	b.DeviceName = normalizeDeviceName(b.DeviceName)
@@ -145,6 +161,7 @@ type troubleshootingStepResponse struct {
 type troubleshootingGuideResponse struct {
 	ID            int64                         `json:"id"`
 	Title         string                        `json:"title"`
+	Description   string                        `json:"description"`
 	Category      string                        `json:"category"`
 	ProjectKeys   []string                      `json:"project_keys"`
 	DeviceName    string                        `json:"device_name"`
@@ -162,6 +179,7 @@ type troubleshootingGuideResponse struct {
 type troubleshootingListItem struct {
 	ID            int64    `json:"id"`
 	Title         string   `json:"title"`
+	Description   string   `json:"description"`
 	Category      string   `json:"category"`
 	ProjectKeys   []string `json:"project_keys"`
 	DeviceName    string   `json:"device_name"`
@@ -216,6 +234,7 @@ func troubleshootingDetail(c fiber.Ctx, q *store.Queries, id int64) (troubleshoo
 	return troubleshootingGuideResponse{
 		ID:            g.ID,
 		Title:         g.Title,
+		Description:   g.Description,
 		Category:      g.Category,
 		ProjectKeys:   projects,
 		DeviceName:    g.DeviceName,
@@ -320,6 +339,7 @@ func listTroubleshootingGuides(q *store.Queries) fiber.Handler {
 			items = append(items, troubleshootingListItem{
 				ID:            r.ID,
 				Title:         r.Title,
+				Description:   r.Description,
 				Category:      r.Category,
 				ProjectKeys:   projects,
 				DeviceName:    r.DeviceName,
@@ -372,6 +392,7 @@ func createTroubleshootingGuide(q *store.Queries, d *sql.DB) fiber.Handler {
 			tq := q.WithTx(tx)
 			g, err := tq.InsertTroubleshootingGuide(c.Context(), store.InsertTroubleshootingGuideParams{
 				Title:         b.Title,
+				Description:   troubleshootingDescriptionValue(b.Description),
 				Category:      b.Category,
 				DeviceName:    b.DeviceName,
 				FunctionName:  b.FunctionName,
@@ -429,7 +450,7 @@ func listRelatedTroubleshootingGuides(q *store.Queries) fiber.Handler {
 				return serverError(c, "decode related troubleshooting projects", err)
 			}
 			items = append(items, troubleshootingListItem{
-				ID: row.ID, Title: row.Title, Category: row.Category, ProjectKeys: projects,
+				ID: row.ID, Title: row.Title, Description: row.Description, Category: row.Category, ProjectKeys: projects,
 				DeviceName: row.DeviceName, FunctionName: row.FunctionName,
 				Symptom: row.Symptom, RootCause: row.RootCause, StepCount: row.StepCount, RelatedCount: row.RelatedCount,
 				TestLogNormal: row.TestLogNormal, TestLogDebug: row.TestLogDebug, Notes: row.Notes,
@@ -477,11 +498,16 @@ func updateTroubleshootingGuide(q *store.Queries, d *sql.DB) fiber.Handler {
 		if len(fields) > 0 {
 			return registryFieldError(c, fields)
 		}
-		if _, err := q.GetTroubleshootingGuide(c.Context(), id); err != nil {
+		existing, err := q.GetTroubleshootingGuide(c.Context(), id)
+		if err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
 				return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "troubleshooting guide not found"})
 			}
 			return serverError(c, "read troubleshooting guide", err)
+		}
+		description := existing.Description
+		if b.Description != nil {
+			description = *b.Description
 		}
 		now := time.Now().UTC().Format(time.RFC3339)
 
@@ -494,6 +520,7 @@ func updateTroubleshootingGuide(q *store.Queries, d *sql.DB) fiber.Handler {
 			tq := q.WithTx(tx)
 			if err := tq.UpdateTroubleshootingGuideMeta(c.Context(), store.UpdateTroubleshootingGuideMetaParams{
 				Title:         b.Title,
+				Description:   description,
 				Category:      b.Category,
 				DeviceName:    b.DeviceName,
 				FunctionName:  b.FunctionName,

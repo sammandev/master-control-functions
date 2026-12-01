@@ -11,6 +11,7 @@ function guide(overrides: Partial<TroubleshootingGuideDetail> = {}): Troubleshoo
 	return {
 		id: 7,
 		title: 'RX timeout',
+		description: 'Diagnose receive verification timeouts.',
 		category: 'connection',
 		project_keys: ['alpha'],
 		device_name: 'WIFI_TEST',
@@ -39,6 +40,7 @@ function guide(overrides: Partial<TroubleshootingGuideDetail> = {}): Troubleshoo
 const alternateGuide: TroubleshootingGuideListItem = {
 	id: 8,
 	title: 'Alternate network cause',
+	description: 'Check network retries before changing calibration.',
 	category: 'connection',
 	project_keys: ['alpha'],
 	device_name: 'WIFI_TEST',
@@ -87,6 +89,14 @@ describe('TroubleshootingDetail', () => {
 
 		await page.getByRole('button', { name: /Alternate network cause/ }).click();
 		expect(onSelectGuide).toHaveBeenCalledWith(8);
+	});
+
+	it('omits the function separator for unassigned alternate guides', async () => {
+		renderDetail(guide(), [{ ...alternateGuide, function_name: '' }]);
+
+		const alternatives = page.getByRole('region', { name: 'Alternative Solutions' });
+		await expect.element(alternatives).toMatchTextContent('2 steps');
+		await expect.element(alternatives).not.toMatchTextContent('· 2 steps');
 	});
 
 	it('shows the debug log when no normal log is recorded', async () => {

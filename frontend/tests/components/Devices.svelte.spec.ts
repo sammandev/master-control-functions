@@ -1,7 +1,7 @@
 import { page } from 'vitest/browser';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
-import Devices from '../../src/routes/devices/+page.svelte';
+import Devices from '../../src/lib/components/DeviceDirectory.svelte';
 
 const name = 'TEST DEVICE';
 let deleteStatus: number;
@@ -21,7 +21,32 @@ beforeEach(() => {
 					{ device_name: '', functions: 1, parameters: 2, criteria: 1, examples: 1 },
 					...(deleted
 						? []
-						: [{ device_name: name, functions: 2, parameters: 3, criteria: 1, examples: 1 }])
+						: [
+								{
+									device_name: name,
+									source: 'BUILT-IN',
+									functions: 2,
+									parameters: 3,
+									criteria: 1,
+									examples: 1
+								}
+							]),
+					{
+						device_name: 'DLL INSTRUMENT',
+						source: 'DLL',
+						functions: 1,
+						parameters: 1,
+						criteria: 1,
+						examples: 1
+					},
+					{
+						device_name: 'HYBRID INSTRUMENT',
+						sources: ['DLL', 'BUILT-IN'],
+						functions: 1,
+						parameters: 1,
+						criteria: 1,
+						examples: 1
+					}
 				],
 				total: deleted ? 1 : 2
 			});
@@ -45,12 +70,53 @@ beforeEach(() => {
 
 afterEach(() => vi.restoreAllMocks());
 
+it('presents the directory as a dense documentation-style catalog', async () => {
+	render(Devices);
+	await expect.element(page.getByText('Device catalog', { exact: true })).toBeVisible();
+	await expect
+		.element(
+			page.getByText(
+				'Choose a Device to inspect owned Functions, fields, examples and MCP readiness.',
+				{ exact: true }
+			)
+		)
+		.toBeVisible();
+});
+
+it('uses only search and a DLL/BUILT-IN type filter for the directory controls', async () => {
+	render(Devices);
+	await expect.element(page.getByRole('textbox', { name: 'Search devices' })).toBeVisible();
+	await expect.element(page.getByRole('button', { name: 'Filter device type' })).toBeVisible();
+	await expect.element(page.getByRole('button', { name: 'Sort devices' })).not.toBeInTheDocument();
+	await expect.element(page.getByRole('button', { name: 'Sort order' })).not.toBeInTheDocument();
+
+	const filter = page.getByRole('button', { name: 'Filter device type' });
+	await filter.click();
+	await page.getByRole('option', { name: 'DLL', exact: true }).click();
+	await expect.element(page.getByRole('article', { name: 'DLL INSTRUMENT' })).toBeVisible();
+	await expect.element(page.getByRole('article', { name: 'HYBRID INSTRUMENT' })).toBeVisible();
+	await expect.element(page.getByRole('article', { name, exact: true })).not.toBeInTheDocument();
+
+	await filter.click();
+	await page.getByRole('option', { name: 'BUILT-IN', exact: true }).click();
+	await expect.element(page.getByRole('article', { name, exact: true })).toBeVisible();
+	await expect.element(page.getByRole('article', { name: 'HYBRID INSTRUMENT' })).toBeVisible();
+	await expect
+		.element(page.getByRole('article', { name: 'DLL INSTRUMENT' }))
+		.not.toBeInTheDocument();
+
+	await filter.click();
+	await page.getByRole('option', { name: 'All types', exact: true }).click();
+	await expect.element(page.getByRole('article', { name, exact: true })).toBeVisible();
+	await expect.element(page.getByRole('article', { name: 'DLL INSTRUMENT' })).toBeVisible();
+});
+
 it('requires exact text, resets after Cancel, and deletes a populated device', async () => {
 	render(Devices);
 	const remove = page.getByRole('button', { name: `Delete ${name}`, exact: true });
 	await expect.element(remove).toBeVisible();
 	await expect
-		.element(page.getByRole('region', { name: 'Global definitions' }).getByRole('button'))
+		.element(page.getByRole('region', { name: 'Legacy Global Functions' }).getByRole('button'))
 		.not.toBeInTheDocument();
 	await remove.click();
 	const dialog = page.getByRole('dialog', { name: `Delete ${name}?` });

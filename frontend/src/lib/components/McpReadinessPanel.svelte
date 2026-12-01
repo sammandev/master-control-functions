@@ -23,12 +23,11 @@
 	import SortHead from '#lib/components/SortHead.svelte';
 	import { nextSort, sortRows, type SortDir, type SortValue } from '#lib/table-sort.ts';
 
-	let { fnId, defaultDevice = '' }: { fnId: number; defaultDevice?: string } = $props();
+	let { fnId }: { fnId: number } = $props();
 
 	let report = $state<Readiness | null>(null);
 	let error = $state('');
 	let loading = $state(false);
-	let device = $state('');
 	let auditor = $state('');
 	let encoding = $state<'raw' | 'named'>('named');
 	let scope = $state<GrammarScope>('bundle');
@@ -39,7 +38,6 @@
 	});
 	const fieldKeys: Record<string, (field: ReadinessField) => SortValue> = {
 		name: (field) => field.name,
-		definition: (field) => Number(field.has_definition),
 		audit: (field) => field.script_key_scope
 	};
 	function sortFields(kind: ScriptKey['kind'], column: string) {
@@ -50,7 +48,7 @@
 		loading = true;
 		error = '';
 		try {
-			report = await getReadiness(fnId, device.trim());
+			report = await getReadiness(fnId);
 			if (report.grammar) {
 				encoding = report.grammar.encoding;
 				scope = report.grammar.scope;
@@ -64,10 +62,8 @@
 
 	$effect(() => {
 		const id = fnId;
-		const scope = defaultDevice;
 		untrack(() => {
 			void id;
-			device = scope;
 			load();
 		});
 	});
@@ -156,12 +152,6 @@
 								dir={sorting.dir}
 								onclick={() => sortFields(kind, 'name')}
 							/><SortHead
-								label="Definition"
-								col="definition"
-								active={sorting.key}
-								dir={sorting.dir}
-								onclick={() => sortFields(kind, 'definition')}
-							/><SortHead
 								label="Script key audit"
 								col="audit"
 								active={sorting.key}
@@ -177,13 +167,6 @@
 									<code>{field.name}</code>{#if field.device_name}<span class="scope">
 											{field.device_name}
 										</span>{/if}
-								</td>
-								<td>
-									{#if field.has_definition}<Badge variant="outline">yes</Badge>{:else}<Badge
-											variant="warn"
-										>
-											missing
-										</Badge>{/if}
 								</td>
 								<td>
 									{#if field.script_key_scope}<Badge>{field.script_key_scope}</Badge>{:else}<span
@@ -236,14 +219,6 @@
 
 <section class="mcp" aria-label="MCP readiness">
 	<div class="toolbar">
-		<label>
-			Device scope
-			<Input
-				bind:value={device}
-				placeholder={defaultDevice || 'Global'}
-				aria-label="Device scope"
-			/>
-		</label>
 		<label>
 			Audited by
 			<Input bind:value={auditor} placeholder="Your name" aria-label="Audited by" />

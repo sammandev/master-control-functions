@@ -94,7 +94,11 @@ func singleTroubleshootingTransfer(c fiber.Ctx) error {
 	if problems := append(doc.issues, doc.Guides[0].issues...); len(problems) > 0 {
 		return troubleshootingTransferError(c, fiber.StatusUnprocessableEntity, strings.Join(problems, "; "))
 	}
-	return c.JSON(doc.Guides[0].troubleshootingBody)
+	body := doc.Guides[0].troubleshootingBody
+	if body.Description == nil {
+		body.Description = troubleshootingDescription("")
+	}
+	return c.JSON(body)
 }
 
 func previewTroubleshootingTransfer(ctx context.Context, q troubleshootingTransferLookups, doc *troubleshootingTransfer) (troubleshootingPreview, error) {
@@ -212,7 +216,7 @@ func writeTroubleshootingTransferGuide(c fiber.Ctx, q *store.Queries, guide trou
 	var id int64
 	if guide.ID == nil {
 		g, err := q.InsertTroubleshootingGuide(c.Context(), store.InsertTroubleshootingGuideParams{
-			Title: b.Title, Category: b.Category, DeviceName: b.DeviceName,
+			Title: b.Title, Description: troubleshootingDescriptionValue(b.Description), Category: b.Category, DeviceName: b.DeviceName,
 			FunctionName: b.FunctionName, Symptom: b.Symptom, RootCause: b.RootCause,
 			TestLogNormal: b.TestLogNormal, TestLogDebug: b.TestLogDebug, Notes: b.Notes,
 			CreatedAt: now, UpdatedAt: now,
@@ -223,8 +227,16 @@ func writeTroubleshootingTransferGuide(c fiber.Ctx, q *store.Queries, guide trou
 		id = g.ID
 	} else {
 		id = *guide.ID
+		existing, err := q.GetTroubleshootingGuide(c.Context(), id)
+		if err != nil {
+			return err
+		}
+		description := existing.Description
+		if b.Description != nil {
+			description = *b.Description
+		}
 		if err := q.UpdateTroubleshootingGuideMeta(c.Context(), store.UpdateTroubleshootingGuideMetaParams{
-			ID: id, Title: b.Title, Category: b.Category, DeviceName: b.DeviceName,
+			ID: id, Title: b.Title, Description: description, Category: b.Category, DeviceName: b.DeviceName,
 			FunctionName: b.FunctionName, Symptom: b.Symptom, RootCause: b.RootCause,
 			TestLogNormal: b.TestLogNormal, TestLogDebug: b.TestLogDebug, Notes: b.Notes,
 			UpdatedAt: now,
@@ -260,7 +272,7 @@ func troubleshootingTemplate(q *store.Queries) fiber.Handler {
 			return troubleshootingTransferError(c, fiber.StatusUnprocessableEntity, "Configure at least one category before downloading a template.")
 		}
 		doc := troubleshootingTransfer{Guides: []troubleshootingTransferGuide{{troubleshootingBody: troubleshootingBody{
-			Title: "Example troubleshooting guide", Category: cats[0].Key, ProjectKeys: []string{},
+			Title: "Example troubleshooting guide", Description: troubleshootingDescription("Concise summary shown below the guide title."), Category: cats[0].Key, ProjectKeys: []string{},
 			Symptom: "- Describe the symptom\n- Include a log signature if useful",
 			Steps:   []troubleshootingStepBody{{Title: "Example resolution step", Instruction: "Describe what to do."}},
 		}}}}
@@ -371,7 +383,7 @@ func loadTroubleshootingExport(c fiber.Ctx, q *store.Queries, d *sql.DB, in trou
 			return doc, err
 		}
 		b := troubleshootingBody{
-			Title: g.Title, Category: g.Category, ProjectKeys: g.ProjectKeys, DeviceName: g.DeviceName,
+			Title: g.Title, Description: troubleshootingDescription(g.Description), Category: g.Category, ProjectKeys: g.ProjectKeys, DeviceName: g.DeviceName,
 			FunctionName: g.FunctionName, Symptom: g.Symptom, RootCause: g.RootCause,
 			TestLogNormal: g.TestLogNormal, TestLogDebug: g.TestLogDebug, Notes: g.Notes,
 			Steps: make([]troubleshootingStepBody, 0, len(g.Steps)),
@@ -404,7 +416,7 @@ func loadTroubleshootingExportGuides(ctx context.Context, q *store.Queries, filt
 		guides[i] = troubleshootingTransferGuide{
 			ID: &row.ID,
 			troubleshootingBody: troubleshootingBody{
-				Title: row.Title, Category: row.Category, ProjectKeys: projects, DeviceName: row.DeviceName,
+				Title: row.Title, Description: troubleshootingDescription(row.Description), Category: row.Category, ProjectKeys: projects, DeviceName: row.DeviceName,
 				FunctionName: row.FunctionName, Symptom: row.Symptom, RootCause: row.RootCause,
 				TestLogNormal: row.TestLogNormal, TestLogDebug: row.TestLogDebug, Notes: row.Notes,
 				Steps: []troubleshootingStepBody{},

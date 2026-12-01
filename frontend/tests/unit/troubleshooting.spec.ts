@@ -14,6 +14,7 @@ import type { TroubleshootingCategory } from '../../src/lib/troubleshooting-regi
 const baseGuide: TroubleshootingGuideDetail = {
 	id: 4,
 	title: 'TX_MULTI_VERIFICATION Power Out of Spec Due to Tolerance vs Absolute Bounds',
+	description: 'Resolve tolerance-versus-absolute POWER criterion failures.',
 	category: 'measurement',
 	project_keys: ['alpha'],
 	device_name: 'WIFI_TEST',
@@ -47,6 +48,7 @@ const catalogItems: TroubleshootingGuideListItem[] = [
 	{
 		id: 5,
 		title: 'TX_MULTI_VERIFICATION Power Low Across All Channels Due to RF Path Loss Table',
+		description: 'Correct station RF path-loss compensation.',
 		category: 'measurement',
 		project_keys: ['alpha'],
 		device_name: 'WIFI_TEST',
@@ -64,6 +66,7 @@ const catalogItems: TroubleshootingGuideListItem[] = [
 	{
 		id: 8,
 		title: 'TX_MULTI_VERIFICATION EVM Degrades at High Target Power',
+		description: 'Address PA compression at high power.',
 		category: 'measurement',
 		project_keys: [],
 		device_name: 'WIFI_TEST',
@@ -81,6 +84,7 @@ const catalogItems: TroubleshootingGuideListItem[] = [
 	{
 		id: 1,
 		title: 'SSH Prompt Timeout Due to RD_SETTING Prompt Mismatch',
+		description: 'Align RD_SETTING prompt text with the DUT shell.',
 		category: 'connection',
 		project_keys: [],
 		device_name: 'SSH',

@@ -103,6 +103,38 @@ func TestTroubleshootingCRUDAndMultiSolutionPerGroup(t *testing.T) {
 	}
 }
 
+func TestTroubleshootingUpdateWithoutDescriptionPreservesExistingValue(t *testing.T) {
+	app, _ := newLinksTestApp(t)
+	payload := `{"title":"Description fixture","description":"Keep this operator summary","category":"connection","symptom":"Signal lost","steps":[{"title":"Inspect","instruction":"Check cable"}]}`
+	resp, body := postJSON(t, app, "/api/troubleshooting", payload)
+	if resp.StatusCode != 201 {
+		t.Fatalf("create: %d %s", resp.StatusCode, body)
+	}
+	var created struct {
+		ID int64 `json:"id"`
+	}
+	if err := json.Unmarshal([]byte(body), &created); err != nil {
+		t.Fatal(err)
+	}
+	path := fmt.Sprintf("/api/troubleshooting/%d", created.ID)
+	legacyEditorPayload := `{"title":"Description fixture edited","category":"connection","symptom":"Signal lost","steps":[{"title":"Inspect","instruction":"Check cable"}]}`
+	resp, body = doJSON(t, app, "PUT", path, legacyEditorPayload)
+	if resp.StatusCode != 200 {
+		t.Fatalf("legacy update: %d %s", resp.StatusCode, body)
+	}
+	if !strings.Contains(body, `"description":"Keep this operator summary"`) {
+		t.Fatalf("legacy editor erased description: %s", body)
+	}
+	clearPayload := `{"title":"Description fixture edited","description":"","category":"connection","symptom":"Signal lost","steps":[{"title":"Inspect","instruction":"Check cable"}]}`
+	resp, body = doJSON(t, app, "PUT", path, clearPayload)
+	if resp.StatusCode != 200 {
+		t.Fatalf("clear update: %d %s", resp.StatusCode, body)
+	}
+	if !strings.Contains(body, `"description":""`) {
+		t.Fatalf("explicit empty description did not clear: %s", body)
+	}
+}
+
 func TestTroubleshootingRelatedEndpointReturnsMoreThanOneHundredSiblings(t *testing.T) {
 	app, d := newLinksTestApp(t)
 

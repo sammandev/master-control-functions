@@ -9,7 +9,7 @@
 		summaries,
 		id,
 		label = 'Device',
-		blankLabel = 'Global definitions',
+		blankLabel = 'Legacy Global',
 		allowAll = false,
 		disabled = false,
 		invalid = false,

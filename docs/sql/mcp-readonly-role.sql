@@ -1,5 +1,6 @@
--- SELECT-only login for script-audit-mcp (ADR-0012). User-run as a database
--- owner on the catalog host after migration 0008 has been applied. Supply the
+-- SELECT-only login for script-audit-mcp (ADR-0012, amended by ADR-0014).
+-- User-run as a database owner on the catalog host after migration 0015 has
+-- been applied. Supply the
 -- password at run time; never commit a real password.
 --   psql "$ADMIN_DATABASE_URL" -v mcp_password="'<strong password>'" -f docs/sql/mcp-readonly-role.sql
 -- Then set the MCP's SCRIPT_AUDIT_DATABASE_URL to this role and database.
@@ -18,5 +19,8 @@ GRANT SELECT ON
     mcp_v1_parameter_links,
     mcp_v1_criteria_links,
     mcp_v1_examples,
-    mcp_v1_script_key_audits
+    mcp_v1_script_key_audits,
+    mcp_v2_function_parameters,
+    mcp_v2_function_criteria,
+    mcp_v2_function_examples
 TO script_audit_mcp;
