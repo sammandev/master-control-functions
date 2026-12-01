@@ -94,7 +94,11 @@ func singleTroubleshootingTransfer(c fiber.Ctx) error {
 	if problems := append(doc.issues, doc.Guides[0].issues...); len(problems) > 0 {
 		return troubleshootingTransferError(c, fiber.StatusUnprocessableEntity, strings.Join(problems, "; "))
 	}
-	return c.JSON(doc.Guides[0].troubleshootingBody)
+	body := doc.Guides[0].troubleshootingBody
+	if body.Description == nil {
+		body.Description = troubleshootingDescription("")
+	}
+	return c.JSON(body)
 }
 
 func previewTroubleshootingTransfer(ctx context.Context, q troubleshootingTransferLookups, doc *troubleshootingTransfer) (troubleshootingPreview, error) {

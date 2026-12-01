@@ -2,10 +2,14 @@ package api
 
 import (
 	"bytes"
+	"io"
+	"mime/multipart"
+	"net/http/httptest"
 	"reflect"
 	"strings"
 	"testing"
 
+	"github.com/gofiber/fiber/v3"
 	"github.com/xuri/excelize/v2"
 )
 
@@ -127,5 +131,36 @@ func TestTroubleshootingTransferXLSXReferenceErrors(t *testing.T) {
 	}
 	if steps := doc.Guides[0].Steps; len(steps) != 2 || steps[0].Title != "First" || steps[1].Title != "Second" {
 		t.Fatalf("steps not sorted: %+v", steps)
+	}
+}
+
+func TestSingleTroubleshootingTransferReturnsEmptyDescription(t *testing.T) {
+	app := fiber.New()
+	app.Post("/single", singleTroubleshootingTransfer)
+	payload := `{"guides":[{"title":"Network","category":"connection","symptom":"Timeout","steps":[{"title":"Reset","instruction":"Reconnect"}]}]}`
+	var body bytes.Buffer
+	writer := multipart.NewWriter(&body)
+	part, err := writer.CreateFormFile("file", "guide.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := part.Write([]byte(payload)); err != nil {
+		t.Fatal(err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest("POST", "/single", &body)
+	req.Header.Set("Content-Type", writer.FormDataContentType())
+	resp, err := app.Test(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.StatusCode != fiber.StatusOK || strings.Contains(string(raw), `"description":null`) || !strings.Contains(string(raw), `"description":""`) {
+		t.Fatalf("single import response: %d %s", resp.StatusCode, raw)
 	}
 }
