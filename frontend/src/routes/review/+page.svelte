@@ -22,6 +22,7 @@
 	import Button from '#lib/components/ui/button.svelte';
 	import Input from '#lib/components/ui/input.svelte';
 	import Badge from '#lib/components/ui/badge.svelte';
+	import Pagination from '#lib/components/ui/pagination.svelte';
 	import { Inbox, MoveRight, RefreshCw, Trash2 } from '@lucide/svelte';
 
 	let data = $state<ReviewListResult | null>(null),
@@ -31,6 +32,8 @@
 	let kind = $state<ReviewKind | ''>(''),
 		reason = $state<ReviewReason | ''>(''),
 		search = $state(''),
+		page = $state(1),
+		pageSize = $state(50),
 		checked = $state<number[]>([]),
 		assigning = $state<number | null>(null);
 	let loadToken = 0,
@@ -51,7 +54,8 @@
 					kind: kind || undefined,
 					reason: reason || undefined,
 					search: search.trim() || undefined,
-					page_size: 100
+					page,
+					page_size: pageSize
 				}),
 				listDevices()
 			]);
@@ -69,10 +73,14 @@
 		const k = kind;
 		const r = reason;
 		const q = search.trim();
+		const p = page;
+		const size = pageSize;
 		untrack(() => {
 			void k;
 			void r;
 			void q;
+			void p;
+			void size;
 			clearTimeout(searchTimer);
 			searchTimer = setTimeout(() => void load(), q ? 180 : 0);
 		});
@@ -188,16 +196,17 @@
 		<div><strong>{data?.total ?? 0}</strong><span>visible after filters</span></div>
 	</section>
 	<section class="filters" aria-label="Review filters">
-		<Input bind:value={search} placeholder="Filter names, payloads, Functions…" /><select
-			bind:value={kind}
-			aria-label="Kind"
-		>
+		<Input
+			bind:value={search}
+			placeholder="Filter names, payloads, Functions…"
+			oninput={() => (page = 1)}
+		/><select bind:value={kind} onchange={() => (page = 1)} aria-label="Kind">
 			<option value="">All kinds</option><option value="parameter">Parameters</option><option
 				value="criterion"
 			>
 				Criteria
 			</option><option value="example">Examples</option>
-		</select><select bind:value={reason} aria-label="Reason">
+		</select><select bind:value={reason} onchange={() => (page = 1)} aria-label="Reason">
 			<option value="">
 				All reasons
 			</option>{#each ['orphan', 'cross_device', 'ambiguous', 'duplicate', 'unlinked_definition', 'missing_function'] as r (r)}<option
@@ -271,6 +280,11 @@
 							Function-owned catalog data is fully placed.
 						</span>
 					</div>{/each}
+				{#if (data?.total ?? 0) > pageSize}<Pagination
+						bind:page
+						total={data?.total ?? 0}
+						bind:pageSize
+					/>{/if}
 			</section>
 			<aside class="global-panel">
 				<h2>Legacy Global Functions</h2>
