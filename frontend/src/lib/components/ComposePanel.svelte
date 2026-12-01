@@ -135,11 +135,7 @@
 		}
 	}
 	async function stepFromForm(): Promise<SequenceStepInput> {
-		const current = await getComposeFields(fnId);
-		return {
-			function_source: current.function.source,
-			function_interface: current.function.interface,
-			function_name: current.function.name,
+		const values = {
 			parameters: { ...parameters },
 			criteria: { ...criteria },
 			timeout_ms: timeoutMs,
@@ -148,26 +144,36 @@
 			device_name: seqDevice,
 			note: seqNote
 		};
+		const current = await getComposeFields(fnId);
+		return {
+			function_source: current.function.source,
+			function_interface: current.function.interface,
+			function_name: current.function.name,
+			...values
+		};
 	}
 	async function addToSequence() {
-		if (seqPick === 'new' && !seqNewName.trim()) {
+		const destination = seqPick;
+		const newName = seqNewName.trim();
+		const newDescription = seqNewDesc;
+		if (destination === 'new' && !newName) {
 			toast.error('Name the new sequence first.');
 			return;
 		}
 		seqSaving = true;
 		try {
 			const step = await stepFromForm();
-			if (seqPick === 'new') {
+			if (destination === 'new') {
 				const created = await createSequence({
-					name: seqNewName.trim(),
-					description: seqNewDesc,
+					name: newName,
+					description: newDescription,
 					steps: [step]
 				});
 				toast.success(`Created sequence '${created.name}' with this step.`);
 				seqNewName = '';
 				seqNewDesc = '';
 			} else {
-				const id = Number(seqPick);
+				const id = Number(destination);
 				const current = await getSequence(id);
 				await updateSequenceSteps(id, [...current.steps, step]);
 				toast.success('Added as a new sequence step.');
@@ -276,17 +282,22 @@
 						bind:value={seqPick}
 						options={sequenceOptions}
 						ariaLabel="Choose sequence"
+						disabled={seqSaving}
 					/>
 				</label>
 				{#if seqPick === 'new'}<label>
-						New sequence name<Input bind:value={seqNewName} placeholder="Sequence name" />
+						New sequence name<Input
+							bind:value={seqNewName}
+							placeholder="Sequence name"
+							disabled={seqSaving}
+						/>
 					</label><label>
-						Description<Input bind:value={seqNewDesc} placeholder="Optional" />
+						Description<Input bind:value={seqNewDesc} placeholder="Optional" disabled={seqSaving} />
 					</label>{/if}
 				<label>
-					Device<Input bind:value={seqDevice} placeholder="Execution device" />
+					Device<Input bind:value={seqDevice} placeholder="Execution device" disabled={seqSaving} />
 				</label><label>
-					Step note<Input bind:value={seqNote} placeholder="Optional note" />
+					Step note<Input bind:value={seqNote} placeholder="Optional note" disabled={seqSaving} />
 				</label>
 			</div>
 			<div class="sequence-actions">

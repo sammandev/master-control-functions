@@ -99,3 +99,40 @@ it('uses the current Function identity when a rename happens while Compose is op
 		function_name: 'TX_RENAMED'
 	});
 });
+
+it('locks the sequence destination while the step is being saved', async () => {
+	const calls: string[] = [];
+	let fieldsLookups = 0;
+	let finishLookup: (() => void) | undefined;
+	vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+		const url = String(input);
+		const method = init?.method ?? 'GET';
+		if (url === '/api/functions/7/compose/fields') {
+			fieldsLookups++;
+			if (fieldsLookups === 2) {
+				return new Promise<Response>((resolve) => {
+					finishLookup = () => resolve(Response.json(fields));
+				});
+			}
+			return Response.json(fields);
+		}
+		if (url === '/api/functions/7/compose' && method === 'POST') {
+			return Response.json({ script: 'script' });
+		}
+		if (url.startsWith('/api/sequences') && method === 'GET') {
+			return Response.json({ items: [], total: 0, page: 1, page_size: 100 });
+		}
+		if (url === '/api/sequences' && method === 'POST') {
+			calls.push(String(init?.body ?? ''));
+			return Response.json({ id: 3, name: 'TX smoke', description: '', steps: [] });
+		}
+		throw new Error(`Unexpected request: ${method} ${url}`);
+	});
+	render(ComposePanel, { fnId: 7 });
+	await expect.element(page.getByRole('heading', { name: 'Compose' })).toBeVisible();
+	await page.getByRole('textbox', { name: 'New sequence name' }).fill('TX smoke');
+	await page.getByRole('button', { name: 'Create sequence' }).click();
+	await expect.element(page.getByRole('button', { name: 'Choose sequence' })).toBeDisabled();
+	finishLookup?.();
+	await expect.poll(() => calls.length).toBe(1);
+});
