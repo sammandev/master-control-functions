@@ -32,6 +32,12 @@
 	async function load() {
 		loading = true;
 		error = '';
+		composeToken++;
+		clearTimeout(timer);
+		script = '';
+		fieldErrors = {};
+		meaning = '';
+		composing = false;
 		try {
 			meta = await getComposeFields(fnId);
 			parameters = Object.fromEntries(meta.parameters.map((f) => [f.name, f.default_value]));
@@ -75,6 +81,10 @@
 		void timeoutMs;
 		void flow;
 		void onFail;
+		composeToken++;
+		script = '';
+		fieldErrors = {};
+		composing = true;
 		clearTimeout(timer);
 		timer = setTimeout(compose, 160);
 		return () => clearTimeout(timer);
@@ -87,7 +97,7 @@
 		toast.success('Script copied');
 	}
 	async function saveExample() {
-		if (!script) return;
+		if (!script || composing) return;
 		saving = true;
 		try {
 			await createFunctionExample(fnId, { script, meaning: meaning.trim() });
@@ -177,7 +187,7 @@
 					bind:value={meaning}
 					placeholder="What does this execution verify?"
 				/>
-			</label><Button disabled={!script || saving} onclick={saveExample}>
+			</label><Button disabled={!script || saving || composing} onclick={saveExample}>
 				<Save size={14} />
 				{saving ? 'Saving…' : 'Save as example'}
 			</Button>
