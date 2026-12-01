@@ -11,6 +11,7 @@
 	import Button from '#lib/components/ui/button.svelte';
 	import Input from '#lib/components/ui/input.svelte';
 	import Badge from '#lib/components/ui/badge.svelte';
+	import Pagination from '#lib/components/ui/pagination.svelte';
 	import { Plus, Search } from '@lucide/svelte';
 
 	const deviceName = $derived(
@@ -24,7 +25,8 @@
 		error = $state(''),
 		search = $state(''),
 		createOpen = $state(false),
-		currentPage = $state(1);
+		currentPage = $state(1),
+		pageSize = $state(50);
 	const selectedId = $derived(Number(page.url.searchParams.get('function') || 0));
 	const selected = $derived(
 		result?.items.find((row) => row.id === selectedId) ?? result?.selected ?? null
@@ -37,12 +39,13 @@
 			const next = await listDeviceFunctions(deviceName, {
 				search: search.trim(),
 				page: currentPage,
-				page_size: 100,
+				page_size: pageSize,
 				selected_id: selectedId || undefined
 			});
 			if (token !== loadToken) return;
 			result = next;
-			if (!page.url.searchParams.get('function') && result.items[0]) select(result.items[0].id);
+			if (!page.url.searchParams.get('function') && result.items[0])
+				void select(result.items[0].id);
 		} catch (e) {
 			if (token === loadToken) error = formatApiError(e);
 		} finally {
@@ -53,32 +56,32 @@
 		const name = deviceName;
 		const term = search.trim();
 		const p = currentPage;
+		const size = pageSize;
 		untrack(() => {
 			void name;
 			void term;
 			void p;
+			void size;
 			void load();
 		});
 	});
-	function select(id: number) {
+	async function select(id: number) {
 		const qs = new SvelteURLSearchParams(page.url.search);
 		qs.set('function', String(id));
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- preserves arbitrary existing query parameters on this dynamic route
-		void goto(`${page.url.pathname}?${qs}`, { replace: true });
+		await goto(`${page.url.pathname}?${qs}`, { replace: true });
 	}
-	function afterCreate(row: FunctionRow | null) {
+	async function afterCreate(row: FunctionRow | null) {
 		createOpen = false;
-		void load().then(() => {
-			if (row?.id) select(row.id);
-		});
+		if (row?.id) await select(row.id);
+		await load();
 	}
-	function afterDelete() {
-		void load().then(() => {
-			const qs = new SvelteURLSearchParams(page.url.search);
-			qs.delete('function');
-			// eslint-disable-next-line svelte/no-navigation-without-resolve -- preserves arbitrary existing query parameters on this dynamic route
-			void goto(`${page.url.pathname}?${qs}`, { replace: true });
-		});
+	async function afterDelete() {
+		const qs = new SvelteURLSearchParams(page.url.search);
+		qs.delete('function');
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- preserves arbitrary existing query parameters on this dynamic route
+		await goto(`${page.url.pathname}?${qs}`, { replace: true });
+		await load();
 	}
 </script>
 
@@ -94,6 +97,7 @@
 		<label class="searchbox">
 			<Search size={14} /><Input
 				bind:value={search}
+				oninput={() => (currentPage = 1)}
 				placeholder="Filter functions"
 				aria-label="Filter functions"
 			/>
@@ -101,7 +105,7 @@
 		{#if loading}<p class="muted">Loading…</p>{:else if error}<p class="error">{error}</p>{:else}
 			<div class="function-list">
 				{#each result?.items ?? [] as row (row.id)}
-					<button class:selected={row.id === selectedId} onclick={() => select(row.id)}>
+					<button class:selected={row.id === selectedId} onclick={() => void select(row.id)}>
 						<span class="fn-name">{row.name}</span><span class="fn-meta">
 							<Badge variant="outline">{row.source}</Badge>{#if row.category}<span>
 									{row.category}
@@ -112,6 +116,13 @@
 				{:else}<div class="empty-list">No Functions match.</div>{/each}
 			</div>
 		{/if}
+		{#if (result?.total ?? 0) > pageSize}<Pagination
+				variant="rail"
+				bind:page={currentPage}
+				total={result?.total ?? 0}
+				bind:pageSize
+				pageSizeOptions={[25, 50, 100]}
+			/>{/if}
 	</aside>
 	<main>
 		<FunctionWorkspace

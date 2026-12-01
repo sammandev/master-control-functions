@@ -74,7 +74,7 @@
 	<div class="section-head">
 		<div>
 			<h2>{title}</h2>
-			<p>{fields.length} Function-owned definitions</p>
+			<p>{fields.length} Function-owned fields</p>
 		</div>
 		<Button size="sm" onclick={openCreate}>
 			<Plus size={14} /> Add {kind === 'parameters' ? 'parameter' : 'criterion'}
@@ -84,7 +84,7 @@
 			{error}
 		</p>{:else if fields.length === 0}<div class="empty">
 			<strong>No {title.toLowerCase()} yet.</strong><span>
-				Add the first definition owned by this Function.
+				Add the first field owned by this Function.
 			</span>
 		</div>{:else}
 		<div class="field-list">

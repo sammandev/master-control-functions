@@ -13,6 +13,7 @@
 	import Input from '#lib/components/ui/input.svelte';
 	import Textarea from '#lib/components/ui/textarea.svelte';
 	import Button from '#lib/components/ui/button.svelte';
+	import Pagination from '#lib/components/ui/pagination.svelte';
 	import { Plus, Pencil, Trash2, CircleAlert } from '@lucide/svelte';
 
 	let { fnId }: { fnId: number } = $props();
@@ -20,6 +21,8 @@
 		total = $state(0),
 		loading = $state(true),
 		error = $state(''),
+		page = $state(1),
+		pageSize = $state(20),
 		open = $state(false),
 		editing = $state<FunctionExample | null>(null),
 		script = $state(''),
@@ -29,7 +32,7 @@
 		loading = true;
 		error = '';
 		try {
-			const r = await listFunctionExamples(fnId, { page_size: 100 });
+			const r = await listFunctionExamples(fnId, { page, page_size: pageSize });
 			examples = r.items;
 			total = r.total;
 		} catch (e) {
@@ -40,8 +43,12 @@
 	}
 	$effect(() => {
 		const id = fnId;
+		const p = page;
+		const size = pageSize;
 		untrack(() => {
 			void id;
+			void p;
+			void size;
 			void load();
 		});
 	});
@@ -112,6 +119,7 @@
 					</div>
 				</article>{/each}
 		</div>{/if}
+	{#if total > pageSize}<Pagination bind:page {total} bind:pageSize />{/if}
 </section>
 <Dialog
 	{open}

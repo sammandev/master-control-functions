@@ -30,15 +30,16 @@
 		unit: '',
 		default_value: '',
 		allowed_values: '',
-		cardinality: '',
+		cardinality: 'SINGLE',
 		value_pattern: ''
 	});
 	let errors = $state<Record<string, string>>({});
 	let saving = $state(false);
-	const typeOptions = ['string', 'int', 'double', 'bool', 'list[int]'].map((v) => ({
+	const typeOptions = ['string', 'int', 'double', 'list[int]'].map((v) => ({
 		value: v,
 		label: v
 	}));
+	const cardinalityOptions = ['SINGLE', 'MULTIPLE'].map((v) => ({ value: v, label: v }));
 
 	$effect(() => {
 		if (!open) return;
@@ -51,7 +52,7 @@
 			unit: field?.unit ?? '',
 			default_value: field?.default_value ?? '',
 			allowed_values: field?.allowed_values ?? '',
-			cardinality: field?.cardinality ?? '',
+			cardinality: field?.cardinality || 'SINGLE',
 			value_pattern: field?.value_pattern ?? ''
 		};
 		errors = {};
@@ -109,7 +110,7 @@
 			<label for="field-position">Position</label><Input
 				id="field-position"
 				bind:value={form.position}
-				inputmode="numeric"
+				type="number"
 				placeholder="Optional order"
 			/>{#if errors.position}<small>{errors.position}</small>{/if}
 		</div>
@@ -149,10 +150,10 @@
 			/>{#if errors.allowed_values}<small>{errors.allowed_values}</small>{/if}
 		</div>
 		<div class="field">
-			<label for="field-cardinality">Cardinality</label><Input
+			<label for="field-cardinality">Cardinality</label><Select
 				id="field-cardinality"
 				bind:value={form.cardinality}
-				placeholder="one, many, one-or-many"
+				options={cardinalityOptions}
 			/>{#if errors.cardinality}<small>{errors.cardinality}</small>{/if}
 		</div>
 		<div class="field field-wide">
