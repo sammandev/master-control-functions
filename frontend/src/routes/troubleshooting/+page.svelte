@@ -362,8 +362,9 @@
 	});
 </script>
 
-<div class="directory-heading">
-	<div>
+<header class="docs-page-heading">
+	<div class="docs-heading-copy">
+		<p class="eyebrow">Operations reference</p>
 		<div class="directory-title">
 			<h1>Troubleshooting Guides</h1>
 			<span>
@@ -380,7 +381,7 @@
 			Step-by-step resolution guides for troubleshooting.
 		</p>
 	</div>
-	<div class="flex flex-wrap items-center gap-2">
+	<div class="heading-actions">
 		<Button variant="secondary" onclick={() => (manageOpen = true)}>Manage Labels</Button>
 		<Button variant="outline" onclick={() => (bulkImportOpen = true)}>
 			<Upload size={16} /> Import
@@ -393,7 +394,7 @@
 			<span>New Guide</span>
 		</Button>
 	</div>
-</div>
+</header>
 
 <div class="filters">
 	<div class="filter-field">
@@ -455,8 +456,8 @@
 	</div>
 {/if}
 
-<div class="troubleshooting-workspace">
-	<aside aria-label="Troubleshooting guides" class="guide-list">
+<div class="troubleshooting-docs-shell">
+	<aside aria-label="Guide catalog" class="guide-list">
 		<div class="rail-controls">
 			<div class="rail-heading">
 				<h2>Troubleshooting Catalog</h2>
@@ -571,7 +572,7 @@
 		{/if}
 	</aside>
 
-	<div class="detail-pane">
+	<div class="detail-pane guide-document">
 		{#if loadingGroup}
 			<p class="banner-empty" role="status">Loading group guides…</p>
 		{:else if groupError}
@@ -725,25 +726,43 @@
 />
 
 <style>
-	.directory-heading,
-	.directory-title {
+	.docs-page-heading,
+	.directory-title,
+	.heading-actions {
 		display: flex;
 		align-items: center;
 		gap: 16px;
 	}
-	.directory-heading {
+	.docs-page-heading {
 		justify-content: space-between;
 		flex-wrap: wrap;
-		margin: 8px 0 22px;
+		margin: 8px 0 18px;
+		padding-bottom: 18px;
+		border-bottom: 1px solid var(--border);
+	}
+	.docs-heading-copy {
+		min-width: min(100%, 430px);
 	}
 	.directory-title {
 		gap: 8px;
 		align-items: baseline;
 	}
+	.eyebrow {
+		margin: 0 0 7px;
+		color: var(--device-badge-foreground);
+		font-size: 12px;
+		font-weight: 720;
+		letter-spacing: 0.02em;
+	}
 	h1 {
-		font-size: 28px;
-		font-weight: 650;
-		line-height: 1.3;
+		font-size: 30px;
+		font-weight: 680;
+		letter-spacing: -0.025em;
+		line-height: 1.2;
+	}
+	.heading-actions {
+		flex-wrap: wrap;
+		gap: 8px;
 	}
 	.directory-title span {
 		color: var(--muted-foreground);
@@ -801,12 +820,10 @@
 		padding: 12px 16px;
 		border-bottom: 1px solid var(--border);
 	}
-	.troubleshooting-workspace {
+	.troubleshooting-docs-shell {
 		display: grid;
-		grid-template-columns: minmax(270px, 350px) minmax(0, 1fr);
-		border: 1px solid var(--border);
-		border-radius: 6px;
-		background: var(--card);
+		grid-template-columns: minmax(240px, 300px) minmax(0, 1fr);
+		border-top: 1px solid var(--border);
 		min-height: 620px;
 		height: max(620px, calc(100dvh - 240px));
 		grid-template-rows: minmax(0, 1fr);
@@ -826,7 +843,7 @@
 		position: sticky;
 		top: 0;
 		z-index: 2;
-		background: var(--card);
+		background: transparent;
 	}
 	.rail-heading {
 		display: flex;
@@ -854,7 +871,7 @@
 		width: 100%;
 		min-width: 0;
 		text-align: left;
-		padding: 14px 28px 14px 14px;
+		padding: 12px 26px 12px 16px;
 		border-left: 3px solid transparent;
 		border-top: 1px solid var(--border);
 		cursor: pointer;
@@ -888,7 +905,7 @@
 		min-width: 0;
 		min-height: 0;
 		overflow-y: auto;
-		padding: 18px;
+		padding: 24px 28px;
 		background: var(--background);
 	}
 	.banner-empty,
@@ -905,7 +922,7 @@
 		color: var(--destructive);
 	}
 	@media (max-width: 850px) {
-		.troubleshooting-workspace {
+		.troubleshooting-docs-shell {
 			grid-template-columns: minmax(0, 1fr);
 			grid-template-rows: auto auto;
 			height: auto;

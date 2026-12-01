@@ -62,23 +62,15 @@
 	}
 </script>
 
-<div class="detail-stack">
-	<header class="detail-head border-border bg-card rounded-lg border p-4">
-		<div class="detail-head-top">
-			<div class="badge-row">
-				<Badge variant="outline">{categoryLabel(guide.category, categories)}</Badge>
-				<Badge variant="default">{guide.device_name || 'Global'}</Badge>
-				{#each guide.project_keys as key (key)}
-					<Badge variant="outline">
-						{projects.find((project) => project.key === key)?.label ?? key}
-					</Badge>
-				{/each}
-				{#if guide.function_name}
-					<Badge variant="outline"><span class="font-mono">{guide.function_name}</span></Badge>
-				{/if}
+<article class="detail-stack documentation-page">
+	<header class="detail-head documentation-hero">
+		<div class="document-title-row">
+			<div class="document-heading-copy">
+				<p class="document-eyebrow">{categoryLabel(guide.category, categories)}</p>
+				<h2>{guide.title}</h2>
 			</div>
 
-			<div class="action-row">
+			<div class="document-actions action-row">
 				<Button
 					variant="secondary"
 					size="sm"
@@ -113,7 +105,18 @@
 			</div>
 		</div>
 
-		<h2 class="text-foreground mt-2.5 text-lg leading-snug font-semibold">{guide.title}</h2>
+		<div class="document-metadata badge-row">
+			<Badge variant="outline">{categoryLabel(guide.category, categories)}</Badge>
+			<Badge variant="default">{guide.device_name || 'Global'}</Badge>
+			{#each guide.project_keys as key (key)}
+				<Badge variant="outline">
+					{projects.find((project) => project.key === key)?.label ?? key}
+				</Badge>
+			{/each}
+			{#if guide.function_name}
+				<Badge variant="outline"><span class="font-mono">{guide.function_name}</span></Badge>
+			{/if}
+		</div>
 	</header>
 
 	{#if loadingRelated}
@@ -169,135 +172,172 @@
 		</section>
 	{/if}
 
-	<div class="diagnostic-grid">
-		<section class="border-border bg-card rounded-lg border p-4">
-			<div class="flex items-center gap-2">
-				<AlertTriangle size={15} class="text-warn shrink-0" />
-				<h3 class="text-muted-foreground text-xs font-semibold tracking-wider uppercase">
-					Observed Symptom / Log Signature
-				</h3>
-			</div>
-			<StructuredText text={guide.symptom} class="mt-2" />
-		</section>
+	<div class="documentation-body">
+		<div class="diagnostic-grid">
+			<section class="border-border bg-card rounded-lg border p-4">
+				<div class="flex items-center gap-2">
+					<AlertTriangle size={15} class="text-warn shrink-0" />
+					<h3 class="text-muted-foreground text-xs font-semibold tracking-wider uppercase">
+						Observed Symptom / Log Signature
+					</h3>
+				</div>
+				<StructuredText text={guide.symptom} class="mt-2" />
+			</section>
 
-		<section class="border-border bg-card rounded-lg border p-4">
-			<div class="flex items-center gap-2">
-				<FileCode2 size={15} class="text-primary shrink-0" />
-				<h3 class="text-muted-foreground text-xs font-semibold tracking-wider uppercase">
-					Root Cause
-				</h3>
-			</div>
-			<StructuredText text={guide.root_cause || 'No root cause recorded yet.'} class="mt-2" />
-		</section>
-	</div>
-
-	{#if guide.test_log_normal || guide.test_log_debug}
-		<section aria-label="Test Log Indication" class="border-border bg-card rounded-lg border p-4">
-			<h3>Test Log Indication</h3>
-			<div role="radiogroup" aria-label="Test log">
-				<label>
-					<input type="radio" name="test-log-{guide.id}" value="normal" bind:group={logTab} /> Normal
-					Log
-				</label>
-				<label>
-					<input type="radio" name="test-log-{guide.id}" value="debug" bind:group={logTab} /> Debug Log
-				</label>
-			</div>
-			<pre class="overflow-auto whitespace-pre-wrap">{activeLog}</pre>
-			<Button variant="ghost" size="sm" disabled={!activeLog} onclick={() => copyText(activeLog)}>
-				Copy log
-			</Button>
-		</section>
-	{/if}
-	{#if guide.notes}
-		<section class="border-border bg-card rounded-lg border p-4">
-			<h3>Notes</h3>
-			<StructuredText text={guide.notes} />
-		</section>
-	{/if}
-
-	<section class="border-border bg-card rounded-lg border p-4" aria-labelledby="resolution-heading">
-		<div class="flex flex-wrap items-center justify-between gap-2">
-			<h3 id="resolution-heading" class="text-foreground text-sm font-semibold">
-				Step-by-Step Resolution Guide
-			</h3>
-			<span class="text-muted-foreground text-xs">
-				{guide.steps.length}
-				{guide.steps.length === 1 ? 'step' : 'steps'}
-			</span>
+			<section class="border-border bg-card rounded-lg border p-4">
+				<div class="flex items-center gap-2">
+					<FileCode2 size={15} class="text-primary shrink-0" />
+					<h3 class="text-muted-foreground text-xs font-semibold tracking-wider uppercase">
+						Root Cause
+					</h3>
+				</div>
+				<StructuredText text={guide.root_cause || 'No root cause recorded yet.'} class="mt-2" />
+			</section>
 		</div>
 
-		<ol role="list" class="mt-3.5 grid list-none gap-3 p-0">
-			{#each guide.steps as step (step.position)}
-				<li class="step-card border-border bg-background min-w-0 rounded-md border p-3.5">
-					<div class="flex flex-wrap items-center gap-2">
-						<span
-							class="bg-primary/10 text-primary inline-flex items-center rounded px-1.5 py-0.5 font-mono text-xs font-semibold"
-						>
-							Step {step.position}
-						</span>
-						<h4 class="text-foreground text-sm font-semibold">
-							{step.title}
-						</h4>
-					</div>
+		{#if guide.test_log_normal || guide.test_log_debug}
+			<section aria-label="Test Log Indication" class="border-border bg-card rounded-lg border p-4">
+				<h3>Test Log Indication</h3>
+				<div role="radiogroup" aria-label="Test log">
+					<label>
+						<input type="radio" name="test-log-{guide.id}" value="normal" bind:group={logTab} /> Normal
+						Log
+					</label>
+					<label>
+						<input type="radio" name="test-log-{guide.id}" value="debug" bind:group={logTab} /> Debug
+						Log
+					</label>
+				</div>
+				<pre class="overflow-auto whitespace-pre-wrap">{activeLog}</pre>
+				<Button variant="ghost" size="sm" disabled={!activeLog} onclick={() => copyText(activeLog)}>
+					Copy log
+				</Button>
+			</section>
+		{/if}
+		{#if guide.notes}
+			<section class="border-border bg-card rounded-lg border p-4">
+				<h3>Notes</h3>
+				<StructuredText text={guide.notes} />
+			</section>
+		{/if}
 
-					<StructuredText text={step.instruction} class="mt-1.5" />
+		<section
+			class="border-border bg-card rounded-lg border p-4"
+			aria-labelledby="resolution-heading"
+		>
+			<div class="flex flex-wrap items-center justify-between gap-2">
+				<h3 id="resolution-heading" class="text-foreground text-sm font-semibold">
+					Step-by-Step Resolution Guide
+				</h3>
+				<span class="text-muted-foreground text-xs">
+					{guide.steps.length}
+					{guide.steps.length === 1 ? 'step' : 'steps'}
+				</span>
+			</div>
 
-					{#if step.script_snippet}
-						<div class="border-border bg-card mt-2.5 overflow-hidden rounded border">
-							<div
-								class="border-border bg-muted/40 flex items-center justify-between border-b px-2.5 py-1"
+			<ol role="list" class="mt-3.5 grid list-none gap-3 p-0">
+				{#each guide.steps as step (step.position)}
+					<li class="step-card border-border bg-background min-w-0 rounded-md border p-3.5">
+						<div class="flex flex-wrap items-center gap-2">
+							<span
+								class="bg-primary/10 text-primary inline-flex items-center rounded px-1.5 py-0.5 font-mono text-xs font-semibold"
 							>
-								<span class="text-muted-foreground font-mono text-[11px]">
-									Script / INI Reference
-								</span>
-								<Button
-									variant="ghost"
-									size="sm"
-									class="h-6 px-2 text-xs"
-									onclick={() => copyText(step.script_snippet)}
-								>
-									<Copy size={12} />
-									<span>Copy</span>
-								</Button>
-							</div>
-							<pre
-								class="text-foreground m-0 overflow-x-auto p-2.5 font-mono text-xs leading-relaxed">{step.script_snippet}</pre>
+								Step {step.position}
+							</span>
+							<h4 class="text-foreground text-sm font-semibold">
+								{step.title}
+							</h4>
 						</div>
-					{/if}
 
-					{#if step.verification}
-						<div
-							class="border-border bg-accent/30 text-foreground mt-2.5 flex items-start gap-2 rounded border px-2.5 py-1.5 text-xs"
-						>
-							<CheckCircle2 size={14} class="text-primary mt-0.5 shrink-0" />
-							<div class="min-w-0">
-								<p class="font-semibold">Expected Verification:</p>
-								<StructuredText
-									text={step.verification}
-									class="text-muted-foreground mt-0.5 gap-1 text-xs"
-								/>
+						<StructuredText text={step.instruction} class="mt-1.5" />
+
+						{#if step.script_snippet}
+							<div class="border-border bg-card mt-2.5 overflow-hidden rounded border">
+								<div
+									class="border-border bg-muted/40 flex items-center justify-between border-b px-2.5 py-1"
+								>
+									<span class="text-muted-foreground font-mono text-[11px]">
+										Script / INI Reference
+									</span>
+									<Button
+										variant="ghost"
+										size="sm"
+										class="h-6 px-2 text-xs"
+										onclick={() => copyText(step.script_snippet)}
+									>
+										<Copy size={12} />
+										<span>Copy</span>
+									</Button>
+								</div>
+								<pre
+									class="text-foreground m-0 overflow-x-auto p-2.5 font-mono text-xs leading-relaxed">{step.script_snippet}</pre>
 							</div>
-						</div>
-					{/if}
-				</li>
-			{/each}
-		</ol>
-	</section>
-</div>
+						{/if}
+
+						{#if step.verification}
+							<div
+								class="border-border bg-accent/30 text-foreground mt-2.5 flex items-start gap-2 rounded border px-2.5 py-1.5 text-xs"
+							>
+								<CheckCircle2 size={14} class="text-primary mt-0.5 shrink-0" />
+								<div class="min-w-0">
+									<p class="font-semibold">Expected Verification:</p>
+									<StructuredText
+										text={step.verification}
+										class="text-muted-foreground mt-0.5 gap-1 text-xs"
+									/>
+								</div>
+							</div>
+						{/if}
+					</li>
+				{/each}
+			</ol>
+		</section>
+	</div>
+</article>
 
 <style>
 	.detail-stack {
 		display: grid;
-		gap: 14px;
+		gap: 18px;
 		align-content: start;
+		max-width: 1080px;
 	}
-	.detail-head-top {
+	.documentation-hero {
+		padding: 4px 0 20px;
+		border-bottom: 1px solid var(--border);
+	}
+	.document-title-row {
 		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
+		align-items: flex-start;
 		justify-content: space-between;
-		gap: 10px;
+		gap: 20px;
+	}
+	.document-heading-copy {
+		min-width: 0;
+	}
+	.document-eyebrow {
+		margin: 0 0 7px;
+		color: var(--device-badge-foreground);
+		font-size: 12px;
+		font-weight: 720;
+		letter-spacing: 0.02em;
+	}
+	.documentation-hero h2 {
+		margin: 0;
+		color: var(--foreground);
+		font-size: clamp(24px, 3vw, 32px);
+		font-weight: 680;
+		letter-spacing: -0.025em;
+		line-height: 1.18;
+		overflow-wrap: anywhere;
+	}
+	.document-metadata {
+		margin-top: 12px;
+	}
+	.documentation-body {
+		display: grid;
+		gap: 16px;
+		align-content: start;
 	}
 	.badge-row,
 	.action-row {
@@ -310,5 +350,16 @@
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
 		gap: 12px;
+	}
+	.documentation-page :global(section) {
+		box-shadow: none;
+	}
+	@media (max-width: 760px) {
+		.document-title-row {
+			display: grid;
+		}
+		.document-actions {
+			justify-content: flex-start;
+		}
 	}
 </style>
