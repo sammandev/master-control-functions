@@ -124,10 +124,7 @@
 			<p class="text-muted-foreground text-xs" role="status">Loading alternative solutions…</p>
 		</section>
 	{:else if relatedGuides.length > 0}
-		<section
-			aria-label="Alternative Solutions"
-			class="border-primary/25 bg-primary/5 rounded-lg border p-3.5"
-		>
+		<section aria-label="Alternative Solutions" class="doc-section alternative-section">
 			<div class="flex flex-col gap-1">
 				<div class="flex items-center gap-2">
 					<Layers size={15} class="text-primary shrink-0" />

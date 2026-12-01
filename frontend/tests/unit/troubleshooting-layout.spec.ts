@@ -55,6 +55,7 @@ describe('Troubleshooting documentation layout', () => {
 		expect(detail).toContain('class="documentation-body"');
 		expect(detail).toContain('class="doc-section alternative-section"');
 		expect(detail).toContain('class="alternative-button"');
+		expect(detail).not.toContain('border-primary/25 bg-primary/5 rounded-lg border p-3.5');
 		expect(detail).toContain('max-width: 760px;');
 		expect(detail).not.toContain('diagnostic-grid');
 	});
