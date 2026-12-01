@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
+	import { page as appPage } from '$app/state';
 	import { toast } from 'svelte-sonner';
 	import { ChevronRight, Download, Layers, Plus, RefreshCw, Search, Upload } from '@lucide/svelte';
 	import { listDevices, type DeviceSummary } from '#lib/devices.ts';
@@ -337,10 +338,27 @@
 		Boolean(debouncedSearch || category !== '_all' || device !== '_all')
 	);
 
+	async function openDeepLinkedGuide(id: number) {
+		try {
+			const detail = await getTroubleshootingGuide(id);
+			search = detail.title;
+			debouncedSearch = detail.title;
+			category = detail.category || '_all';
+			device = detail.device_name || '_all';
+			page = 1;
+			await refreshList(id);
+		} catch (err) {
+			toast.error(err instanceof Error ? err.message : String(err));
+			await refreshList();
+		}
+	}
+
 	onMount(() => {
 		void loadDeviceOptions();
 		void loadMetadata();
-		void refreshList();
+		const deepLinkedGuide = Number(appPage.url.searchParams.get('guide') || 0);
+		if (deepLinkedGuide) void openDeepLinkedGuide(deepLinkedGuide);
+		else void refreshList();
 	});
 </script>
 
