@@ -151,6 +151,17 @@ func transferCell(row []string, cols map[string]int, name string) string {
 	return ""
 }
 
+func optionalTransferCell(row []string, cols map[string]int, name string) *string {
+	if _, exists := cols[name]; !exists {
+		return nil
+	}
+	value := transferCell(row, cols, name)
+	if strings.TrimSpace(value) == "" {
+		return nil
+	}
+	return &value
+}
+
 func emptyTransferRow(row []string) bool {
 	for _, cell := range row {
 		if strings.TrimSpace(cell) != "" {
@@ -184,7 +195,7 @@ func parseTroubleshootingRows(guideRows [][]string, cols map[string]int, stepRow
 		}
 		cell := func(name string) string { return transferCell(row, cols, name) }
 		guide := troubleshootingTransferGuide{troubleshootingBody: troubleshootingBody{
-			Title: cell("title"), Description: cell("description"), Category: cell("category"), Symptom: cell("symptom"),
+			Title: cell("title"), Description: optionalTransferCell(row, cols, "description"), Category: cell("category"), Symptom: cell("symptom"),
 			RootCause: cell("root_cause"), DeviceName: cell("device_name"), FunctionName: cell("function_name"),
 			TestLogNormal: cell("test_log_normal"), TestLogDebug: cell("test_log_debug"), Notes: cell("notes"),
 		}}
@@ -324,7 +335,7 @@ func writeTroubleshootingTransfer(doc troubleshootingTransfer, format string, in
 		if err != nil {
 			return nil, err
 		}
-		if err := writeRow("Guides", i+2, []string{ref, id, g.Title, g.Description, g.Category, string(projects), g.Symptom, g.RootCause, g.DeviceName, g.FunctionName, g.TestLogNormal, g.TestLogDebug, g.Notes}, &g, 0); err != nil {
+		if err := writeRow("Guides", i+2, []string{ref, id, g.Title, troubleshootingDescriptionValue(g.Description), g.Category, string(projects), g.Symptom, g.RootCause, g.DeviceName, g.FunctionName, g.TestLogNormal, g.TestLogDebug, g.Notes}, &g, 0); err != nil {
 			return nil, err
 		}
 		for n, s := range g.Steps {
