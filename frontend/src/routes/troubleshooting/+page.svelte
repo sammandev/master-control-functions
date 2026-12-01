@@ -2,7 +2,7 @@
 	import { onDestroy, onMount } from 'svelte';
 	import { page as appPage } from '$app/state';
 	import { toast } from 'svelte-sonner';
-	import { ChevronRight, Download, Layers, Plus, RefreshCw, Search, Upload } from '@lucide/svelte';
+	import { Download, Plus, RefreshCw, Search, Upload } from '@lucide/svelte';
 	import { listDevices, type DeviceSummary } from '#lib/devices.ts';
 	import { createLatestRequestGuard } from '#lib/request-guard.ts';
 	import {
@@ -33,7 +33,6 @@
 	import TroubleshootingBulkImportDialog from '#lib/components/TroubleshootingBulkImportDialog.svelte';
 	import TroubleshootingExportDialog from '#lib/components/TroubleshootingExportDialog.svelte';
 	import AlertDialog from '#lib/components/ui/alert-dialog.svelte';
-	import Badge from '#lib/components/ui/badge.svelte';
 	import Button from '#lib/components/ui/button.svelte';
 	import Input from '#lib/components/ui/input.svelte';
 	import Pagination from '#lib/components/ui/pagination.svelte';
@@ -362,217 +361,188 @@
 	});
 </script>
 
-<header class="docs-page-heading">
-	<div class="docs-heading-copy">
-		<p class="eyebrow">Operations reference</p>
-		<div class="directory-title">
-			<h1>Troubleshooting Guides</h1>
-			<span>
-				{#if loadingList}
-					Loading guides…
-				{:else if listError}
-					Count unavailable
-				{:else}
-					{total} {total === 1 ? 'group' : 'groups'}
-				{/if}
-			</span>
-		</div>
-		<p class="text-muted-foreground mt-1 text-sm">
-			Step-by-step resolution guides for troubleshooting.
-		</p>
-	</div>
-	<div class="heading-actions">
-		<Button variant="secondary" onclick={() => (manageOpen = true)}>Manage Labels</Button>
-		<Button variant="outline" onclick={() => (bulkImportOpen = true)}>
-			<Upload size={16} /> Import
-		</Button>
-		<Button variant="outline" aria-label="Export Guides" onclick={() => (exportSelection = {})}>
-			<Download size={16} /> Export
-		</Button>
-		<Button onclick={openCreate}>
-			<Plus size={16} />
-			<span>New Guide</span>
-		</Button>
-	</div>
-</header>
-
-<div class="filters">
-	<div class="filter-field">
-		<span>Testing Stage / Category</span>
-		<Select
-			ariaLabel={`Filter by category: ${categories.find((item) => item.key === category)?.label ?? 'All Stages'}`}
-			class="registry-filter"
-			value={category}
-			options={[
-				{ value: '_all', label: 'All Stages' },
-				...categories.map((item) => ({ value: item.key, label: item.label }))
-			]}
-			onchange={(value) => {
-				category = value;
-				page = 1;
-				void refreshList();
-			}}
-		/>
-	</div>
-
-	<div class="filter-field">
-		<span>Device / Interface</span>
-		<DevicePicker
-			id="troubleshooting-device-filter"
-			label="Device / Interface"
-			compact
-			comfortable
-			blankLabel="Global only (no Device assigned)"
-			allowAll
-			{device}
-			summaries={deviceSummaries}
-			fullWidth
-			onValueChange={(value) => {
-				device = value;
-				page = 1;
-				void refreshList();
-			}}
-		/>
-	</div>
-
-	{#if hasActiveFilters}
-		<Button variant="secondary" class="clear-filters" onclick={clearFilters}>Clear filters</Button>
-	{/if}
-</div>
-
-{#if categoryError || projectError}
-	<div class="metadata-error banner-error" role="alert">
-		<span>
-			{[
-				categoryError && `Categories: ${categoryError}`,
-				projectError && `Projects: ${projectError}`
-			]
-				.filter(Boolean)
-				.join(' · ')}
-		</span>
-		<Button variant="outline" size="sm" onclick={retryMetadata}>
-			<RefreshCw size={14} />Retry metadata
-		</Button>
-	</div>
-{/if}
-
 <div class="troubleshooting-docs-shell">
-	<aside aria-label="Guide catalog" class="guide-list">
-		<div class="rail-controls">
-			<div class="rail-heading">
-				<h2>Troubleshooting Catalog</h2>
+	<aside aria-label="Guide catalog" class="docs-sidebar">
+		<div class="sidebar-inner">
+			<div class="sidebar-heading">
+				<div>
+					<p class="sidebar-kicker">Troubleshooting</p>
+					<h2>Guide catalog</h2>
+				</div>
 				{#if !loadingList && !listError}
-					<span>{total} total</span>
+					<span>{total}</span>
 				{/if}
 			</div>
-			<div class="catalog-controls">
+
+			<div class="sidebar-actions" aria-label="Troubleshooting actions">
+				<Button size="sm" onclick={openCreate}>
+					<Plus size={14} />
+					<span>New Guide</span>
+				</Button>
+				<div class="sidebar-action-row">
+					<Button variant="ghost" size="sm" onclick={() => (manageOpen = true)}>Labels</Button>
+					<Button variant="ghost" size="sm" onclick={() => (bulkImportOpen = true)}>
+						<Upload size={13} /> Import
+					</Button>
+					<Button
+						variant="ghost"
+						size="sm"
+						aria-label="Export Guides"
+						onclick={() => (exportSelection = {})}
+					>
+						<Download size={13} /> Export
+					</Button>
+				</div>
+			</div>
+
+			<div class="docs-filter-controls">
 				<div class="guide-search">
-					<Search size={16} />
+					<Search size={15} />
 					<Input
 						type="search"
-						placeholder="Search symptom, function, or title…"
+						placeholder="Search guides"
 						aria-label="Search troubleshooting guides"
 						value={search}
 						oninput={(e) => handleSearchInput(e.currentTarget.value)}
 					/>
 				</div>
+				<label class="sidebar-filter">
+					<span>Stage</span>
+					<Select
+						ariaLabel={`Filter by category: ${categories.find((item) => item.key === category)?.label ?? 'All Stages'}`}
+						class="registry-filter"
+						value={category}
+						options={[
+							{ value: '_all', label: 'All Stages' },
+							...categories.map((item) => ({ value: item.key, label: item.label }))
+						]}
+						onchange={(value) => {
+							category = value;
+							page = 1;
+							void refreshList();
+						}}
+					/>
+				</label>
+				<label class="sidebar-filter">
+					<span>Device</span>
+					<DevicePicker
+						id="troubleshooting-device-filter"
+						label="Device / Interface"
+						compact
+						comfortable
+						blankLabel="Global only (no Device assigned)"
+						allowAll
+						{device}
+						summaries={deviceSummaries}
+						fullWidth
+						onValueChange={(value) => {
+							device = value;
+							page = 1;
+							void refreshList();
+						}}
+					/>
+				</label>
+				{#if hasActiveFilters}
+					<Button variant="ghost" size="sm" class="clear-filters" onclick={clearFilters}>
+						Clear filters
+					</Button>
+				{/if}
 			</div>
-		</div>
 
-		{#if loadingList}
-			<p class="banner-empty" role="status">Loading troubleshooting guides…</p>
-		{:else if listError}
-			<div class="banner-error" role="alert">
-				<span>{listError}</span>
-				<Button variant="outline" size="sm" onclick={() => refreshList()}>
-					<RefreshCw size={14} />
-					<span>Retry</span>
-				</Button>
-			</div>
-		{:else if items.length === 0}
-			<div class="banner-empty" role="status">
-				<p>No troubleshooting guides match the current filters.</p>
-				<div class="mt-2 flex justify-center gap-2">
-					{#if hasActiveFilters}
-						<Button variant="secondary" size="sm" onclick={clearFilters}>Reset filters</Button>
-					{/if}
-					<Button size="sm" onclick={openCreate}>
-						<Plus size={14} />
-						<span>Create Guide</span>
+			{#if categoryError || projectError}
+				<div class="metadata-error banner-error" role="alert">
+					<span>
+						{[
+							categoryError && `Categories: ${categoryError}`,
+							projectError && `Projects: ${projectError}`
+						]
+							.filter(Boolean)
+							.join(' · ')}
+					</span>
+					<Button variant="outline" size="sm" onclick={retryMetadata}>
+						<RefreshCw size={14} />Retry metadata
 					</Button>
 				</div>
-			</div>
-		{:else}
-			{#each items as row (troubleshootingGroupKey(row))}
-				<div class="catalog-row">
-					<button
-						type="button"
-						class={[
-							'focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none',
-							{
-								chosen:
-									selectedGroup !== null &&
-									troubleshootingGroupKey(selectedGroup) === troubleshootingGroupKey(row)
-							}
-						]}
-						aria-pressed={selectedGroup !== null &&
-							troubleshootingGroupKey(selectedGroup) === troubleshootingGroupKey(row)}
-						onclick={() => selectGroup(row)}
-					>
-						<div class="flex flex-wrap items-center gap-1.5">
-							<div class="guide-labels flex flex-wrap items-center gap-1.5">
-								{#each row.project_keys as key (key)}
-									<Badge variant="outline">
-										{projects.find((project) => project.key === key)?.label ?? key}
-									</Badge>
-								{/each}
-								<Badge variant="outline">{row.device_name || 'Global'}</Badge>
-								{#if row.function_name}
-									<Badge variant="outline">
-										<code class="font-mono">{row.function_name}</code>
-									</Badge>
-								{/if}
-							</div>
-							{#if row.guide_count > 0}
-								<span
-									class="text-primary inline-flex items-center gap-1 text-[11px] font-semibold"
-									title="{row.guide_count} guides in this group"
-								>
-									<Layers size={11} />
-									{row.guide_count} guides
-								</span>
-							{/if}
-						</div>
-						<span class="sr-only">Select group </span>
-						<strong>{row.function_name || 'Unassigned function'}</strong>
-						<span class="meta-line">
-							{categoryLabel(row.category, categories)}
-						</span>
-						<ChevronRight size={16} class="chevron-icon" />
-					</button>
-				</div>
-			{/each}
+			{/if}
 
-			<Pagination
-				variant="rail"
-				pageSizeLabel={`${pageSize} / page, Page size`}
-				{page}
-				{total}
-				{pageSize}
-				onPageChange={(nextPage) => {
-					page = nextPage;
-					void refreshList();
-				}}
-				onPageSizeChange={(nextSize) => {
-					pageSize = nextSize;
-					page = 1;
-					void refreshList();
-				}}
-			/>
-		{/if}
+			<div class="guide-nav-list">
+				{#if loadingList}
+					<p class="banner-empty" role="status">Loading troubleshooting guides…</p>
+				{:else if listError}
+					<div class="banner-error" role="alert">
+						<span>{listError}</span>
+						<Button variant="outline" size="sm" onclick={() => refreshList()}>
+							<RefreshCw size={14} />
+							<span>Retry</span>
+						</Button>
+					</div>
+				{:else if items.length === 0}
+					<div class="banner-empty" role="status">
+						<p>No troubleshooting guides match the current filters.</p>
+						<div class="mt-2 flex justify-center gap-2">
+							{#if hasActiveFilters}
+								<Button variant="secondary" size="sm" onclick={clearFilters}>Reset filters</Button>
+							{/if}
+							<Button size="sm" onclick={openCreate}>
+								<Plus size={14} />
+								<span>Create Guide</span>
+							</Button>
+						</div>
+					</div>
+				{:else}
+					<nav aria-label="Troubleshooting guide groups">
+						{#each items as row (troubleshootingGroupKey(row))}
+							<button
+								type="button"
+								class={[
+									'guide-nav-item focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none',
+									{
+										chosen:
+											selectedGroup !== null &&
+											troubleshootingGroupKey(selectedGroup) === troubleshootingGroupKey(row)
+									}
+								]}
+								aria-pressed={selectedGroup !== null &&
+									troubleshootingGroupKey(selectedGroup) === troubleshootingGroupKey(row)}
+								onclick={() => selectGroup(row)}
+							>
+								<span class="sr-only">Select group </span>
+								<span class="guide-nav-title">{row.function_name || 'Unassigned function'}</span>
+								<span class="guide-nav-meta">
+									{row.device_name || 'Global'} · {categoryLabel(row.category, categories)}
+								</span>
+								{#if row.guide_count > 0}
+									<span class="guide-nav-count">
+										{row.guide_count}
+										{row.guide_count === 1 ? 'guide' : 'guides'}
+									</span>
+								{/if}
+							</button>
+						{/each}
+					</nav>
+
+					<Pagination
+						variant="rail"
+						pageSizeLabel={`${pageSize} / page, Page size`}
+						{page}
+						{total}
+						{pageSize}
+						onPageChange={(nextPage) => {
+							page = nextPage;
+							void refreshList();
+						}}
+						onPageSizeChange={(nextSize) => {
+							pageSize = nextSize;
+							page = 1;
+							void refreshList();
+						}}
+					/>
+				{/if}
+			</div>
+		</div>
 	</aside>
 
-	<div class="detail-pane guide-document">
+	<div class="docs-content detail-pane guide-document">
 		{#if loadingGroup}
 			<p class="banner-empty" role="status">Loading group guides…</p>
 		{:else if groupError}
@@ -586,13 +556,10 @@
 				</Button>
 			</div>
 		{:else if groupGuides.length > 0}
-			<nav
-				aria-label="Guides in selected group"
-				class="flex max-h-56 flex-wrap gap-2 overflow-y-auto"
-			>
+			<nav aria-label="Guides in selected group" class="variant-nav">
 				{#each groupGuides as guide (guide.id)}
 					<Button
-						variant={selectedId === guide.id ? 'default' : 'outline'}
+						variant={selectedId === guide.id ? 'secondary' : 'ghost'}
 						size="sm"
 						class="max-w-full min-w-0"
 						title={guide.title}
@@ -643,11 +610,34 @@
 				}}
 			/>
 		{:else}
-			<p class="banner-empty" role="status">
-				Select a troubleshooting guide from the catalog or create a new one.
-			</p>
+			<div class="empty-document">
+				<p class="eyebrow">Troubleshooting</p>
+				<h1>Select a guide</h1>
+				<p>Choose a troubleshooting guide from the catalog or create a new one.</p>
+				<Button onclick={openCreate}>
+					<Plus size={15} />
+					<span>New Guide</span>
+				</Button>
+			</div>
 		{/if}
 	</div>
+
+	<aside aria-label="Guide outline" class="docs-outline">
+		{#if selectedDetail}
+			<div class="outline-inner">
+				<p>On this page</p>
+				<a href="#guide-symptom">Observed symptom</a>
+				<a href="#guide-root-cause">Root cause</a>
+				{#if selectedDetail.test_log_normal || selectedDetail.test_log_debug}
+					<a href="#guide-test-log">Test log indication</a>
+				{/if}
+				{#if selectedDetail.notes}
+					<a href="#guide-notes">Notes</a>
+				{/if}
+				<a href="#guide-resolution">Resolution guide</a>
+			</div>
+		{/if}
+	</aside>
 </div>
 
 {#if bulkImportOpen}
@@ -726,80 +716,72 @@
 />
 
 <style>
-	.docs-page-heading,
-	.directory-title,
-	.heading-actions {
-		display: flex;
-		align-items: center;
-		gap: 16px;
+	:global(.content-canvas:has(.troubleshooting-docs-shell)) {
+		padding: 0;
 	}
-	.docs-page-heading {
-		justify-content: space-between;
-		flex-wrap: wrap;
-		margin: 8px 0 18px;
-		padding-bottom: 18px;
-		border-bottom: 1px solid var(--border);
-	}
-	.docs-heading-copy {
-		min-width: min(100%, 430px);
-	}
-	.directory-title {
-		gap: 8px;
-		align-items: baseline;
-	}
-	.eyebrow {
-		margin: 0 0 7px;
-		color: var(--device-badge-foreground);
-		font-size: 12px;
-		font-weight: 720;
-		letter-spacing: 0.02em;
-	}
-	h1 {
-		font-size: 30px;
-		font-weight: 680;
-		letter-spacing: -0.025em;
-		line-height: 1.2;
-	}
-	.heading-actions {
-		flex-wrap: wrap;
-		gap: 8px;
-	}
-	.directory-title span {
-		color: var(--muted-foreground);
-		font-size: 12px;
-		background: var(--muted);
-		border-radius: 4px;
-		padding: 4px 8px;
-	}
-	.filters {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: end;
-		gap: 10px;
-		margin-bottom: 20px;
-	}
-	.filter-field {
+	.troubleshooting-docs-shell {
 		display: grid;
-		gap: 5px;
-		flex: 1 1 180px;
+		grid-template-columns: 250px minmax(0, 1fr) 220px;
+		min-height: 620px;
+		height: calc(100dvh - var(--app-chrome-height, 102px));
+		background: var(--background);
+	}
+	.docs-sidebar {
 		min-width: 0;
+		min-height: 0;
+		overflow-y: auto;
+		overscroll-behavior-y: contain;
+		border-right: 1px solid var(--border);
+		background: var(--background);
+		scrollbar-gutter: stable;
+	}
+	.sidebar-inner {
+		display: grid;
+		align-content: start;
+		gap: 18px;
+		padding: 24px 16px 28px 20px;
+	}
+	.sidebar-heading {
+		display: flex;
+		align-items: flex-end;
+		justify-content: space-between;
+		gap: 10px;
+	}
+	.sidebar-kicker {
+		margin: 0 0 4px;
+		color: var(--device-badge-foreground);
+		font-size: 11px;
+		font-weight: 760;
+		letter-spacing: 0.04em;
+		text-transform: uppercase;
+	}
+	.sidebar-heading h2 {
+		margin: 0;
+		font-size: 14px;
+		font-weight: 720;
+	}
+	.sidebar-heading > span {
 		color: var(--muted-foreground);
 		font-size: 11px;
-		font-weight: 600;
 	}
-	.filters :global(.clear-filters) {
-		flex: 0 0 auto;
+	.sidebar-actions,
+	.docs-filter-controls {
+		display: grid;
+		gap: 9px;
 	}
-	.filters :global(.registry-filter) {
-		height: 40px;
+	.sidebar-actions :global(button) {
+		justify-content: center;
 	}
-	.metadata-error {
-		padding: 10px 16px;
-		margin: -8px 0 16px;
+	.sidebar-action-row {
 		display: flex;
 		align-items: center;
-		justify-content: center;
-		flex-wrap: wrap;
+		justify-content: space-between;
+		gap: 2px;
+	}
+	.sidebar-action-row :global(button) {
+		padding-inline: 6px;
+		color: var(--muted-foreground);
+		font-size: 11px;
 	}
 	.guide-search {
 		position: relative;
@@ -807,112 +789,155 @@
 	}
 	.guide-search :global(svg) {
 		position: absolute;
-		left: 12px;
-		top: 9px;
+		left: 10px;
+		top: 10px;
 		color: var(--muted-foreground);
 	}
 	.guide-search :global(input) {
-		padding-left: 36px;
-	}
-	.catalog-controls {
-		display: grid;
-		gap: 10px;
-		padding: 12px 16px;
-		border-bottom: 1px solid var(--border);
-	}
-	.troubleshooting-docs-shell {
-		display: grid;
-		grid-template-columns: minmax(240px, 300px) minmax(0, 1fr);
-		border-top: 1px solid var(--border);
-		min-height: 620px;
-		height: max(620px, calc(100dvh - 240px));
-		grid-template-rows: minmax(0, 1fr);
-	}
-	.guide-list {
-		min-width: 0;
-		min-height: 0;
-		display: flex;
-		flex-direction: column;
-		overflow-y: auto;
-		overscroll-behavior-y: contain;
-		scrollbar-gutter: stable;
-		border-right: 1px solid var(--border);
-	}
-	.rail-controls {
-		flex-shrink: 0;
-		position: sticky;
-		top: 0;
-		z-index: 2;
-		background: var(--background);
-	}
-	.rail-heading {
-		display: flex;
-		justify-content: space-between;
-		align-items: center;
-		padding: 18px 16px 6px;
-	}
-	.rail-heading h2 {
-		font-size: 14px;
-		font-weight: 650;
-	}
-	.rail-heading span {
+		height: 34px;
+		padding-left: 32px;
+		border-color: transparent;
+		background: var(--secondary);
 		font-size: 12px;
-		color: var(--muted-foreground);
 	}
-	.catalog-row {
-		position: relative;
-		flex-shrink: 0;
-	}
-	.catalog-row > button {
-		flex-shrink: 0;
+	.sidebar-filter {
 		display: grid;
-		position: relative;
-		gap: 6px;
+		gap: 4px;
+		color: var(--muted-foreground);
+		font-size: 10px;
+		font-weight: 700;
+		letter-spacing: 0.04em;
+		text-transform: uppercase;
+	}
+	.sidebar-filter :global(button) {
+		height: 34px;
+		border-color: transparent;
+		background: var(--secondary);
+		font-size: 12px;
+	}
+	:global(.clear-filters) {
+		justify-self: start;
+		height: 28px;
+		padding-inline: 6px;
+		font-size: 11px;
+	}
+	.metadata-error {
+		display: grid;
+		justify-items: start;
+		gap: 8px;
+		padding: 10px;
+		border-radius: 8px;
+		font-size: 11px;
+	}
+	.guide-nav-list nav {
+		display: grid;
+		gap: 2px;
+	}
+	.guide-nav-item {
+		display: grid;
+		gap: 2px;
 		width: 100%;
 		min-width: 0;
+		padding: 7px 9px;
+		border: 0;
+		border-radius: 7px;
+		background: transparent;
 		text-align: left;
-		padding: 12px 26px 12px 16px;
-		border-left: 3px solid transparent;
-		border-top: 1px solid var(--border);
 		cursor: pointer;
 	}
-	.guide-list strong {
-		font-size: 13px;
-		font-weight: 600;
-		line-height: 1.4;
-		color: var(--foreground);
-		overflow-wrap: anywhere;
+	.guide-nav-item:hover {
+		background: var(--secondary);
 	}
-	.guide-list .meta-line {
-		font-size: 11px;
-		color: var(--muted-foreground);
-	}
-	.catalog-row > button :global(.chevron-icon) {
-		position: absolute;
-		top: 50%;
-		right: 6px;
-		transform: translateY(-50%);
-		color: var(--muted-foreground);
-	}
-	.catalog-row button:hover,
-	.catalog-row button.chosen {
+	.guide-nav-item.chosen {
 		background: var(--device-soft);
 	}
-	.catalog-row button.chosen {
-		border-left-color: var(--device-accent);
+	.guide-nav-title {
+		color: var(--foreground);
+		font-size: 12px;
+		font-weight: 620;
+		line-height: 1.3;
+		overflow-wrap: anywhere;
 	}
-	.detail-pane {
+	.guide-nav-item.chosen .guide-nav-title {
+		color: var(--device-badge-foreground);
+	}
+	.guide-nav-meta,
+	.guide-nav-count {
+		color: var(--muted-foreground);
+		font-size: 10px;
+		line-height: 1.3;
+	}
+	.guide-nav-count {
+		color: var(--device-badge-foreground);
+		font-weight: 650;
+	}
+	.docs-content {
 		min-width: 0;
 		min-height: 0;
 		overflow-y: auto;
-		padding: 24px 28px;
-		background: var(--background);
+		padding: 30px 48px 84px;
+		scroll-behavior: smooth;
+	}
+	.variant-nav {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 7px;
+		max-width: 760px;
+		margin-bottom: 22px;
+	}
+	.empty-document {
+		max-width: 760px;
+		padding-top: 36px;
+	}
+	.empty-document .eyebrow {
+		margin: 0 0 8px;
+		color: var(--device-badge-foreground);
+		font-size: 12px;
+		font-weight: 700;
+	}
+	.empty-document h1 {
+		margin: 0 0 10px;
+		font-size: 34px;
+		font-weight: 680;
+		letter-spacing: -0.03em;
+	}
+	.empty-document p:not(.eyebrow) {
+		margin: 0 0 18px;
+		color: var(--muted-foreground);
+	}
+	.docs-outline {
+		min-width: 0;
+		overflow-y: auto;
+		border-left: 1px solid var(--border);
+		padding: 28px 18px;
+	}
+	.outline-inner {
+		position: sticky;
+		top: 0;
+		display: grid;
+		gap: 7px;
+		align-content: start;
+	}
+	.outline-inner p {
+		margin: 0 0 6px;
+		color: var(--foreground);
+		font-size: 12px;
+		font-weight: 700;
+	}
+	.outline-inner a {
+		color: var(--muted-foreground);
+		font-size: 11px;
+		line-height: 1.35;
+		text-decoration: none;
+	}
+	.outline-inner a:hover {
+		color: var(--device-badge-foreground);
 	}
 	.banner-empty,
 	.banner-error {
-		padding: 28px 16px;
+		padding: 28px 12px;
 		text-align: center;
-		font-size: 13px;
+		font-size: 12px;
 		color: var(--muted-foreground);
 	}
 	.banner-error {
@@ -921,21 +946,32 @@
 		gap: 10px;
 		color: var(--destructive);
 	}
-	@media (max-width: 850px) {
+	@media (max-width: 1180px) {
 		.troubleshooting-docs-shell {
-			grid-template-columns: minmax(0, 1fr);
-			grid-template-rows: auto auto;
-			height: auto;
+			grid-template-columns: 235px minmax(0, 1fr);
 		}
-		.guide-list {
-			position: static;
+		.docs-outline {
+			display: none;
+		}
+		.docs-content {
+			padding-inline: 34px;
+		}
+	}
+	@media (max-width: 900px) {
+		.troubleshooting-docs-shell {
+			display: block;
+			height: auto;
+			min-height: calc(100dvh - var(--app-chrome-height, 58px));
+		}
+		.docs-sidebar {
+			max-height: none;
 			border-right: 0;
 			border-bottom: 1px solid var(--border);
-			max-height: 360px;
-			overflow-y: auto;
+			overflow: visible;
 		}
-		.detail-pane {
-			overflow-y: visible;
+		.docs-content {
+			overflow: visible;
+			padding: 24px 18px 64px;
 		}
 	}
 </style>

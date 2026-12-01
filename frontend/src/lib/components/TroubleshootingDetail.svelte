@@ -69,40 +69,6 @@
 				<p class="document-eyebrow">{categoryLabel(guide.category, categories)}</p>
 				<h2>{guide.title}</h2>
 			</div>
-
-			<div class="document-actions action-row">
-				<Button
-					variant="secondary"
-					size="sm"
-					disabled={loadingRelated}
-					title="Copy structured Markdown diagnostic context for AI assistants"
-					onclick={copyAiContext}
-				>
-					<Sparkles size={14} />
-					<span>Copy AI Context</span>
-				</Button>
-				<Button
-					variant="secondary"
-					size="sm"
-					title="Document another solution in this group"
-					onclick={() => onAddAlternate(guide)}
-				>
-					<GitBranchPlus size={14} />
-					<span>Add Alternate Solution</span>
-				</Button>
-				<Button variant="secondary" size="sm" onclick={() => onEdit(guide)}>
-					<Pencil size={14} />
-					<span>Edit</span>
-				</Button>
-				<Button variant="secondary" size="sm" onclick={() => onExport(guide)}>
-					<Download size={14} />
-					<span>Export</span>
-				</Button>
-				<Button variant="destructive" size="sm" onclick={() => onDelete(guide)}>
-					<Trash2 size={14} />
-					<span>Delete</span>
-				</Button>
-			</div>
 		</div>
 
 		<div class="document-metadata badge-row">
@@ -116,6 +82,40 @@
 			{#if guide.function_name}
 				<Badge variant="outline"><span class="font-mono">{guide.function_name}</span></Badge>
 			{/if}
+		</div>
+
+		<div class="document-actions action-row">
+			<Button
+				variant="secondary"
+				size="sm"
+				disabled={loadingRelated}
+				title="Copy structured Markdown diagnostic context for AI assistants"
+				onclick={copyAiContext}
+			>
+				<Sparkles size={14} />
+				<span>Copy AI Context</span>
+			</Button>
+			<Button
+				variant="secondary"
+				size="sm"
+				title="Document another solution in this group"
+				onclick={() => onAddAlternate(guide)}
+			>
+				<GitBranchPlus size={14} />
+				<span>Add Alternate Solution</span>
+			</Button>
+			<Button variant="secondary" size="sm" onclick={() => onEdit(guide)}>
+				<Pencil size={14} />
+				<span>Edit</span>
+			</Button>
+			<Button variant="secondary" size="sm" onclick={() => onExport(guide)}>
+				<Download size={14} />
+				<span>Export</span>
+			</Button>
+			<Button variant="destructive" size="sm" onclick={() => onDelete(guide)}>
+				<Trash2 size={14} />
+				<span>Delete</span>
+			</Button>
 		</div>
 	</header>
 
@@ -173,9 +173,9 @@
 	{/if}
 
 	<div class="documentation-body">
-		<div class="diagnostic-grid">
-			<section class="border-border bg-card rounded-lg border p-4">
-				<div class="flex items-center gap-2">
+		<div class="documentation-sections">
+			<section id="guide-symptom" class="doc-section">
+				<div class="doc-section-heading">
 					<AlertTriangle size={15} class="text-warn shrink-0" />
 					<h3 class="text-muted-foreground text-xs font-semibold tracking-wider uppercase">
 						Observed Symptom / Log Signature
@@ -184,8 +184,8 @@
 				<StructuredText text={guide.symptom} class="mt-2" />
 			</section>
 
-			<section class="border-border bg-card rounded-lg border p-4">
-				<div class="flex items-center gap-2">
+			<section id="guide-root-cause" class="doc-section">
+				<div class="doc-section-heading">
 					<FileCode2 size={15} class="text-primary shrink-0" />
 					<h3 class="text-muted-foreground text-xs font-semibold tracking-wider uppercase">
 						Root Cause
@@ -196,7 +196,7 @@
 		</div>
 
 		{#if guide.test_log_normal || guide.test_log_debug}
-			<section aria-label="Test Log Indication" class="border-border bg-card rounded-lg border p-4">
+			<section id="guide-test-log" aria-label="Test Log Indication" class="doc-section">
 				<h3>Test Log Indication</h3>
 				<div role="radiogroup" aria-label="Test log">
 					<label>
@@ -215,16 +215,13 @@
 			</section>
 		{/if}
 		{#if guide.notes}
-			<section class="border-border bg-card rounded-lg border p-4">
+			<section id="guide-notes" class="doc-section">
 				<h3>Notes</h3>
 				<StructuredText text={guide.notes} />
 			</section>
 		{/if}
 
-		<section
-			class="border-border bg-card rounded-lg border p-4"
-			aria-labelledby="resolution-heading"
-		>
+		<section id="guide-resolution" class="doc-section" aria-labelledby="resolution-heading">
 			<div class="flex flex-wrap items-center justify-between gap-2">
 				<h3 id="resolution-heading" class="text-foreground text-sm font-semibold">
 					Step-by-Step Resolution Guide
@@ -237,7 +234,7 @@
 
 			<ol role="list" class="mt-3.5 grid list-none gap-3 p-0">
 				{#each guide.steps as step (step.position)}
-					<li class="step-card border-border bg-background min-w-0 rounded-md border p-3.5">
+					<li class="step-card">
 						<div class="flex flex-wrap items-center gap-2">
 							<span
 								class="bg-primary/10 text-primary inline-flex items-center rounded px-1.5 py-0.5 font-mono text-xs font-semibold"
@@ -300,17 +297,14 @@
 		display: grid;
 		gap: 18px;
 		align-content: start;
-		max-width: 1080px;
+		max-width: 760px;
 	}
 	.documentation-hero {
 		padding: 4px 0 20px;
 		border-bottom: 1px solid var(--border);
 	}
 	.document-title-row {
-		display: flex;
-		align-items: flex-start;
-		justify-content: space-between;
-		gap: 20px;
+		display: block;
 	}
 	.document-heading-copy {
 		min-width: 0;
@@ -334,6 +328,10 @@
 	.document-metadata {
 		margin-top: 12px;
 	}
+	.document-actions {
+		margin-top: 12px;
+		justify-content: flex-start;
+	}
 	.documentation-body {
 		display: grid;
 		gap: 16px;
@@ -346,13 +344,37 @@
 		align-items: center;
 		gap: 6px;
 	}
-	.diagnostic-grid {
+	.documentation-sections {
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-		gap: 12px;
+		gap: 24px;
 	}
-	.documentation-page :global(section) {
-		box-shadow: none;
+	.doc-section {
+		scroll-margin-top: 24px;
+	}
+	.doc-section + .doc-section {
+		padding-top: 22px;
+		border-top: 1px solid var(--border);
+	}
+	.doc-section-heading {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		margin-bottom: 8px;
+	}
+	.doc-section h3 {
+		margin: 0 0 8px;
+		color: var(--foreground);
+		font-size: 15px;
+		font-weight: 680;
+		letter-spacing: -0.01em;
+	}
+	.doc-section :global(p) {
+		line-height: 1.65;
+	}
+	.step-card {
+		min-width: 0;
+		padding: 18px 0 4px;
+		border-top: 1px solid var(--border);
 	}
 	@media (max-width: 760px) {
 		.document-title-row {

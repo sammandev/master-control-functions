@@ -11,29 +11,47 @@ const detail = readFileSync(
 );
 
 describe('Troubleshooting documentation layout', () => {
-	test('uses a Mintlify-style page heading and contextual documentation shell', () => {
-		expect(page).toContain('<header class="docs-page-heading">');
-		expect(page).toContain('class="eyebrow"');
-		expect(page).toContain('Troubleshooting Guides');
+	test('uses the full three-column Mintlify documentation shell', () => {
 		expect(page).toContain('class="troubleshooting-docs-shell"');
-		expect(page).not.toContain('class="troubleshooting-workspace"');
+		expect(page).toContain('class="docs-sidebar"');
+		expect(page).toContain('class="docs-content detail-pane guide-document"');
+		expect(page).toContain('class="docs-outline"');
+		expect(page).toContain('grid-template-columns: 250px minmax(0, 1fr) 220px;');
+		expect(page).not.toContain('class="docs-page-heading"');
 		expect(page).not.toContain('class="directory-heading"');
 	});
 
-	test('keeps guide navigation contextual to the Troubleshooting page', () => {
+	test('moves search, filters, and guide navigation into the documentation sidebar', () => {
 		expect(page).toContain('aria-label="Guide catalog"');
+		expect(page).toContain('class="docs-filter-controls"');
+		expect(page).toContain('class="guide-nav-list"');
 		expect(page).toContain('aria-label="Guides in selected group"');
-		expect(page).toContain('class="detail-pane guide-document"');
-		expect(page).toContain('grid-template-columns: minmax(240px, 300px) minmax(0, 1fr);');
-		expect(page).toContain('background: var(--background);\n\t}\n\t.rail-heading');
+		expect(page).toContain("variant={selectedId === guide.id ? 'secondary' : 'ghost'}");
+		expect(page).toContain('background: var(--background);\n\t}\n\t.docs-sidebar');
 	});
 
-	test('renders the selected guide as a document with separated metadata and actions', () => {
+	test('adds a contextual right-hand outline for the selected guide', () => {
+		expect(page).toContain('aria-label="Guide outline"');
+		expect(page).toContain('On this page');
+		expect(page).toContain('href="#guide-symptom"');
+		expect(page).toContain('href="#guide-root-cause"');
+		expect(page).toContain('href="#guide-resolution"');
+		expect(detail).toContain('id="guide-symptom"');
+		expect(detail).toContain('id="guide-root-cause"');
+		expect(detail).toContain('id="guide-resolution"');
+	});
+
+	test('renders the selected guide as a readable documentation page', () => {
 		expect(detail).toContain('<article class="detail-stack documentation-page">');
 		expect(detail).toContain('class="detail-head documentation-hero"');
 		expect(detail).toContain('class="document-title-row"');
 		expect(detail).toContain('class="document-metadata badge-row"');
 		expect(detail).toContain('class="document-actions action-row"');
+		expect(detail.indexOf('class="document-metadata badge-row"')).toBeLessThan(
+			detail.indexOf('class="document-actions action-row"')
+		);
 		expect(detail).toContain('class="documentation-body"');
+		expect(detail).toContain('max-width: 760px;');
+		expect(detail).not.toContain('diagnostic-grid');
 	});
 });
