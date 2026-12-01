@@ -131,7 +131,9 @@ it('locks the sequence destination while the step is being saved', async () => {
 	render(ComposePanel, { fnId: 7 });
 	await expect.element(page.getByRole('heading', { name: 'Compose' })).toBeVisible();
 	await page.getByRole('textbox', { name: 'New sequence name' }).fill('TX smoke');
-	await page.getByRole('button', { name: 'Create sequence' }).click();
+	const create = document.querySelector<HTMLButtonElement>('.sequence-actions button');
+	create?.click();
+	create?.click();
 	await expect.element(page.getByRole('button', { name: 'Choose sequence' })).toBeDisabled();
 	finishLookup?.();
 	await expect.poll(() => calls.length).toBe(1);

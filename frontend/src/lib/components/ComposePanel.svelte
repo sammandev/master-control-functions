@@ -153,6 +153,7 @@
 		};
 	}
 	async function addToSequence() {
+		if (seqSaving) return;
 		const destination = seqPick;
 		const newName = seqNewName.trim();
 		const newDescription = seqNewDesc;
