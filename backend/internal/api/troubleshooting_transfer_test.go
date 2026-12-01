@@ -76,7 +76,7 @@ func TestTroubleshootingTransferCombinedDownload(t *testing.T) {
 	if err != nil || len(z.File) != 2 {
 		t.Fatalf("ZIP: %v %v", z, err)
 	}
-	want, _ := json.Marshal(doc)
+	want, _ := json.Marshal(normalizeTransferDescriptionForTest(doc))
 	for _, entry := range z.File {
 		f, err := entry.Open()
 		if err != nil {
@@ -86,7 +86,7 @@ func TestTroubleshootingTransferCombinedDownload(t *testing.T) {
 		if err := f.Close(); err != nil && err != io.EOF {
 			t.Fatal(err)
 		}
-		raw, _ := json.Marshal(got)
+		raw, _ := json.Marshal(normalizeTransferDescriptionForTest(got))
 		if err != nil || !bytes.Equal(raw, want) {
 			t.Fatalf("%s round trip: %s (%v)", entry.Name, raw, err)
 		}

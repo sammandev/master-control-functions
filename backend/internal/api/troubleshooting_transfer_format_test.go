@@ -13,6 +13,15 @@ import (
 	"github.com/xuri/excelize/v2"
 )
 
+func normalizeTransferDescriptionForTest(doc troubleshootingTransfer) troubleshootingTransfer {
+	for i := range doc.Guides {
+		if doc.Guides[i].Description != nil && *doc.Guides[i].Description == "" {
+			doc.Guides[i].Description = nil
+		}
+	}
+	return doc
+}
+
 func TestTroubleshootingTransferRoundTrip(t *testing.T) {
 	raw := `{"guides":[{"id":42,"title":"Network","category":"connection","severity":"high","symptom":"1. Timeout\n2. Reset","steps":[{"title":"Reset","instruction":"- Exit\n- Reconnect"}]}]}`
 	doc, err := parseTroubleshootingTransfer(strings.NewReader(raw), "json")
@@ -29,7 +38,7 @@ func TestTroubleshootingTransferRoundTrip(t *testing.T) {
 				t.Fatal(err)
 			}
 			got, err := parseTroubleshootingTransfer(bytes.NewReader(data), format)
-			if err != nil || !reflect.DeepEqual(doc, got) {
+			if err != nil || !reflect.DeepEqual(normalizeTransferDescriptionForTest(doc), normalizeTransferDescriptionForTest(got)) {
 				t.Fatalf("round trip: %+v, %v", got, err)
 			}
 		})
@@ -162,5 +171,24 @@ func TestSingleTroubleshootingTransferReturnsEmptyDescription(t *testing.T) {
 	}
 	if resp.StatusCode != fiber.StatusOK || strings.Contains(string(raw), `"description":null`) || !strings.Contains(string(raw), `"description":""`) {
 		t.Fatalf("single import response: %d %s", resp.StatusCode, raw)
+	}
+}
+
+func TestTroubleshootingTransferXLSXEmptyDescriptionIsExplicitClear(t *testing.T) {
+	raw := `{"guides":[{"id":42,"title":"Network","category":"connection","symptom":"Timeout","steps":[{"title":"Reset","instruction":"Reconnect"}]}]}`
+	doc, err := parseTroubleshootingTransfer(strings.NewReader(raw), "json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := writeTroubleshootingTransfer(doc, "xlsx", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := parseTroubleshootingTransfer(bytes.NewReader(data), "xlsx")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Guides[0].Description == nil || *got.Guides[0].Description != "" {
+		t.Fatalf("empty description cell should be explicit empty, got %#v", got.Guides[0].Description)
 	}
 }

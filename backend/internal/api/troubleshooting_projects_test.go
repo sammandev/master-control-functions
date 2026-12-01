@@ -64,7 +64,7 @@ func TestTroubleshootingTransferRetiresStructuredFields(t *testing.T) {
 				}
 			}
 			got, err := parseTroubleshootingTransfer(bytes.NewReader(data), format)
-			if err != nil || !reflect.DeepEqual(got, doc) {
+			if err != nil || !reflect.DeepEqual(normalizeTransferDescriptionForTest(got), normalizeTransferDescriptionForTest(doc)) {
 				t.Fatalf("authored text changed (%v): %#v", err, got)
 			}
 		})

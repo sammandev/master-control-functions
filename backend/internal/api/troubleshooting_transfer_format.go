@@ -156,9 +156,6 @@ func optionalTransferCell(row []string, cols map[string]int, name string) *strin
 		return nil
 	}
 	value := transferCell(row, cols, name)
-	if strings.TrimSpace(value) == "" {
-		return nil
-	}
 	return &value
 }
 
