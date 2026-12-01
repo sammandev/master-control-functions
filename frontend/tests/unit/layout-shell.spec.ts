@@ -39,3 +39,14 @@ test('uses a blue documentation accent in light and dark themes', () => {
 	expect(dark).toContain('--device-accent: #60a5fa;');
 	expect(dark).toContain('--device-soft: #12283f;');
 });
+
+test('uses self-hosted variable Inter as the application font', () => {
+	expect(theme).toContain("@import '@fontsource-variable/inter/wght.css';");
+	expect(theme).toContain("@import '@fontsource-variable/inter/wght-italic.css';");
+	const body = theme.slice(theme.indexOf('body {'), theme.indexOf('main {'));
+	expect(theme).toContain('--font-sans:');
+	expect(theme).toContain("'Inter Variable'");
+	expect(body).toContain('font-family: var(--font-sans);');
+	expect(theme).toContain('system-ui');
+	expect(body).not.toContain("'Segoe UI'");
+});
