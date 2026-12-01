@@ -120,10 +120,7 @@
 	</header>
 
 	{#if loadingRelated}
-		<section
-			aria-label="Alternative Solutions"
-			class="border-primary/25 bg-primary/5 rounded-lg border p-3.5"
-		>
+		<section aria-label="Alternative Solutions" class="doc-section alternative-section">
 			<p class="text-muted-foreground text-xs" role="status">Loading alternative solutions…</p>
 		</section>
 	{:else if relatedGuides.length > 0}
@@ -144,11 +141,11 @@
 					Choose another solution in this group if needed.
 				</p>
 			</div>
-			<div class="mt-2.5 grid gap-2 sm:grid-cols-2">
+			<div class="alternative-list">
 				{#each relatedGuides as sibling (sibling.id)}
 					<button
 						type="button"
-						class="border-border bg-card hover:border-primary/50 hover:bg-accent/50 focus-visible:ring-ring flex flex-col items-start gap-1 rounded-md border p-2.5 text-left transition-colors focus-visible:ring-2 focus-visible:outline-none"
+						class="alternative-button"
 						onclick={() => onSelectGuide(sibling.id)}
 					>
 						<div class="flex w-full items-center justify-between gap-2">
@@ -375,6 +372,36 @@
 		min-width: 0;
 		padding: 18px 0 4px;
 		border-top: 1px solid var(--border);
+	}
+	.alternative-section {
+		padding-top: 4px;
+		border-top: 0;
+	}
+	.alternative-list {
+		display: grid;
+		max-height: 280px;
+		margin-top: 10px;
+		overflow-y: auto;
+		border-top: 1px solid var(--border);
+	}
+	.alternative-button {
+		display: grid;
+		gap: 2px;
+		width: 100%;
+		min-width: 0;
+		padding: 9px 2px;
+		border: 0;
+		border-bottom: 1px solid var(--border);
+		background: transparent;
+		text-align: left;
+		cursor: pointer;
+	}
+	.alternative-button:hover {
+		background: var(--secondary);
+	}
+	.alternative-button:focus-visible {
+		outline: 2px solid var(--ring);
+		outline-offset: 1px;
 	}
 	@media (max-width: 760px) {
 		.document-title-row {
