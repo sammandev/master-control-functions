@@ -19,6 +19,7 @@
 			: decodeURIComponent(page.params.name ?? '')
 	);
 	let result = $state<DeviceFunctionsResult | null>(null);
+	let loadToken = 0;
 	let loading = $state(true),
 		error = $state(''),
 		search = $state(''),
@@ -31,18 +32,21 @@
 	async function load() {
 		loading = true;
 		error = '';
+		const token = ++loadToken;
 		try {
-			result = await listDeviceFunctions(deviceName, {
+			const next = await listDeviceFunctions(deviceName, {
 				search: search.trim(),
 				page: currentPage,
 				page_size: 100,
 				selected_id: selectedId || undefined
 			});
+			if (token !== loadToken) return;
+			result = next;
 			if (!page.url.searchParams.get('function') && result.items[0]) select(result.items[0].id);
 		} catch (e) {
-			error = formatApiError(e);
+			if (token === loadToken) error = formatApiError(e);
 		} finally {
-			loading = false;
+			if (token === loadToken) loading = false;
 		}
 	}
 	$effect(() => {
@@ -71,7 +75,8 @@
 	function afterDelete() {
 		void load().then(() => {
 			const qs = new SvelteURLSearchParams(page.url.search);
-			qs.delete('function'); // eslint-disable-next-line svelte/no-navigation-without-resolve -- preserves arbitrary existing query parameters on this dynamic route
+			qs.delete('function');
+			// eslint-disable-next-line svelte/no-navigation-without-resolve -- preserves arbitrary existing query parameters on this dynamic route
 			void goto(`${page.url.pathname}?${qs}`, { replace: true });
 		});
 	}
@@ -108,7 +113,14 @@
 			</div>
 		{/if}
 	</aside>
-	<main><FunctionWorkspace fn={selected} {deviceName} onDeleted={afterDelete} /></main>
+	<main>
+		<FunctionWorkspace
+			fn={selected}
+			{deviceName}
+			onDeleted={afterDelete}
+			onChanged={() => void load()}
+		/>
+	</main>
 </div>
 {#if createOpen}<FunctionDialog
 		mode="create"

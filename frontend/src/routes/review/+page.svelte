@@ -33,6 +33,8 @@
 		search = $state(''),
 		checked = $state<number[]>([]),
 		assigning = $state<number | null>(null);
+	let loadToken = 0,
+		searchTimer: ReturnType<typeof setTimeout> | undefined;
 	let destinations = $state<DeviceFunctionRow[]>([]),
 		destinationDevice = $state(''),
 		destinationFunction = $state(0),
@@ -40,6 +42,7 @@
 		globalDevice = $state('');
 	const counts = $derived(data?.counts ?? { pending: 0, global_functions: 0 });
 	async function load() {
+		const token = ++loadToken;
 		loading = true;
 		error = '';
 		try {
@@ -52,13 +55,14 @@
 				}),
 				listDevices()
 			]);
+			if (token !== loadToken) return;
 			data = r;
 			devices = d.items;
 			checked = [];
 		} catch (e) {
-			error = formatApiError(e);
+			if (token === loadToken) error = formatApiError(e);
 		} finally {
-			loading = false;
+			if (token === loadToken) loading = false;
 		}
 	}
 	$effect(() => {
@@ -69,7 +73,8 @@
 			void k;
 			void r;
 			void q;
-			void load();
+			clearTimeout(searchTimer);
+			searchTimer = setTimeout(() => void load(), q ? 180 : 0);
 		});
 	});
 	function payloadLines(row: ReviewItem) {

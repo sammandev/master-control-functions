@@ -83,6 +83,10 @@
 >
 	<Search size={15} />
 	<input
+		role="combobox"
+		aria-expanded={open}
+		aria-controls="catalog-search-results"
+		aria-autocomplete="list"
 		bind:this={inputEl}
 		bind:value={term}
 		placeholder="Search catalog…"
@@ -90,6 +94,7 @@
 		onfocus={() => (open = true)}
 		oninput={() => (open = true)}
 		onkeydown={keydown}
+		onblur={() => setTimeout(() => (open = false), 120)}
 	/>
 	<kbd>Ctrl K</kbd>
 	{#if open && (term.trim() || loading)}
