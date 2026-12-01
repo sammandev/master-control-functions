@@ -58,6 +58,17 @@ test('home renders Device cards and opens the WIFI_TEST workspace', async ({ pag
 	await expect(page.getByRole('button', { name: /TX_MULTI_VERIFICATION/ })).toBeVisible();
 });
 
+test('opens a Device workspace whose name contains a percent sign', async ({ page, request }) => {
+	const name = `E2E_PERCENT_${Date.now()}_%`;
+	const created = await request.post('/api/devices', {
+		data: { device_name: name, source: 'BUILT-IN' }
+	});
+	expect(created.status(), 'create percent-named device').toBe(201);
+
+	await page.goto(`/devices/${encodeURIComponent(name)}`);
+	await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
+});
+
 test('function workspace exposes owned parameters, criteria, examples, compose and MCP tabs', async ({
 	page,
 	request

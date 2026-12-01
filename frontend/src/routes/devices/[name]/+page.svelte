@@ -15,9 +15,7 @@
 	import { Plus, Search } from '@lucide/svelte';
 
 	const deviceName = $derived(
-		decodeURIComponent(page.params.name ?? '') === '_global'
-			? ''
-			: decodeURIComponent(page.params.name ?? '')
+		(page.params.name ?? '') === '_global' ? '' : (page.params.name ?? '')
 	);
 	let result = $state<DeviceFunctionsResult | null>(null);
 	let loadToken = 0;
