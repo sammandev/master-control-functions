@@ -1,0 +1,61 @@
+<script lang="ts">
+	import { untrack } from 'svelte';
+	import { toast } from 'svelte-sonner';
+	import { ApiError, formatApiError } from '#lib/client.ts';
+	import { copyText } from '#lib/clipboard.ts';
+	import { getComposeFields, composeScript, type ComposeFields } from '#lib/compose.ts';
+	import { createFunctionExample } from '#lib/function-examples.ts';
+	import Input from '#lib/components/ui/input.svelte';
+	import Textarea from '#lib/components/ui/textarea.svelte';
+	import Button from '#lib/components/ui/button.svelte';
+	import Badge from '#lib/components/ui/badge.svelte';
+	import { ClipboardCopy, Save } from '@lucide/svelte';
+
+	let { fnId }: { fnId:number } = $props();
+	let meta=$state<ComposeFields|null>(null), loading=$state(true), error=$state('');
+	let parameters=$state<Record<string,string>>({}), criteria=$state<Record<string,string>>({}), timeoutMs=$state('10000'), flow=$state('NEXT'), onFail=$state('FAIL');
+	let script=$state(''), fieldErrors=$state<Record<string,string>>({}), meaning=$state(''), saving=$state(false), composing=$state(false);
+	let timer:ReturnType<typeof setTimeout>|undefined;
+	async function load(){
+		loading=true;error='';
+		try{
+			meta=await getComposeFields(fnId);
+			parameters=Object.fromEntries(meta.parameters.map((f)=>[f.name,f.default_value]));
+			criteria=Object.fromEntries(meta.criteria.map((f)=>[f.name,f.default_value]));
+		}catch(e){error=formatApiError(e)}finally{loading=false}
+	}
+	$effect(()=>{const id=fnId;untrack(()=>{void id;void load()})});
+	function compose(){
+		if(!meta)return;composing=true;
+		composeScript(fnId,{parameters,criteria,timeout_ms:timeoutMs,flow,on_fail:onFail}).then((r)=>{script=r.script;fieldErrors={}}).catch((e)=>{script='';fieldErrors=e instanceof ApiError?e.fields:{form:formatApiError(e)}}).finally(()=>composing=false)
+	}
+	$effect(()=>{
+		if(!meta)return;
+		void parameters;void criteria;void timeoutMs;void flow;void onFail;
+		clearTimeout(timer);timer=setTimeout(compose,160);
+		return()=>clearTimeout(timer)
+	});
+	function message(name:string,criterion=false){return fieldErrors[(criterion?'criteria.':'')+name]}
+	async function copy(){await copyText(script);toast.success('Script copied')}
+	async function saveExample(){
+		if(!script)return;saving=true;
+		try{await createFunctionExample(fnId,{script,meaning:meaning.trim()});toast.success('Saved as a Function example');meaning=''}catch(e){toast.error(formatApiError(e))}finally{saving=false}
+	}
+</script>
+
+{#if loading}<p class="muted">Loading composer…</p>{:else if error}<p class="error">{error}</p>{:else if meta}
+<section class="composer">
+	<div class="composer-intro"><div><h2>Compose</h2><p>Values emit in position order as the seven-segment execution script.</p></div><Badge variant="outline">{meta.function.source}{meta.function.interface}</Badge></div>
+	<div class="form-grid">
+		<div class="field-column"><h3>Parameters</h3>{#each meta.parameters as field (field.name)}<label class="compose-field"><span><b>{field.name}</b>{#if field.required}<em>required</em>{/if}<small>{field.type}{field.unit?` · ${field.unit}`:''}{field.allowed_values?` · ${field.allowed_values}`:''}</small></span><Input bind:value={parameters[field.name]} placeholder={field.default_value||field.type}/>{#if message(field.name)}<small class="err">{message(field.name)}</small>{/if}</label>{:else}<p class="none">No parameters defined.</p>{/each}</div>
+		<div class="field-column"><h3>Criteria</h3>{#each meta.criteria as field (field.name)}<label class="compose-field"><span><b>{field.name}</b>{#if field.required}<em>required</em>{/if}<small>{field.type}{field.unit?` · ${field.unit}`:''}{field.allowed_values?` · ${field.allowed_values}`:''}</small></span><Input bind:value={criteria[field.name]} placeholder={field.default_value||field.type}/>{#if message(field.name,true)}<small class="err">{message(field.name,true)}</small>{/if}</label>{:else}<p class="none">No criteria defined.</p>{/each}</div>
+	</div>
+	<div class="fixed-grid"><label>Timeout (ms)<Input bind:value={timeoutMs} inputmode="numeric"/>{#if fieldErrors.timeout_ms}<small class="err">{fieldErrors.timeout_ms}</small>{/if}</label><label>Flow<Input bind:value={flow}/>{#if fieldErrors.flow}<small class="err">{fieldErrors.flow}</small>{/if}</label><label>On fail<Input bind:value={onFail}/>{#if fieldErrors.on_fail}<small class="err">{fieldErrors.on_fail}</small>{/if}</label></div>
+	<div class="output-panel"><div><strong>Script</strong><span>{composing?'Composing…':'Live preview'}</span></div><code>{script||'Resolve field errors to emit a script.'}</code><div class="output-actions"><Button variant="outline" size="sm" disabled={!script} onclick={copy}><ClipboardCopy size={14}/> Copy</Button></div></div>
+	<div class="save-example"><label>Meaning for saved example<Textarea bind:value={meaning} placeholder="What does this execution verify?"/></label><Button disabled={!script||saving} onclick={saveExample}><Save size={14}/> {saving?'Saving…':'Save as example'}</Button></div>
+</section>
+{/if}
+
+<style>
+.composer{display:grid;gap:16px}.composer-intro{display:flex;justify-content:space-between;gap:12px;align-items:start}h2{margin:0;font-size:18px}.composer-intro p{margin:3px 0 0;color:var(--muted-foreground);font-size:12px}.form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.field-column{display:grid;align-content:start;gap:8px;padding:12px;border:1px solid var(--border);border-radius:12px;background:var(--card)}h3{margin:0 0 3px;color:var(--muted-foreground);font-size:11px;font-weight:800;letter-spacing:.1em;text-transform:uppercase}.compose-field{display:grid;gap:5px}.compose-field>span{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}.compose-field b{font-size:12px}.compose-field em{padding:1px 4px;border-radius:99px;background:color-mix(in oklab,var(--primary),transparent 88%);color:var(--primary);font-size:9px;font-style:normal;font-weight:800;text-transform:uppercase}.compose-field small,.none{color:var(--muted-foreground);font-size:10px}.fixed-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.fixed-grid label,.save-example label{display:grid;gap:5px;color:var(--muted-foreground);font-size:11px;font-weight:700}.err{color:var(--destructive);font-size:10px}.output-panel{display:grid;gap:9px;padding:14px;border:1px solid color-mix(in oklab,var(--primary),var(--border) 55%);border-radius:12px;background:linear-gradient(135deg,color-mix(in oklab,var(--primary),transparent 94%),var(--card))}.output-panel>div:first-child{display:flex;justify-content:space-between;color:var(--muted-foreground);font-size:11px}.output-panel strong{color:var(--foreground)}code{overflow:auto;white-space:nowrap;color:var(--primary);font-size:12px}.output-actions{display:flex;justify-content:end}.save-example{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:end}.muted{color:var(--muted-foreground)}.error{color:var(--destructive)}@media(max-width:800px){.form-grid,.fixed-grid,.save-example{grid-template-columns:1fr}}
+</style>

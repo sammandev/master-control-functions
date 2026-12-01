@@ -10,6 +10,7 @@
 	import { locales, localizeHref } from '#lib/paraglide/runtime.js';
 	import appIcon from '#lib/assets/mac_10.ico?url';
 	import Button from '#lib/components/ui/button.svelte';
+	import CommandSearch from '#lib/components/CommandSearch.svelte';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import { Toaster } from '#lib/components/ui/sonner/index.js';
 	import '../app.css';
@@ -75,19 +76,16 @@
 	}
 
 	const navItems = [
-		{ href: '/devices', label: 'Devices' },
-		{ href: '/functions', label: 'Functions' },
-		{ href: '/parameter-definitions', label: 'Parameters' },
-		{ href: '/criteria-definitions', label: 'Criteria' },
-		{ href: '/examples', label: 'Examples' },
+		{ href: '/', label: 'Devices' },
 		{ href: '/sequences', label: 'Sequences' },
 		{ href: '/troubleshooting', label: 'Troubleshooting' },
-		{ href: '/orphans', label: 'Orphans' },
+		{ href: '/review', label: 'Review' },
 		{ href: '/import', label: 'Import' }
 	] as const;
 
 	function isActive(href: string): boolean {
 		const pathname = page.url.pathname;
+		if (href === '/') return pathname === '/' || pathname.startsWith('/devices/');
 		return pathname === href || pathname.startsWith(href + '/');
 	}
 	function isOptionalRoute(routeId: string | null, optionalRoute: string): boolean {
@@ -117,7 +115,7 @@
 	inert={prototypePage}
 	style:display={prototypePage ? 'none' : undefined}
 >
-	<a href={resolve('devices')} class="brand text-foreground font-semibold no-underline">
+	<a href="/" class="brand text-foreground font-semibold no-underline">
 		<img src={appIcon} alt="" width="28" height="28" />
 		{#if referencePage}<span class="brand-name">
 				<strong>MasterControl</strong><small>Functions Database</small>
@@ -126,7 +124,7 @@
 	<nav class="flex items-center gap-4 text-sm" aria-label="Main navigation">
 		{#each navItems as item (item.href)}
 			<a
-				href={resolve(item.href)}
+				href={item.href}
 				aria-current={isActive(item.href) ? 'page' : undefined}
 				class={isActive(item.href)
 					? 'text-foreground font-medium no-underline'
@@ -136,6 +134,7 @@
 			</a>
 		{/each}
 	</nav>
+	<CommandSearch />
 	<span class="spacer"></span>
 	{#if referencePage}<div class="reference-menu">
 			<DropdownMenu.Root>
@@ -154,7 +153,7 @@
 						{#each navItems as item (item.href)}<DropdownMenu.Item textValue={item.label}>
 								{#snippet child({ props })}<a
 										{...props}
-										href={resolve(item.href)}
+										href={item.href}
 										aria-current={isActive(item.href) ? 'page' : undefined}
 									>
 										{item.label}
@@ -194,7 +193,7 @@
 	style:display={prototypePage ? 'none' : undefined}
 >
 	<div class="footer-inner">
-		<a href={resolve('devices')} class="footer-brand" aria-label="MasterControl Functions Database">
+		<a href="/" class="footer-brand" aria-label="MasterControl Functions Database">
 			<img src={appIcon} alt="" width="24" height="24" />
 			<span class="footer-brand-name">
 				<strong>MasterControl</strong>
