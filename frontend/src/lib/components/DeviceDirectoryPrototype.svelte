@@ -356,9 +356,9 @@
 				</article>
 			{:else}<p class="empty" role="status">No devices match your search.</p>{/each}
 		</div>
-		<section class="global-row" aria-label="Legacy global Functions">
+		<section class="global-row" aria-label="Legacy Global Functions">
 			<div class="global-icon"><Globe size={19} /></div>
-			<div><strong>Legacy global Functions</strong><span>Shared across devices</span></div>
+			<div><strong>Legacy Global Functions</strong><span>Shared across devices</span></div>
 			<div class="global-counts">
 				<span>4 functions</span><span>12 parameters</span><span>3 criteria</span><span>
 					6 examples
@@ -366,7 +366,7 @@
 			</div>
 			<button
 				onclick={() => {
-					message = 'Legacy global Functions are not available in this demo.';
+					message = 'Legacy Global Functions are not available in this demo.';
 				}}
 				aria-label="Open global definitions"
 				title="Open global definitions"

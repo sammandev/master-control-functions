@@ -328,7 +328,7 @@
 	</div>
 	{#if global}
 		<div class="list-heading">
-			<span>Legacy global scope</span><span>Move these Functions to named Devices</span>
+			<span>Legacy Global scope</span><span>Move these Functions to named Devices</span>
 		</div>
 		<div class="device-grid">
 			<section class="device-tile global-tile" aria-label="Legacy Global Functions">

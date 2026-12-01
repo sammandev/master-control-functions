@@ -2,6 +2,7 @@
 	import { onMount, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { searchCatalog, type SearchResponse, type SearchHit } from '#lib/search.ts';
+	import { flattenGroups, nextIndex } from '#lib/search-navigation.ts';
 	import { Search, CornerDownLeft } from '@lucide/svelte';
 
 	let term = $state(''),
@@ -13,7 +14,7 @@
 	let controller: AbortController | undefined,
 		timer: ReturnType<typeof setTimeout> | undefined,
 		requestToken = 0;
-	const flat = $derived((result?.groups ?? []).flatMap((group) => group.items));
+	const flat = $derived(flattenGroups(result?.groups ?? []));
 	function schedule(value: string) {
 		clearTimeout(timer);
 		controller?.abort();
@@ -57,10 +58,10 @@
 			inputEl?.blur();
 		} else if (event.key === 'ArrowDown') {
 			event.preventDefault();
-			activeIndex = Math.min(activeIndex + 1, flat.length - 1);
+			activeIndex = nextIndex(activeIndex, 1, flat.length);
 		} else if (event.key === 'ArrowUp') {
 			event.preventDefault();
-			activeIndex = Math.max(activeIndex - 1, 0);
+			activeIndex = nextIndex(activeIndex, -1, flat.length);
 		} else if (event.key === 'Enter' && flat[activeIndex]) {
 			event.preventDefault();
 			void visit(flat[activeIndex]);
@@ -69,24 +70,20 @@
 	async function visit(hit: SearchHit) {
 		open = false;
 		term = '';
-		result = null; // eslint-disable-next-line svelte/no-navigation-without-resolve -- backend search hits carry exact deep links
+		result = null;
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- backend search hits carry exact deep links
 		await goto(hit.href);
 	}
 </script>
 
-<div
-	class="command-search"
-	role="combobox"
-	aria-expanded={open}
-	aria-haspopup="listbox"
-	aria-controls="catalog-search-results"
->
+<div class="command-search">
 	<Search size={15} />
 	<input
 		role="combobox"
 		aria-expanded={open}
 		aria-controls="catalog-search-results"
 		aria-autocomplete="list"
+		aria-haspopup="listbox"
 		bind:this={inputEl}
 		bind:value={term}
 		placeholder="Search catalog…"
