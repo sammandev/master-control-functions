@@ -3,8 +3,8 @@ import { ApiError, request } from './client';
 
 export { ApiError };
 
-// One composer form field: a link enriched with its definition's
-// constraints. resolved=false means the linked definition is missing.
+// One composer form field: an owned parameter or criterion with its
+// constraints. resolved=false means the Function-owned row is incomplete.
 export interface ComposeField {
 	name: string;
 	position: number | null;

@@ -19,7 +19,7 @@ describe('DevicePicker', () => {
 			onValueChange: vi.fn()
 		});
 
-		await page.getByRole('button', { name: 'Device: Global definitions' }).click();
+		await page.getByRole('button', { name: 'Device: Legacy global' }).click();
 		await expect.element(page.getByRole('option', { name: 'WIFI_TEST' })).toBeVisible();
 		expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/devices');
 	});
@@ -33,7 +33,7 @@ describe('DevicePicker', () => {
 			onValueChange: vi.fn()
 		});
 
-		const trigger = page.getByRole('button', { name: 'Device: Global definitions' });
+		const trigger = page.getByRole('button', { name: 'Device: Legacy global' });
 		await expect.element(trigger).toHaveAttribute('aria-invalid', 'true');
 		await expect.element(trigger).toHaveAttribute('aria-describedby', 'device-error');
 	});

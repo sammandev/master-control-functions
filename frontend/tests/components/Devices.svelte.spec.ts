@@ -50,7 +50,7 @@ it('requires exact text, resets after Cancel, and deletes a populated device', a
 	const remove = page.getByRole('button', { name: `Delete ${name}`, exact: true });
 	await expect.element(remove).toBeVisible();
 	await expect
-		.element(page.getByRole('region', { name: 'Global definitions' }).getByRole('button'))
+		.element(page.getByRole('region', { name: 'Legacy Global Functions' }).getByRole('button'))
 		.not.toBeInTheDocument();
 	await remove.click();
 	const dialog = page.getByRole('dialog', { name: `Delete ${name}?` });

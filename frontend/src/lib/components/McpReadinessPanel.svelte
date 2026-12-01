@@ -38,7 +38,6 @@
 	});
 	const fieldKeys: Record<string, (field: ReadinessField) => SortValue> = {
 		name: (field) => field.name,
-		definition: (field) => Number(field.has_definition),
 		audit: (field) => field.script_key_scope
 	};
 	function sortFields(kind: ScriptKey['kind'], column: string) {
@@ -153,12 +152,6 @@
 								dir={sorting.dir}
 								onclick={() => sortFields(kind, 'name')}
 							/><SortHead
-								label="Definition"
-								col="definition"
-								active={sorting.key}
-								dir={sorting.dir}
-								onclick={() => sortFields(kind, 'definition')}
-							/><SortHead
 								label="Script key audit"
 								col="audit"
 								active={sorting.key}
@@ -174,13 +167,6 @@
 									<code>{field.name}</code>{#if field.device_name}<span class="scope">
 											{field.device_name}
 										</span>{/if}
-								</td>
-								<td>
-									{#if field.has_definition}<Badge variant="outline">yes</Badge>{:else}<Badge
-											variant="warn"
-										>
-											missing
-										</Badge>{/if}
 								</td>
 								<td>
 									{#if field.script_key_scope}<Badge>{field.script_key_scope}</Badge>{:else}<span
