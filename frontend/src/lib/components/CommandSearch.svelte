@@ -143,7 +143,8 @@
 		display: flex;
 		align-items: center;
 		gap: 7px;
-		width: min(360px, 32vw);
+		width: 100%;
+		max-width: 560px;
 		height: 34px;
 		padding: 0 8px;
 		border: 1px solid var(--border);
@@ -246,9 +247,6 @@
 		font-size: 11px;
 	}
 	@media (max-width: 900px) {
-		.search-trigger {
-			width: 180px;
-		}
 		kbd {
 			display: none;
 		}
