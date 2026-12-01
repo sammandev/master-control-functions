@@ -62,9 +62,10 @@
 		saving = true;
 		errors = {};
 		try {
+			const positionText = String(form.position ?? '').trim();
 			await onSubmit({
 				name: form.name.trim(),
-				position: form.position.trim() ? Number(form.position) : null,
+				position: positionText ? Number(positionText) : null,
 				required: form.required,
 				description: form.description.trim(),
 				type: form.type,

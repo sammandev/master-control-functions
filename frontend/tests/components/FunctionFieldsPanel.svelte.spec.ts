@@ -7,7 +7,7 @@ const field = {
 	id: 11,
 	function_id: 7,
 	name: 'ANT',
-	position: 1,
+	position: 2,
 	required: true,
 	description: 'Antenna port',
 	type: 'int',
@@ -46,10 +46,11 @@ it('lists owned parameters and edits one in place', async () => {
 	await expect.element(page.getByText('Antenna port')).toBeVisible();
 	await page.getByRole('button', { name: 'Edit ANT' }).click();
 	await page.getByRole('textbox', { name: 'Description' }).fill('Edited antenna port');
+	await page.getByRole('spinbutton', { name: 'Position' }).fill('2');
 	await page.getByRole('button', { name: 'Save' }).click();
 	expect(JSON.parse(putBody)).toMatchObject({
 		name: 'ANT',
-		position: 1,
+		position: 2,
 		required: true,
 		description: 'Edited antenna port'
 	});
