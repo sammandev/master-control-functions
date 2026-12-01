@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { flattenGroups, nextIndex } from '../../src/lib/search-navigation';
+import { flattenGroups, nextIndex } from '../../src/lib/search-palette';
 import type { SearchHit } from '../../src/lib/search';
 
 const hit = (type: string, id: number | string): SearchHit => ({

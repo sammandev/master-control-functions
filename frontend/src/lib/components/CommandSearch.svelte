@@ -2,7 +2,7 @@
 	import { onMount, tick, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { searchCatalog, type SearchResponse, type SearchHit } from '#lib/search.ts';
-	import { flattenGroups, nextIndex } from '#lib/search-navigation.ts';
+	import { flattenGroups, nextIndex } from '#lib/search-palette.ts';
 	import Dialog from '#lib/components/ui/dialog.svelte';
 	import { Search, CornerDownLeft } from '@lucide/svelte';
 
