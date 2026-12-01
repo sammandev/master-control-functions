@@ -5,11 +5,20 @@
 	import { copyText } from '#lib/clipboard.ts';
 	import { getComposeFields, composeScript, type ComposeFields } from '#lib/compose.ts';
 	import { createFunctionExample } from '#lib/function-examples.ts';
+	import {
+		createSequence,
+		getSequence,
+		listSequences,
+		updateSequenceSteps,
+		type SequenceListItem,
+		type SequenceStepInput
+	} from '#lib/sequences.ts';
 	import Input from '#lib/components/ui/input.svelte';
 	import Textarea from '#lib/components/ui/textarea.svelte';
 	import Button from '#lib/components/ui/button.svelte';
 	import Badge from '#lib/components/ui/badge.svelte';
-	import { ClipboardCopy, Save } from '@lucide/svelte';
+	import Select from '#lib/components/ui/select.svelte';
+	import { ClipboardCopy, Save, ListPlus } from '@lucide/svelte';
 
 	let { fnId }: { fnId: number } = $props();
 	let meta = $state<ComposeFields | null>(null),
@@ -42,6 +51,8 @@
 			meta = await getComposeFields(fnId);
 			parameters = Object.fromEntries(meta.parameters.map((f) => [f.name, f.default_value]));
 			criteria = Object.fromEntries(meta.criteria.map((f) => [f.name, f.default_value]));
+			seqDevice = meta.function.interface;
+			void loadSequences();
 		} catch (e) {
 			error = formatApiError(e);
 		} finally {
@@ -96,6 +107,79 @@
 		await copyText(script);
 		toast.success('Script copied');
 	}
+
+	// Add-to-sequence keeps the composed values, not the rendered script: sequence
+	// emission revalidates them later, so even a currently invalid draft can be stored.
+	let sequences = $state<SequenceListItem[]>([]),
+		seqPick = $state('new'),
+		seqNewName = $state(''),
+		seqNewDesc = $state(''),
+		seqDevice = $state(''),
+		seqNote = $state(''),
+		seqSaving = $state(false);
+	const sequenceOptions = $derived([
+		{ value: 'new', label: 'New sequence' },
+		...sequences.map((sequence) => ({ value: String(sequence.id), label: sequence.name }))
+	]);
+	async function loadSequences() {
+		try {
+			const pageSize = 100;
+			const first = await listSequences({ page: 1, page_size: pageSize });
+			const items = [...first.items];
+			for (let page = 2; page <= Math.ceil(first.total / first.page_size); page++) {
+				items.push(...(await listSequences({ page, page_size: pageSize })).items);
+			}
+			sequences = items;
+		} catch {
+			sequences = [];
+		}
+	}
+	function stepFromForm(): SequenceStepInput {
+		if (!meta) throw new Error('Compose fields are not loaded yet.');
+		return {
+			function_source: meta.function.source,
+			function_interface: meta.function.interface,
+			function_name: meta.function.name,
+			parameters: { ...parameters },
+			criteria: { ...criteria },
+			timeout_ms: timeoutMs,
+			flow,
+			on_fail: onFail,
+			device_name: seqDevice,
+			note: seqNote
+		};
+	}
+	async function addToSequence() {
+		if (seqPick === 'new' && !seqNewName.trim()) {
+			toast.error('Name the new sequence first.');
+			return;
+		}
+		seqSaving = true;
+		try {
+			const step = stepFromForm();
+			if (seqPick === 'new') {
+				const created = await createSequence({
+					name: seqNewName.trim(),
+					description: seqNewDesc,
+					steps: [step]
+				});
+				toast.success(`Created sequence '${created.name}' with this step.`);
+				seqNewName = '';
+				seqNewDesc = '';
+			} else {
+				const id = Number(seqPick);
+				const current = await getSequence(id);
+				await updateSequenceSteps(id, [...current.steps, step]);
+				toast.success('Added as a new sequence step.');
+			}
+			await loadSequences();
+		} catch (e) {
+			toast.error(formatApiError(e));
+		} finally {
+			seqSaving = false;
+		}
+	}
+
 	async function saveExample() {
 		if (!script || composing) return;
 		saving = true;
@@ -181,6 +265,37 @@
 				</Button>
 			</div>
 		</div>
+		<section class="sequence-box">
+			<div class="sequence-head">
+				<h3>Add to sequence</h3>
+				<span>Store these values as an ordered execution step.</span>
+			</div>
+			<div class="sequence-grid">
+				<label>
+					Sequence<Select
+						bind:value={seqPick}
+						options={sequenceOptions}
+						ariaLabel="Choose sequence"
+					/>
+				</label>
+				{#if seqPick === 'new'}<label>
+						New sequence name<Input bind:value={seqNewName} placeholder="Sequence name" />
+					</label><label>
+						Description<Input bind:value={seqNewDesc} placeholder="Optional" />
+					</label>{/if}
+				<label>
+					Device<Input bind:value={seqDevice} placeholder="Execution device" />
+				</label><label>
+					Step note<Input bind:value={seqNote} placeholder="Optional note" />
+				</label>
+			</div>
+			<div class="sequence-actions">
+				<Button variant="outline" disabled={seqSaving} onclick={addToSequence}>
+					<ListPlus size={14} />
+					{seqSaving ? 'Adding…' : seqPick === 'new' ? 'Create sequence' : 'Append step'}
+				</Button>
+			</div>
+		</section>
 		<div class="save-example">
 			<label>
 				Meaning for saved example<Textarea
@@ -313,6 +428,40 @@
 		display: flex;
 		justify-content: end;
 	}
+	.sequence-box {
+		display: grid;
+		gap: 10px;
+		padding: 13px;
+		border: 1px solid var(--border);
+		border-radius: 12px;
+		background: var(--card);
+	}
+	.sequence-head {
+		display: flex;
+		justify-content: space-between;
+		gap: 10px;
+		align-items: baseline;
+	}
+	.sequence-head span {
+		color: var(--muted-foreground);
+		font-size: 11px;
+	}
+	.sequence-grid {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 10px;
+	}
+	.sequence-grid label {
+		display: grid;
+		gap: 5px;
+		color: var(--muted-foreground);
+		font-size: 11px;
+		font-weight: 700;
+	}
+	.sequence-actions {
+		display: flex;
+		justify-content: end;
+	}
 	.save-example {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) auto;
@@ -328,6 +477,40 @@
 	@media (max-width: 800px) {
 		.form-grid,
 		.fixed-grid,
+		.sequence-box {
+			display: grid;
+			gap: 10px;
+			padding: 13px;
+			border: 1px solid var(--border);
+			border-radius: 12px;
+			background: var(--card);
+		}
+		.sequence-head {
+			display: flex;
+			justify-content: space-between;
+			gap: 10px;
+			align-items: baseline;
+		}
+		.sequence-head span {
+			color: var(--muted-foreground);
+			font-size: 11px;
+		}
+		.sequence-grid {
+			display: grid;
+			grid-template-columns: repeat(3, minmax(0, 1fr));
+			gap: 10px;
+		}
+		.sequence-grid label {
+			display: grid;
+			gap: 5px;
+			color: var(--muted-foreground);
+			font-size: 11px;
+			font-weight: 700;
+		}
+		.sequence-actions {
+			display: flex;
+			justify-content: end;
+		}
 		.save-example {
 			grid-template-columns: 1fr;
 		}
