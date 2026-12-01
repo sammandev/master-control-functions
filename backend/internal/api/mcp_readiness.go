@@ -3,8 +3,8 @@ package api
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
+	"math"
 	"sort"
 	"strconv"
 	"strings"
@@ -31,42 +31,34 @@ func registerMCPRoutes(app *fiber.App, q *store.Queries) {
 
 type naturalKey struct{ source, iface, name string }
 
-type catalogDefinition struct {
-	Name, DeviceName, Type, Cardinality, ValuePattern, AllowedValues string
-}
-
-type catalogLink struct {
-	Name, FunctionSource, FunctionName, DeviceName string
-	Position                                       sql.NullInt64
-	Required                                       bool
-}
-
 // mcpCatalog is everything readiness needs, loaded once per request like the
-// MCP's own per-request snapshot.
+// MCP's own per-request snapshot. Fields and examples are keyed by the
+// owning Function's id; criteria use the structurally identical parameter
+// row type.
 type mcpCatalog struct {
-	functions  []store.Function
-	grammars   map[naturalKey]store.FunctionGrammar
-	audits     map[naturalKey][]store.ScriptKeyAudit
-	paramDefs  []catalogDefinition
-	critDefs   []catalogDefinition
-	paramLinks []catalogLink
-	critLinks  []catalogLink
-	examples   []store.Example
-	nameCounts map[[2]string]int
+	functions []store.Function
+	grammars  map[naturalKey]store.FunctionGrammar
+	audits    map[naturalKey][]store.ScriptKeyAudit
+	params    map[int64][]store.FunctionParameter
+	criteria  map[int64][]store.FunctionParameter
+	examples  map[int64][]store.FunctionExample
+}
+
+func newMCPCatalog() *mcpCatalog {
+	return &mcpCatalog{
+		grammars: map[naturalKey]store.FunctionGrammar{},
+		audits:   map[naturalKey][]store.ScriptKeyAudit{},
+		params:   map[int64][]store.FunctionParameter{},
+		criteria: map[int64][]store.FunctionParameter{},
+		examples: map[int64][]store.FunctionExample{},
+	}
 }
 
 func loadMCPCatalog(ctx context.Context, q *store.Queries) (*mcpCatalog, error) {
-	c := &mcpCatalog{
-		grammars:   map[naturalKey]store.FunctionGrammar{},
-		audits:     map[naturalKey][]store.ScriptKeyAudit{},
-		nameCounts: map[[2]string]int{},
-	}
+	c := newMCPCatalog()
 	var err error
 	if c.functions, err = q.ListAllFunctionsForReadiness(ctx); err != nil {
 		return nil, err
-	}
-	for _, f := range c.functions {
-		c.nameCounts[[2]string{f.Source, f.Name}]++
 	}
 	grammars, err := q.ListAllFunctionGrammars(ctx)
 	if err != nil {
@@ -83,53 +75,46 @@ func loadMCPCatalog(ctx context.Context, q *store.Queries) (*mcpCatalog, error) 
 		k := naturalKey{a.FunctionSource, a.FunctionInterface, a.FunctionName}
 		c.audits[k] = append(c.audits[k], a)
 	}
-	params, err := q.ListAllParameterDefinitionsForReadiness(ctx)
+	params, err := q.ListAllFunctionParameters(ctx)
 	if err != nil {
 		return nil, err
 	}
-	for _, d := range params {
-		c.paramDefs = append(c.paramDefs, catalogDefinition{d.Name, d.DeviceName, d.Type, d.Cardinality, d.ValuePattern, d.AllowedValues})
+	for _, r := range params {
+		c.params[r.FunctionID] = append(c.params[r.FunctionID], store.FunctionParameter{
+			ID: r.ID, FunctionID: r.FunctionID, Name: r.Name, Position: r.Position, Required: r.Required,
+			Description: r.Description, Type: r.Type, Unit: r.Unit, DefaultValue: r.DefaultValue,
+			AllowedValues: r.AllowedValues, Cardinality: r.Cardinality, ValuePattern: r.ValuePattern,
+			SourceFile: r.SourceFile, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+		})
 	}
-	criteria, err := q.ListAllCriteriaDefinitionsForReadiness(ctx)
+	criteria, err := q.ListAllFunctionCriteria(ctx)
 	if err != nil {
 		return nil, err
 	}
-	for _, d := range criteria {
-		c.critDefs = append(c.critDefs, catalogDefinition{d.Name, d.DeviceName, d.Type, d.Cardinality, d.ValuePattern, d.AllowedValues})
+	for _, r := range criteria {
+		c.criteria[r.FunctionID] = append(c.criteria[r.FunctionID], store.FunctionParameter{
+			ID: r.ID, FunctionID: r.FunctionID, Name: r.Name, Position: r.Position, Required: r.Required,
+			Description: r.Description, Type: r.Type, Unit: r.Unit, DefaultValue: r.DefaultValue,
+			AllowedValues: r.AllowedValues, Cardinality: r.Cardinality, ValuePattern: r.ValuePattern,
+			SourceFile: r.SourceFile, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+		})
 	}
-	paramLinks, err := q.ListAllParameterLinks(ctx)
+	examples, err := q.ListAllFunctionExamples(ctx)
 	if err != nil {
 		return nil, err
 	}
-	for _, l := range paramLinks {
-		c.paramLinks = append(c.paramLinks, catalogLink{l.Name, l.FunctionSource, l.FunctionName, l.DeviceName, l.Position, l.Required == 1})
-	}
-	critLinks, err := q.ListAllCriteriaLinks(ctx)
-	if err != nil {
-		return nil, err
-	}
-	for _, l := range critLinks {
-		c.critLinks = append(c.critLinks, catalogLink{l.Name, l.FunctionSource, l.FunctionName, l.DeviceName, l.Position, l.Required == 1})
-	}
-	if c.examples, err = q.ListAllExamples(ctx); err != nil {
-		return nil, err
+	for _, e := range examples {
+		c.examples[e.FunctionID] = append(c.examples[e.FunctionID], store.FunctionExample{
+			ID: e.ID, FunctionID: e.FunctionID, Script: e.Script, Meaning: e.Meaning,
+			CreatedAt: e.CreatedAt, UpdatedAt: e.UpdatedAt,
+		})
 	}
 	return c, nil
 }
 
-func loadFunctionMCPCatalog(ctx context.Context, q *store.Queries, f store.Function, scope string) (*mcpCatalog, error) {
+func loadFunctionMCPCatalog(ctx context.Context, q *store.Queries, f store.Function) (*mcpCatalog, error) {
 	key := naturalKey{f.Source, f.Interface, f.Name}
-	c := &mcpCatalog{
-		grammars: map[naturalKey]store.FunctionGrammar{},
-		audits:   map[naturalKey][]store.ScriptKeyAudit{},
-	}
-	count, err := q.CountFunctionsSharingNaturalName(ctx, store.CountFunctionsSharingNaturalNameParams{
-		Source: f.Source, Name: f.Name,
-	})
-	if err != nil {
-		return nil, err
-	}
-	c.nameCounts = map[[2]string]int{{f.Source, f.Name}: int(count)}
+	c := newMCPCatalog()
 	grammar, err := q.GetFunctionGrammar(ctx, store.GetFunctionGrammarParams{
 		FunctionSource: f.Source, FunctionInterface: f.Interface, FunctionName: f.Name,
 	})
@@ -145,75 +130,35 @@ func loadFunctionMCPCatalog(ctx context.Context, q *store.Queries, f store.Funct
 		return nil, err
 	}
 	c.audits[key] = audits
-
-	paramLinks, err := q.ListFunctionParameterLinksForReadiness(ctx, store.ListFunctionParameterLinksForReadinessParams{
-		FunctionSource: f.Source, FunctionName: f.Name,
-	})
+	if c.params[f.ID], err = q.ListFunctionParameters(ctx, f.ID); err != nil {
+		return nil, err
+	}
+	criteria, err := q.ListFunctionCriteria(ctx, f.ID)
 	if err != nil {
 		return nil, err
 	}
-	var paramNames []string
-	for _, l := range paramLinks {
-		if l.DeviceName == "" || strings.EqualFold(l.DeviceName, scope) {
-			c.paramLinks = append(c.paramLinks, catalogLink{l.Name, f.Source, f.Name, l.DeviceName, l.Position, l.Required == 1})
-			paramNames = append(paramNames, l.Name)
-		}
+	for _, r := range criteria {
+		c.criteria[f.ID] = append(c.criteria[f.ID], store.FunctionParameter(r))
 	}
-	if len(paramNames) > 0 {
-		namesJSON, _ := json.Marshal(paramNames)
-		params, err := q.ListParameterDefinitionsByNameForReadiness(ctx, string(namesJSON))
-		if err != nil {
-			return nil, err
-		}
-		for _, d := range params {
-			c.paramDefs = append(c.paramDefs, catalogDefinition{d.Name, d.DeviceName, d.Type, d.Cardinality, d.ValuePattern, d.AllowedValues})
-		}
-	}
-	critLinks, err := q.ListFunctionCriteriaLinksForReadiness(ctx, store.ListFunctionCriteriaLinksForReadinessParams{
-		FunctionSource: f.Source, FunctionName: f.Name,
-	})
-	if err != nil {
+	if c.examples[f.ID], err = q.ListFunctionExamples(ctx, store.ListFunctionExamplesParams{
+		FunctionID: f.ID, PageSize: math.MaxInt64, PageOffset: 0,
+	}); err != nil {
 		return nil, err
-	}
-	var critNames []string
-	for _, l := range critLinks {
-		if l.DeviceName == "" || strings.EqualFold(l.DeviceName, scope) {
-			c.critLinks = append(c.critLinks, catalogLink{l.Name, f.Source, f.Name, l.DeviceName, l.Position, l.Required == 1})
-			critNames = append(critNames, l.Name)
-		}
-	}
-	if len(critNames) > 0 {
-		namesJSON, _ := json.Marshal(critNames)
-		criteria, err := q.ListCriteriaDefinitionsByNameForReadiness(ctx, string(namesJSON))
-		if err != nil {
-			return nil, err
-		}
-		for _, d := range criteria {
-			c.critDefs = append(c.critDefs, catalogDefinition{d.Name, d.DeviceName, d.Type, d.Cardinality, d.ValuePattern, d.AllowedValues})
-		}
-	}
-	examples, err := q.ListFunctionExamplesForReadiness(ctx, store.ListFunctionExamplesForReadinessParams{
-		FunctionSource: f.Source, FunctionName: f.Name,
-	})
-	if err != nil {
-		return nil, err
-	}
-	for _, e := range examples {
-		c.examples = append(c.examples, store.Example{
-			ID: e.ID, FunctionSource: f.Source, FunctionName: f.Name, DeviceName: e.DeviceName, Script: e.Script,
-		})
 	}
 	return c, nil
 }
 
+// readinessField keeps the response shape the readiness panel reads. Owned
+// fields always carry their definition values and belong to the Function's
+// Device, so has_definition is always true and device_name is the
+// Function's interface.
 type readinessField struct {
-	Name        string `json:"name"`
-	DeviceName  string `json:"device_name"`
-	Required    bool   `json:"required"`
-	Definition  bool   `json:"has_definition"`
-	ScriptKey   string `json:"script_key_scope"`
-	definition  *catalogDefinition
-	positionKey sql.NullInt64
+	Name       string `json:"name"`
+	DeviceName string `json:"device_name"`
+	Required   bool   `json:"required"`
+	Definition bool   `json:"has_definition"`
+	ScriptKey  string `json:"script_key_scope"`
+	owned      store.FunctionParameter
 }
 
 type readinessMode struct {
@@ -244,21 +189,13 @@ type readinessReport struct {
 	Warnings   []scriptIssue    `json:"warnings"`
 }
 
-func readinessDevice(f store.Function, device string) string {
-	scope := normalizeDeviceName(device)
-	if scope == "" {
-		return f.Interface
-	}
-	return scope
-}
-
 // Readiness statuses: "ready" composes as a single script line, "bundle_ready"
 // only inside INI bundles, "not_ready" neither.
-func (c *mcpCatalog) readiness(f store.Function, scope string) readinessReport {
+func (c *mcpCatalog) readiness(f store.Function) readinessReport {
 	key := naturalKey{f.Source, f.Interface, f.Name}
 	report := readinessReport{
 		FunctionID: f.ID, Source: f.Source, Interface: f.Interface, Name: f.Name,
-		Device: scope, Warnings: []scriptIssue{},
+		Device: f.Interface, Warnings: []scriptIssue{},
 	}
 	var grammar *store.FunctionGrammar
 	if g, ok := c.grammars[key]; ok {
@@ -270,9 +207,8 @@ func (c *mcpCatalog) readiness(f store.Function, scope string) readinessReport {
 		audits[a.Kind+"\x00"+a.Name] = a.Scope
 	}
 
-	var resolution []scriptIssue
-	params := selectFields(c.paramLinks, c.paramDefs, f, scope, "params", &resolution)
-	criteria := selectFields(c.critLinks, c.critDefs, f, scope, "criteria", &resolution)
+	params := ownedFields(c.params[f.ID], f)
+	criteria := ownedFields(c.criteria[f.ID], f)
 	for i := range params {
 		params[i].ScriptKey = audits["parameter\x00"+params[i].Name]
 	}
@@ -282,8 +218,10 @@ func (c *mcpCatalog) readiness(f store.Function, scope string) readinessReport {
 	report.Parameters, report.Criteria = params, criteria
 
 	for _, bundle := range []bool{false, true} {
-		issues := append([]scriptIssue{}, resolution...)
-		issues = append(issues, supportIssues(f, grammar, params, criteria, bundle)...)
+		issues := supportIssues(f, grammar, params, criteria, bundle)
+		if issues == nil {
+			issues = []scriptIssue{}
+		}
 		mode := readinessMode{Ready: len(issues) == 0, Issues: issues}
 		if bundle {
 			report.Bundle = mode
@@ -300,19 +238,8 @@ func (c *mcpCatalog) readiness(f store.Function, scope string) readinessReport {
 		report.Status = "not_ready"
 	}
 
-	if n := c.nameCounts[[2]string{f.Source, f.Name}]; n > 1 {
-		report.Warnings = append(report.Warnings, scriptIssue{
-			Field: "function", Code: "ambiguous_function_key",
-			Message: strconv.Itoa(n) + " functions share source " + f.Source + " and name " + f.Name +
-				"; their links and examples apply to all of them",
-		})
-	}
 	convention := nullableConvention(f.Convention)
-	for _, e := range c.examples {
-		if e.FunctionSource != f.Source || e.FunctionName != f.Name ||
-			(e.DeviceName != "" && !strings.EqualFold(e.DeviceName, scope)) {
-			continue
-		}
+	for _, e := range c.examples[f.ID] {
 		for _, issue := range checkExampleAgainst(e.Script, exampleTarget{f.Source, f.Interface, f.Name, convention}) {
 			issue.Field = "examples." + strconv.FormatInt(e.ID, 10)
 			report.Warnings = append(report.Warnings, issue)
@@ -328,60 +255,18 @@ func nullableConvention(v sql.NullInt64) *int64 {
 	return &v.Int64
 }
 
-// selectFields mirrors script-audit-mcp lib.rs select_fields: device-scoped
-// links override global ones by name, definitions resolve exact device first,
-// then global.
-func selectFields(links []catalogLink, defs []catalogDefinition, f store.Function, scope, prefix string, issues *[]scriptIssue) []readinessField {
-	var global, scoped []catalogLink
-	for _, l := range links {
-		if l.FunctionSource != f.Source || l.FunctionName != f.Name {
-			continue
-		}
-		switch {
-		case l.DeviceName == "":
-			global = append(global, l)
-		case strings.EqualFold(l.DeviceName, scope):
-			scoped = append(scoped, l)
-		}
+// ownedFields lists a Function's own fields in composer order: position
+// (NULL positions last), then name. Names are unique within a Function, so
+// the MCP's duplicate-link and ambiguous-definition checks cannot fire.
+func ownedFields(rows []store.FunctionParameter, f store.Function) []readinessField {
+	fields := make([]readinessField, 0, len(rows))
+	for _, r := range rows {
+		fields = append(fields, readinessField{
+			Name: r.Name, DeviceName: f.Interface, Required: r.Required != 0, Definition: true, owned: r,
+		})
 	}
-	selected := map[string]catalogLink{}
-	for _, l := range append(global, scoped...) {
-		if previous, ok := selected[l.Name]; ok && strings.EqualFold(previous.DeviceName, l.DeviceName) {
-			*issues = append(*issues, scriptIssue{Field: prefix + "." + l.Name, Code: "duplicate_link",
-				Message: "duplicate link for " + l.Name})
-		}
-		selected[l.Name] = l
-	}
-	fields := make([]readinessField, 0, len(selected))
-	for _, l := range selected {
-		var exact, fallback []catalogDefinition
-		for _, d := range defs {
-			if d.Name != l.Name {
-				continue
-			}
-			if strings.EqualFold(d.DeviceName, l.DeviceName) {
-				exact = append(exact, d)
-			} else if d.DeviceName == "" {
-				fallback = append(fallback, d)
-			}
-		}
-		candidates := exact
-		if len(candidates) == 0 {
-			candidates = fallback
-		}
-		if len(candidates) > 1 {
-			*issues = append(*issues, scriptIssue{Field: prefix + "." + l.Name, Code: "ambiguous_definition",
-				Message: "ambiguous definition for " + l.Name})
-		}
-		field := readinessField{Name: l.Name, DeviceName: l.DeviceName, Required: l.Required, positionKey: l.Position}
-		if len(candidates) > 0 {
-			d := candidates[0]
-			field.definition, field.Definition = &d, true
-		}
-		fields = append(fields, field)
-	}
-	sort.Slice(fields, func(i, j int) bool {
-		a, b := fields[i].positionKey, fields[j].positionKey
+	sort.SliceStable(fields, func(i, j int) bool {
+		a, b := fields[i].owned.Position, fields[j].owned.Position
 		if a.Valid != b.Valid {
 			return a.Valid
 		}
@@ -427,11 +312,7 @@ func supportIssues(f store.Function, grammar *store.FunctionGrammar, params, cri
 			if !raw && !(field.ScriptKey == "line" || (bundle && field.ScriptKey == "bundle")) {
 				issues = append(issues, unsupported(key, "dictionary-to-script key mapping has not been audited"))
 			}
-			d := field.definition
-			if d == nil {
-				issues = append(issues, scriptIssue{key, "missing_definition", "linked definition is missing"})
-				continue
-			}
+			d := field.owned
 			if !validTypes[d.Type] {
 				issues = append(issues, scriptIssue{key, "unsupported_type", "unsupported type: " + d.Type})
 			}
@@ -470,12 +351,11 @@ func functionMCPReadiness(q *store.Queries) fiber.Handler {
 		if f.ID == 0 {
 			return err
 		}
-		scope := readinessDevice(f, c.Query("device"))
-		catalog, err := loadFunctionMCPCatalog(c.Context(), q, f, scope)
+		catalog, err := loadFunctionMCPCatalog(c.Context(), q, f)
 		if err != nil {
 			return serverError(c, "load catalog", err)
 		}
-		return c.JSON(catalog.readiness(f, scope))
+		return c.JSON(catalog.readiness(f))
 	}
 }
 
@@ -488,7 +368,7 @@ func mcpReadinessSummary(q *store.Queries) fiber.Handler {
 		items := make([]fiber.Map, 0, len(catalog.functions))
 		counts := map[string]int{"ready": 0, "bundle_ready": 0, "not_ready": 0}
 		for _, f := range catalog.functions {
-			r := catalog.readiness(f, f.Interface)
+			r := catalog.readiness(f)
 			counts[r.Status]++
 			encoding, scope := "", ""
 			if r.Grammar != nil {

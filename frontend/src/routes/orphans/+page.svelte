@@ -277,9 +277,9 @@
 {#if loadError}
 	<div class="banner-error" role="alert">
 		{loadError}{report ? ' Showing the last loaded report, which may be out of date.' : ''}
-		<Button variant="outline" onclick={() => load()}
-			><RefreshCw size={16} /> Retry orphan report</Button
-		>
+		<Button variant="outline" onclick={() => load()}>
+			<RefreshCw size={16} /> Retry orphan report
+		</Button>
 	</div>
 {/if}
 
@@ -407,9 +407,9 @@
 												Create missing {repairLabel(group.kind, row)}
 											</Button>
 											{#if missingTargets(group.kind, row).length > 1}
-												<span class="muted"
-													>Also needs a {missingLabel(group.kind, 'definition')}</span
-												>
+												<span class="muted">
+													Also needs a {missingLabel(group.kind, 'definition')}
+												</span>
 											{/if}
 										</div>
 									</TableCell>
@@ -537,8 +537,9 @@
 			</div>
 		{/if}
 		<div class="dialog-actions">
-			<Button variant="outline" type="button" disabled={saving} onclick={closeRepair}>Cancel</Button
-			>
+			<Button variant="outline" type="button" disabled={saving} onclick={closeRepair}>
+				Cancel
+			</Button>
 			<Button type="submit" disabled={saving}>
 				{saving ? 'Creating…' : 'Create and resolve'}
 			</Button>

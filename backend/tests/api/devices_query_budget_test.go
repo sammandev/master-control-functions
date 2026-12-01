@@ -48,9 +48,9 @@ func totalBufferBlocks(t *testing.T, planText string) int64 {
 }
 
 // TestDeviceScopesExplainBudget pins that GET /api/devices does not re-scan
-// the Functions and link tables once per Device: EXPLAIN (ANALYZE, BUFFERS)
+// the Functions and owned-row tables once per Device: EXPLAIN (ANALYZE, BUFFERS)
 // of the shipped query touches far fewer buffers than the old correlated
-// function_count subquery, which grew with devices × functions × links.
+// per-device count, which grew with devices × functions × rows.
 func TestDeviceScopesExplainBudget(t *testing.T) {
 	d, err := testdb.Open(t)
 	if err != nil {
@@ -68,17 +68,12 @@ func TestDeviceScopesExplainBudget(t *testing.T) {
 		FROM generate_series(1, $2) g`, devices, functions); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := d.Exec(`
-		INSERT INTO parameter_links (function_source, function_name, device_name, name, created_at, updated_at)
-		SELECT 'DLL', 'FN_' || g, 'DEV_' || ((g + 7) % $1), 'P_' || g, 't', 't'
-		FROM generate_series(1, $2) g`, devices, functions); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := d.Exec(`
-		INSERT INTO criteria_links (function_source, function_name, device_name, name, created_at, updated_at)
-		SELECT 'DLL', 'FN_' || g, 'DEV_' || ((g + 13) % $1), 'C_' || g, 't', 't'
-		FROM generate_series(1, $2) g`, devices, functions); err != nil {
-		t.Fatal(err)
+	for _, table := range []string{"function_parameters", "function_criteria"} {
+		if _, err := d.Exec(`
+			INSERT INTO ` + table + ` (function_id, name, created_at, updated_at)
+			SELECT id, 'F_' || id, 't', 't' FROM functions`); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if _, err := d.Exec(`ANALYZE`); err != nil {
 		t.Fatal(err)
@@ -137,12 +132,16 @@ func TestDeviceScopesExplainBudget(t *testing.T) {
 		if err := rows.Scan(&line); err != nil {
 			t.Fatal(err)
 		}
-		plan.WriteString(line + "\n")
+		plan.WriteString(line)
+		plan.WriteByte('\n')
 	}
 	rows.Close()
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
 
 	blocks := totalBufferBlocks(t, plan.String())
-	// The correlated plan probes the link indexes once per device ×
+	// The correlated plan probes the owned-row indexes once per device ×
 	// function (100 × 600 × 2 probes ≈ >100k blocks); the once-each plan
 	// stays under 5k.
 	if blocks > 5000 {

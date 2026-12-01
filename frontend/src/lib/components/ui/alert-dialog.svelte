@@ -39,13 +39,13 @@
 		<AlertDialog.Content
 			class="border-border bg-card fixed top-12 left-1/2 z-50 flex max-h-[calc(100dvh-6rem)] w-[calc(100%-2rem)] max-w-[440px] -translate-x-1/2 flex-col overflow-hidden rounded-lg border p-5 shadow-lg"
 		>
-			<AlertDialog.Title class="mb-2 text-base font-semibold"
-				>{dialogTitleCase(title)}</AlertDialog.Title
-			>
+			<AlertDialog.Title class="mb-2 text-base font-semibold">
+				{dialogTitleCase(title)}
+			</AlertDialog.Title>
 			{#if description}
-				<AlertDialog.Description class="text-muted-foreground text-[13px]"
-					>{description}</AlertDialog.Description
-				>
+				<AlertDialog.Description class="text-muted-foreground text-[13px]">
+					{description}
+				</AlertDialog.Description>
 			{/if}
 			<div class="alert-dialog-body min-h-0 flex-1 overflow-y-auto overscroll-contain">
 				{@render children?.()}

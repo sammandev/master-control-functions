@@ -24,15 +24,10 @@ func TestListEndpointsReturnEmptyPageForOversizedPage(t *testing.T) {
 		globalName  string
 	}{
 		{path: "/api/functions", total: 2},
-		{path: "/api/parameter-definitions", total: 4},
-		{path: "/api/criteria-definitions", total: 2},
 		{path: "/api/devices/WIFI_TEST/functions", total: 2},
 		{path: "/api/troubleshooting", total: 7},
-		{path: "/api/examples", total: 1},
 		{path: "/api/sequences", total: 1},
 		{path: "/api/sequences", querySuffix: "&sort=name", total: 1},
-		{path: "/api/devices/WIFI_TEST/parameters", total: 2, globalName: "GLOBAL_P"},
-		{path: "/api/devices/WIFI_TEST/criteria", total: 1, globalName: "GLOBAL_C"},
 	}
 	pages := []struct {
 		name     string

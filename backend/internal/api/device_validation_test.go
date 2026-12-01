@@ -18,7 +18,7 @@ func TestFunctionDeviceValidation(t *testing.T) {
 		{input: " wifi_test ", want: "WIFI_TEST"},
 	} {
 		body := functionBody{Source: "DLL", Interface: testCase.input, Name: "TEST"}
-		if fields := body.validate(); len(fields) != 0 {
+		if fields := body.validate(true); len(fields) != 0 {
 			t.Fatalf("interface %q: %v", testCase.input, fields)
 		}
 		if body.Interface != testCase.want {
@@ -27,8 +27,14 @@ func TestFunctionDeviceValidation(t *testing.T) {
 	}
 	for _, name := range []string{"GLOBAL", "_global", "BAD\x00NAME"} {
 		body := functionBody{Source: "DLL", Interface: name, Name: "TEST"}
-		if body.validate()["interface"] == "" {
+		if body.validate(true)["interface"] == "" {
 			t.Fatalf("invalid device %q accepted", name)
+		}
+	}
+	for _, blank := range []string{"", "   "} {
+		body := functionBody{Source: "DLL", Interface: blank, Name: "TEST"}
+		if got := body.validate(false)["interface"]; got != "is required" {
+			t.Fatalf("blank interface %q without allowance: %q, want \"is required\"", blank, got)
 		}
 	}
 }

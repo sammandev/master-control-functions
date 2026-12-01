@@ -8,108 +8,88 @@
 	import Dialog from './ui/dialog.svelte';
 	import Input from './ui/input.svelte';
 	import Select from './ui/select.svelte';
-	import Textarea from './ui/textarea.svelte';
 	import * as Tabs from './ui/tabs';
 	import { formatApiError } from '../client';
 	import {
 		createTroubleshootingCategory,
-		createTroubleshootingSeverity,
+		createTroubleshootingProject,
 		deleteTroubleshootingCategory,
-		deleteTroubleshootingSeverity,
+		deleteTroubleshootingProject,
 		reorderTroubleshootingCategory,
-		reorderTroubleshootingSeverity,
+		reorderTroubleshootingProject,
 		updateTroubleshootingCategory,
-		updateTroubleshootingSeverity,
+		updateTroubleshootingProject,
 		type TroubleshootingCategory,
-		type TroubleshootingSeverity
+		type TroubleshootingProject
 	} from '../troubleshooting-registry';
 
-	type Kind = 'category' | 'severity';
-	const labelKinds = ['category', 'severity'] as const;
+	type Kind = 'category' | 'project';
+	const labelKinds = ['category', 'project'] as const;
 
 	class EditableRow {
 		key: string;
 		label = $state('');
-		description = $state('');
 		sort_order = $state(0);
 		built_in = $state(false);
 		guide_count = $state(0);
 		busy = $state(false);
 		error = $state('');
 		displayName = $state('');
-		tone = $state('');
 		persistedLabel = '';
-		persistedDescription = '';
-		persistedTone = '';
 
-		constructor(item: TroubleshootingCategory | TroubleshootingSeverity) {
+		constructor(item: TroubleshootingCategory | TroubleshootingProject) {
 			this.key = item.key;
 			this.label = item.label;
-			this.description = item.description;
 			this.sort_order = item.sort_order;
 			this.built_in = item.built_in;
 			this.guide_count = item.guide_count;
 			this.displayName = item.label;
-			this.tone = 'tone' in item ? item.tone : '';
 			this.persistedLabel = item.label;
-			this.persistedDescription = item.description;
-			this.persistedTone = this.tone;
 		}
 
-		reconcile(item: TroubleshootingCategory | TroubleshootingSeverity) {
+		reconcile(item: TroubleshootingCategory | TroubleshootingProject) {
 			const labelIsDirty = this.label !== this.persistedLabel;
-			const descriptionIsDirty = this.description !== this.persistedDescription;
-			const toneIsDirty = this.tone !== this.persistedTone;
 			if (!labelIsDirty) this.label = item.label;
-			if (!descriptionIsDirty) this.description = item.description;
-			if (!toneIsDirty && 'tone' in item) this.tone = item.tone;
 			this.sort_order = item.sort_order;
 			this.built_in = item.built_in;
 			this.guide_count = item.guide_count;
 			this.displayName = item.label;
 			this.persistedLabel = item.label;
-			this.persistedDescription = item.description;
-			this.persistedTone = 'tone' in item ? item.tone : '';
 		}
 	}
 
 	type CategoryRow = InstanceType<typeof EditableRow>;
-	type SeverityRow = CategoryRow;
+	type ProjectRow = CategoryRow;
 	type DeleteTarget = { kind: Kind; row: CategoryRow };
-
-	const tones = ['destructive', 'warn', 'default', 'outline'].map((tone) => ({
-		value: tone,
-		label: tone
-	}));
 
 	let {
 		open,
 		categories,
-		severities,
+		projects,
 		onOpenChange,
 		onChanged
 	}: {
 		open: boolean;
 		categories: TroubleshootingCategory[];
-		severities: TroubleshootingSeverity[];
+		projects: TroubleshootingProject[];
 		onOpenChange: (open: boolean) => void;
 		onChanged: () => void | Promise<void>;
 	} = $props();
 
 	let tab = $state<Kind>('category');
 	let categoryRows = $state(untrack(() => categories.map((item) => new EditableRow(item))));
-	let severityRows = $state(untrack(() => severities.map((item) => new EditableRow(item))));
+	let projectRows = $state(untrack(() => projects.map((item) => new EditableRow(item))));
 	let reordering = $state<Kind | null>(null);
 	let deleteTarget = $state<DeleteTarget | null>(null);
 	let replacement = $state('');
 	let deleting = $state(false);
 	let deleteError = $state('');
-	let newLabels = $state({ category: '', severity: '' });
-	let addErrors = $state({ category: '', severity: '' });
+	let newLabels = $state({ category: '', project: '' });
+	let addErrors = $state({ category: '', project: '' });
 	let adding = $state<Kind | null>(null);
 	let blockDeleteClose = false;
 
-	function reconcileRows<T extends TroubleshootingCategory | TroubleshootingSeverity>(
+	function reconcileRows<T extends TroubleshootingCategory | TroubleshootingProject>(
 		current: EditableRow[],
 		items: T[]
 	) {
@@ -129,18 +109,18 @@
 	});
 
 	$effect(() => {
-		const nextSeverities = severities;
+		const nextProjects = projects;
 		untrack(() => {
-			severityRows = reconcileRows(severityRows, nextSeverities);
+			projectRows = reconcileRows(projectRows, nextProjects);
 		});
 	});
 
 	function kindLabel(kind: Kind) {
-		return kind === 'category' ? 'Category' : 'Severity';
+		return kind === 'category' ? 'Category' : 'Project';
 	}
 
-	function rowsFor(kind: Kind): (CategoryRow | SeverityRow)[] {
-		return kind === 'category' ? categoryRows : severityRows;
+	function rowsFor(kind: Kind): (CategoryRow | ProjectRow)[] {
+		return kind === 'category' ? categoryRows : projectRows;
 	}
 
 	function replacementOptions(target: DeleteTarget) {
@@ -167,8 +147,8 @@
 				const created = await createTroubleshootingCategory({ label });
 				categoryRows = [...categoryRows, new EditableRow(created)];
 			} else {
-				const created = await createTroubleshootingSeverity({ label, tone: 'outline' });
-				severityRows = [...severityRows, new EditableRow(created)];
+				const created = await createTroubleshootingProject({ label });
+				projectRows = [...projectRows, new EditableRow(created)];
 			}
 			newLabels[kind] = '';
 			await refreshAfterChange();
@@ -179,30 +159,26 @@
 		}
 	}
 
-	function saveBody(row: CategoryRow | SeverityRow, kind: Kind) {
-		const body = {
+	function saveBody(row: CategoryRow | ProjectRow) {
+		return {
 			label: row.label.trim(),
-			description: row.description?.trim() ?? '',
 			sort_order: row.sort_order
 		};
-		return kind === 'severity' ? { ...body, tone: (row as SeverityRow).tone } : body;
 	}
 
-	async function save(row: CategoryRow | SeverityRow, kind: Kind) {
+	async function save(row: CategoryRow | ProjectRow, kind: Kind) {
 		if (row.busy) return;
 		row.busy = true;
 		row.error = '';
 		let saved = false;
 		try {
-			const body = saveBody(row, kind);
+			const body = saveBody(row);
 			if (kind === 'category') {
 				await updateTroubleshootingCategory(row.key, body);
 			} else {
-				await updateTroubleshootingSeverity(row.key, body);
+				await updateTroubleshootingProject(row.key, body);
 			}
 			row.persistedLabel = body.label;
-			row.persistedDescription = body.description ?? '';
-			row.persistedTone = kind === 'severity' ? (row as SeverityRow).tone : '';
 			row.displayName = row.label.trim();
 			toast.success(`${kindLabel(kind)} saved`);
 			saved = true;
@@ -215,7 +191,7 @@
 		if (saved) await refreshAfterChange();
 	}
 
-	async function move(row: CategoryRow | SeverityRow, kind: Kind, direction: -1 | 1) {
+	async function move(row: CategoryRow | ProjectRow, kind: Kind, direction: -1 | 1) {
 		if (reordering) return;
 		const rows = rowsFor(kind).toSorted((a, b) => a.sort_order - b.sort_order);
 		const index = rows.findIndex((item) => item.key === row.key);
@@ -232,7 +208,7 @@
 			const result =
 				kind === 'category'
 					? await reorderTroubleshootingCategory(row.key, neighbor.key)
-					: await reorderTroubleshootingSeverity(row.key, neighbor.key);
+					: await reorderTroubleshootingProject(row.key, neighbor.key);
 			for (const item of result.items) {
 				const editable = rows.find((candidate) => candidate.key === item.key);
 				editable?.reconcile(item);
@@ -240,7 +216,7 @@
 			if (kind === 'category') {
 				categoryRows = categoryRows.toSorted((a, b) => a.sort_order - b.sort_order);
 			} else {
-				severityRows = severityRows.toSorted((a, b) => a.sort_order - b.sort_order);
+				projectRows = projectRows.toSorted((a, b) => a.sort_order - b.sort_order);
 			}
 			moved = true;
 		} catch (failure) {
@@ -254,7 +230,7 @@
 		if (moved) await refreshAfterChange();
 	}
 
-	function beginDelete(kind: Kind, row: CategoryRow | SeverityRow) {
+	function beginDelete(kind: Kind, row: CategoryRow | ProjectRow) {
 		deleteTarget = { kind, row };
 		replacement = '';
 		deleteError = '';
@@ -269,7 +245,10 @@
 
 	async function confirmDelete() {
 		if (deleting || !deleteTarget) return;
-		if (!replacement || replacement === deleteTarget.row.key) {
+		if (
+			deleteTarget.kind === 'category' &&
+			(!replacement || replacement === deleteTarget.row.key)
+		) {
 			deleteError = `Choose a different ${deleteTarget.kind}`;
 			blockDeleteClose = true;
 			return;
@@ -281,13 +260,13 @@
 			if (target.kind === 'category') {
 				await deleteTroubleshootingCategory(target.row.key, replacement);
 			} else {
-				await deleteTroubleshootingSeverity(target.row.key, replacement);
+				await deleteTroubleshootingProject(target.row.key);
 			}
 			toast.success(`${kindLabel(target.kind)} “${target.row.label}” deleted`);
 			if (target.kind === 'category') {
 				categoryRows = categoryRows.filter((item) => item.key !== target.row.key);
 			} else {
-				severityRows = severityRows.filter((item) => item.key !== target.row.key);
+				projectRows = projectRows.filter((item) => item.key !== target.row.key);
 			}
 			closeDelete(true);
 		} catch (failure) {
@@ -305,7 +284,7 @@
 	{open}
 	{onOpenChange}
 	title="Manage Labels"
-	description="Add and edit the categories and severities used on troubleshooting guides."
+	description="Add and edit the categories and projects used on troubleshooting guides."
 	class="max-w-[880px]"
 >
 	<Tabs.Root bind:value={tab} activationMode="automatic">
@@ -316,8 +295,8 @@
 			<Tabs.Trigger value="category">
 				Categories <span aria-hidden="true">({categoryRows.length})</span>
 			</Tabs.Trigger>
-			<Tabs.Trigger value="severity">
-				Severities <span aria-hidden="true">({severityRows.length})</span>
+			<Tabs.Trigger value="project">
+				Projects <span aria-hidden="true">({projectRows.length})</span>
 			</Tabs.Trigger>
 		</Tabs.List>
 
@@ -382,15 +361,6 @@
 											disabled={row.busy}
 										/>
 									</label>
-									<label class="grid gap-1 text-xs font-medium md:col-start-2 md:row-start-1">
-										<span>Description</span>
-										<Textarea
-											bind:value={row.description}
-											aria-label={`${row.displayName} description`}
-											disabled={row.busy}
-											class="min-h-8 resize-y py-1.5"
-										/>
-									</label>
 									<div class="flex items-start gap-1 md:col-start-3 md:row-start-1">
 										<Button
 											variant="outline"
@@ -414,19 +384,6 @@
 								</div>
 
 								<div class="mt-3 flex flex-wrap items-end justify-between gap-3">
-									<div class="flex flex-wrap items-end gap-3">
-										{#if kind === 'severity'}
-											<label class="grid min-w-36 gap-1 text-xs font-medium">
-												<span>Tone</span>
-												<Select
-													bind:value={(row as SeverityRow).tone}
-													options={tones}
-													ariaLabel={`Tone: ${(row as SeverityRow).tone}`}
-													disabled={row.busy}
-												/>
-											</label>
-										{/if}
-									</div>
 									<div class="flex items-center gap-2">
 										<Button
 											variant="outline"
@@ -456,7 +413,7 @@
 						</section>
 					{:else}
 						<p class="text-muted-foreground p-3 text-sm">
-							No {kind === 'category' ? 'categories' : 'severities'} yet. Add a label to get started.
+							No {kind === 'category' ? 'categories' : 'projects'} yet. Add a label to get started.
 						</p>
 					{/each}
 				</div>
@@ -477,20 +434,22 @@
 			closeDelete();
 		}}
 		title={`Delete ${deleteTarget.row.label}?`}
-		description={`${deleteTarget.row.guide_count} ${deleteTarget.row.guide_count === 1 ? 'guide uses' : 'guides use'} this ${deleteTarget.kind}. Select a replacement to use before permanently deleting the label.`}
+		description={deleteTarget.kind === 'category'
+			? `${deleteTarget.row.guide_count} guides use this category. Select a replacement before deleting it.`
+			: `${deleteTarget.row.guide_count} guides use this project. Deleting it removes their project assignment.`}
 		confirmLabel={`Delete ${deleteTarget.kind}`}
 		onConfirm={confirmDelete}
 	>
-		<div class="mt-4 grid gap-1 text-sm">
-			<span class="font-medium">Reassign guides to</span>
-			<Select
-				bind:value={replacement}
-				options={replacementOptions(deleteTarget)}
-				ariaLabel={`Choose replacement ${deleteTarget.kind}`}
-				required
-				placeholder="Select replacement…"
-			/>
-		</div>
+		{#if deleteTarget.kind === 'category'}<div class="mt-4 grid gap-1 text-sm">
+				<span class="font-medium">Reassign guides to</span>
+				<Select
+					bind:value={replacement}
+					options={replacementOptions(deleteTarget)}
+					ariaLabel={`Choose replacement ${deleteTarget.kind}`}
+					required
+					placeholder="Select replacement…"
+				/>
+			</div>{/if}
 		{#if deleteError}<p role="alert" class="text-destructive mt-3 text-sm">{deleteError}</p>{/if}
 	</AlertDialog>
 {/if}

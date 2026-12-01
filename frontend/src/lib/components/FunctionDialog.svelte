@@ -160,8 +160,9 @@
 					id="f-description"
 					rows={4}
 					bind:value={form.description}
-				/>{#if fieldErrors.description}<span class="field-error">{fieldErrors.description}</span
-					>{/if}
+				/>{#if fieldErrors.description}<span class="field-error">
+						{fieldErrors.description}
+					</span>{/if}
 			</div>
 			<div class="field">
 				<Label for="f-convention">Convention</Label><Input
@@ -184,23 +185,25 @@
 				<Label for="f-role">Execution role</Label><Input
 					id="f-role"
 					bind:value={form.execution_role}
-				/>{#if fieldErrors.execution_role}<span class="field-error"
-						>{fieldErrors.execution_role}</span
-					>{/if}
+				/>{#if fieldErrors.execution_role}<span class="field-error">
+						{fieldErrors.execution_role}
+					</span>{/if}
 			</div>
 			<div class="field">
 				<Label for="f-phase">Execution phase</Label><Input
 					id="f-phase"
 					bind:value={form.execution_phase}
-				/>{#if fieldErrors.execution_phase}<span class="field-error"
-						>{fieldErrors.execution_phase}</span
-					>{/if}
+				/>{#if fieldErrors.execution_phase}<span class="field-error">
+						{fieldErrors.execution_phase}
+					</span>{/if}
 			</div>
 			<div class="dialog-actions">
 				<Button variant="outline" disabled={saving} onclick={onClose}>Cancel</Button><Button
 					type="submit"
-					disabled={saving}>{saving ? 'Saving...' : 'Save'}</Button
+					disabled={saving}
 				>
+					{saving ? 'Saving...' : 'Save'}
+				</Button>
 			</div>
 		</form>
 	</Dialog>

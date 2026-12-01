@@ -39,15 +39,15 @@
 
 {#if dev}
 	<nav class="switcher" aria-label="Prototype layouts">
-		<button onclick={() => cycle(-1)} aria-label="Previous layout" title="Previous layout"
-			><ChevronLeft size={18} /></button
-		>
+		<button onclick={() => cycle(-1)} aria-label="Previous layout" title="Previous layout">
+			<ChevronLeft size={18} />
+		</button>
 		<div aria-live="polite">
 			<span>PROTOTYPE</span><strong>{variants[index].key} / {variants[index].name}</strong>
 		</div>
-		<button onclick={() => cycle(1)} aria-label="Next layout" title="Next layout"
-			><ChevronRight size={18} /></button
-		>
+		<button onclick={() => cycle(1)} aria-label="Next layout" title="Next layout">
+			<ChevronRight size={18} />
+		</button>
 	</nav>
 {/if}
 

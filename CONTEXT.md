@@ -57,13 +57,16 @@ Regenerating the complete six-sheet workbook from the application database in th
 _Avoid_: dump
 
 **Troubleshooting category**:
-A managed classification for the testing or operating stage where a troubleshooting guide applies. Guides reference a stable key; labels and descriptions may be renamed.
+A managed classification for the testing or operating stage where a troubleshooting guide applies. Guides reference a stable key; labels may be renamed.
 
-**Troubleshooting severity**:
-A managed urgency classification for a troubleshooting guide. It has a stable key, editable label, display tone, and sort order.
+**Troubleshooting project**:
+A managed project label that can be assigned to any number of troubleshooting guides. A guide can belong to multiple projects.
+
+**Troubleshooting group**:
+The guides sharing the same Device, Function name and troubleshooting category, including Global Devices and unassigned Function names.
 
 **Taxonomy reassignment**:
-An atomic operation that moves all guides from one custom troubleshooting category or severity to a replacement value, then deletes the source value.
+An atomic operation that moves all guides from one custom troubleshooting category to a replacement category, then deletes the source category. Deleting a project removes its assignments without deleting guides.
 
 ### Sequences
 

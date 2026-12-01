@@ -204,14 +204,16 @@
 				bind:value={form.allowed_values}
 				placeholder="&#123;20,40,80&#125;"
 			/>
-			{#if fieldErrors.allowed_values}<span class="field-error">{fieldErrors.allowed_values}</span
-				>{/if}
+			{#if fieldErrors.allowed_values}<span class="field-error">
+					{fieldErrors.allowed_values}
+				</span>{/if}
 		</div>
 		<div class="field">
 			<Label for="d-default">Default value</Label>
 			<Textarea id="d-default" rows={2} bind:value={form.default_value} />
-			{#if fieldErrors.default_value}<span class="field-error">{fieldErrors.default_value}</span
-				>{/if}
+			{#if fieldErrors.default_value}<span class="field-error">
+					{fieldErrors.default_value}
+				</span>{/if}
 		</div>
 		<div class="field">
 			<Label for="d-cardinality">Cardinality</Label>
@@ -229,8 +231,9 @@
 		<div class="field field-wide">
 			<Label for="d-pattern">Value pattern</Label>
 			<Textarea id="d-pattern" rows={3} bind:value={form.value_pattern} />
-			{#if fieldErrors.value_pattern}<span class="field-error">{fieldErrors.value_pattern}</span
-				>{/if}
+			{#if fieldErrors.value_pattern}<span class="field-error">
+					{fieldErrors.value_pattern}
+				</span>{/if}
 		</div>
 		<div class="field">
 			<div class="flex min-h-10 items-center gap-3">

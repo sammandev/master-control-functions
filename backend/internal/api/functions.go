@@ -110,8 +110,11 @@ type functionBody struct {
 	ExecutionPhase *string `json:"execution_phase"`
 }
 
-// validate returns field-level messages; an empty map means valid.
-func (b *functionBody) validate() map[string]string {
+// validate returns field-level messages; an empty map means valid. Every
+// Function belongs to a Device, so a blank interface is accepted only when
+// allowBlankInterface is set: an update of a Global Function that keeps it
+// Global (legacy rows awaiting review).
+func (b *functionBody) validate(allowBlankInterface bool) map[string]string {
 	fields := map[string]string{}
 	b.Source = strings.TrimSpace(b.Source)
 	b.Interface = normalizeDeviceName(b.Interface)
@@ -121,7 +124,9 @@ func (b *functionBody) validate() map[string]string {
 	} else if !validSources[b.Source] {
 		fields["source"] = "must be BUILT-IN or DLL"
 	}
-	if problem := validateDeviceName(b.Interface); problem != "" {
+	if b.Interface == "" && !allowBlankInterface {
+		fields["interface"] = "is required"
+	} else if problem := validateDeviceName(b.Interface); problem != "" {
 		fields["interface"] = problem
 	}
 	if b.Name == "" {
@@ -176,7 +181,7 @@ func createFunction(q *store.Queries) fiber.Handler {
 		if err := c.Bind().Body(&b); err != nil {
 			return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "invalid JSON body"})
 		}
-		if fields := b.validate(); len(fields) > 0 {
+		if fields := b.validate(false); len(fields) > 0 {
 			return validationError(c, fields)
 		}
 		now := time.Now().UTC().Format(time.RFC3339)
@@ -269,8 +274,6 @@ func (lq listQuery) offset() int64 {
 	}
 	return pageIndex * lq.pageSize
 }
-
-
 
 func (lq *listQuery) storeParams() store.ListFunctionsParams {
 	return store.ListFunctionsParams{
@@ -397,18 +400,19 @@ func updateFunction(q *store.Queries, d *sql.DB) fiber.Handler {
 		if err := c.Bind().Body(&b); err != nil {
 			return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "invalid JSON body"})
 		}
-		if fields := b.validate(); len(fields) > 0 {
-			return validationError(c, fields)
-		}
 
 		current, err := q.GetFunction(c.Context(), id)
 		if err != nil {
 			return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "function not found"})
 		}
+		if fields := b.validate(current.Interface == ""); len(fields) > 0 {
+			return validationError(c, fields)
+		}
 
 		now := time.Now().UTC().Format(time.RFC3339)
-		associationKeyChanged := b.Source != current.Source || b.Name != current.Name
-		keyChanged := associationKeyChanged || b.Interface != current.Interface
+		// Owned Parameters, Criteria and Examples follow the Function's id,
+		// so a key change only rekeys the natural-key grammar and audits.
+		keyChanged := b.Source != current.Source || b.Name != current.Name || b.Interface != current.Interface
 		// Key change + field update are two writes: run them in one
 		// transaction so a mid-way failure can't leave a half-updated row.
 		var f store.Function
@@ -450,27 +454,6 @@ func updateFunction(q *store.Queries, d *sql.DB) fiber.Handler {
 				}
 				if err := tq.RenameScriptKeyAudits(c.Context(), store.RenameScriptKeyAuditsParams(rename)); err != nil {
 					return err
-				}
-				if associationKeyChanged {
-					shared, err := tq.FunctionNaturalKeyExists(c.Context(), store.FunctionNaturalKeyExistsParams{
-						Source: current.Source, Name: current.Name,
-					})
-					if err != nil {
-						return err
-					}
-					associations := store.RekeyFunctionParameterLinksParams{
-						OldSource: current.Source, OldName: current.Name,
-						NewSource: b.Source, NewName: b.Name, UpdatedAt: now, KeepOld: shared,
-					}
-					if err := tq.RekeyFunctionParameterLinks(c.Context(), associations); err != nil {
-						return err
-					}
-					if err := tq.RekeyFunctionCriteriaLinks(c.Context(), store.RekeyFunctionCriteriaLinksParams(associations)); err != nil {
-						return err
-					}
-					if err := tq.RekeyFunctionExamples(c.Context(), store.RekeyFunctionExamplesParams(associations)); err != nil {
-						return err
-					}
 				}
 			}
 			f, err = tq.UpdateFunction(c.Context(), store.UpdateFunctionParams{

@@ -148,8 +148,8 @@
 			<div class="table-scroll">
 				<table>
 					<thead>
-						<tr
-							><SortHead
+						<tr>
+							<SortHead
 								label="Key"
 								col="name"
 								active={sorting.key}
@@ -167,40 +167,48 @@
 								active={sorting.key}
 								dir={sorting.dir}
 								onclick={() => sortFields(kind, 'audit')}
-							/><th>Actions</th></tr
-						>
+							/><th>Actions</th>
+						</tr>
 					</thead>
 					<tbody>
 						{#each rows as field (field.name)}
 							<tr>
-								<td
-									><code>{field.name}</code>{#if field.device_name}<span class="scope"
-											>{field.device_name}</span
-										>{/if}</td
-								>
-								<td
-									>{#if field.has_definition}<Badge variant="outline">yes</Badge>{:else}<Badge
-											variant="warn">missing</Badge
-										>{/if}</td
-								>
-								<td
-									>{#if field.script_key_scope}<Badge>{field.script_key_scope}</Badge>{:else}<span
-											class="muted">not audited</span
-										>{/if}</td
-								>
+								<td>
+									<code>{field.name}</code>{#if field.device_name}<span class="scope">
+											{field.device_name}
+										</span>{/if}
+								</td>
+								<td>
+									{#if field.has_definition}<Badge variant="outline">yes</Badge>{:else}<Badge
+											variant="warn"
+										>
+											missing
+										</Badge>{/if}
+								</td>
+								<td>
+									{#if field.script_key_scope}<Badge>{field.script_key_scope}</Badge>{:else}<span
+											class="muted"
+										>
+											not audited
+										</span>{/if}
+								</td>
 								<td>
 									{#if report?.grammar?.encoding === 'named'}
 										<div class="row-actions">
 											<Button
 												size="sm"
 												variant="outline"
-												onclick={() => auditKey(kind, field, 'line')}>Line</Button
+												onclick={() => auditKey(kind, field, 'line')}
 											>
+												Line
+											</Button>
 											<Button
 												size="sm"
 												variant="outline"
-												onclick={() => auditKey(kind, field, 'bundle')}>Bundle</Button
+												onclick={() => auditKey(kind, field, 'bundle')}
 											>
+												Bundle
+											</Button>
 											{#if field.script_key_scope}
 												<Button
 													size="sm"
@@ -209,8 +217,10 @@
 														run(
 															() => deleteScriptKey(fnId, kind, field.name),
 															`${field.name} audit removed`
-														)}>Remove</Button
+														)}
 												>
+													Remove
+												</Button>
 											{/if}
 										</div>
 									{:else}<span class="muted">Named grammar required</span>{/if}
@@ -238,17 +248,17 @@
 			Audited by
 			<Input bind:value={auditor} placeholder="Your name" aria-label="Audited by" />
 		</label>
-		<Button variant="outline" onclick={load} disabled={loading}
-			><RefreshCw data-icon="inline-start" class={loading ? 'animate-spin' : ''} />
-			{loading ? 'Checking…' : 'Check'}</Button
-		>
+		<Button variant="outline" onclick={load} disabled={loading}>
+			<RefreshCw data-icon="inline-start" class={loading ? 'animate-spin' : ''} />
+			{loading ? 'Checking…' : 'Check'}
+		</Button>
 	</div>
 
 	{#if error}
 		<div class="banner-error" role="alert">
-			{error}<Button variant="outline" size="sm" onclick={load}
-				><RefreshCw data-icon="inline-start" /> Retry</Button
-			>
+			{error}<Button variant="outline" size="sm" onclick={load}>
+				<RefreshCw data-icon="inline-start" /> Retry
+			</Button>
 		</div>
 	{:else if report}
 		<div class="status" aria-live="polite">
@@ -271,8 +281,8 @@
 				Raw needs convention 1; named needs convention 2.
 			</p>
 			<div class="grammar-fields">
-				<label
-					>Encoding
+				<label>
+					Encoding
 					<Select
 						ariaLabel="Encoding"
 						value={encoding}
@@ -283,8 +293,8 @@
 						onchange={(value) => (encoding = value as 'raw' | 'named')}
 					/>
 				</label>
-				<label
-					>Scope
+				<label>
+					Scope
 					<Select
 						ariaLabel="Scope"
 						value={scope}
@@ -301,8 +311,10 @@
 				{#if report.grammar}
 					<Button
 						variant="outline"
-						onclick={() => run(() => deleteGrammar(fnId), 'Grammar removed')}>Remove grammar</Button
+						onclick={() => run(() => deleteGrammar(fnId), 'Grammar removed')}
 					>
+						Remove grammar
+					</Button>
 				{/if}
 				<Button type="submit">Save grammar</Button>
 			</div>

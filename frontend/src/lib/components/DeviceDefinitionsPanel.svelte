@@ -50,9 +50,9 @@
 		{#if section.error}
 			<div class="px-4">
 				<div class="banner-error" role="alert">
-					{section.error}<Button size="sm" variant="outline" onclick={() => section.load()}
-						><RefreshCw size={16} /> Retry {section.kind}</Button
-					>
+					{section.error}<Button size="sm" variant="outline" onclick={() => section.load()}>
+						<RefreshCw size={16} /> Retry {section.kind}
+					</Button>
 				</div>
 			</div>
 		{/if}
@@ -74,9 +74,7 @@
 						placeholder="Search name, type or value"
 					/>
 				</div>
-				<Button onclick={onadd}
-					><Plus data-icon="inline-start" /> Add {noun} definition</Button
-				>
+				<Button onclick={onadd}><Plus data-icon="inline-start" /> Add {noun} definition</Button>
 			</div>
 		</div>
 		<h3 class="group-heading">
@@ -136,15 +134,17 @@
 						data-selected={section.selected?.id === d.id}
 						onclick={(event) => selectDefinitionFromRow(event, d.id)}
 					>
-						<TableCell class="font-medium"
-							><button
+						<TableCell class="font-medium">
+							<button
 								class="definition-choice focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none"
 								aria-label={`Inspect ${d.name} (${d.device_name || 'Global'})`}
 								onclick={() => {
 									void section.selectDefinition(d.id);
-								}}>{d.name}</button
-							></TableCell
-						>
+								}}
+							>
+								{d.name}
+							</button>
+						</TableCell>
 						<TableCell><Badge>{d.type}</Badge></TableCell>
 						<TableCell>{d.cardinality}</TableCell>
 						<TableCell class="font-mono text-xs">{d.allowed_values}</TableCell>
@@ -222,15 +222,17 @@
 							data-selected={section.selected?.id === d.id}
 							onclick={(event) => selectDefinitionFromRow(event, d.id)}
 						>
-							<TableCell class="font-medium"
-								><button
+							<TableCell class="font-medium">
+								<button
 									class="definition-choice focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none"
 									aria-label={`Inspect ${d.name} (${d.device_name || 'Global'})`}
 									onclick={() => {
 										void section.selectDefinition(d.id);
-									}}>{d.name}</button
-								></TableCell
-							>
+									}}
+								>
+									{d.name}
+								</button>
+							</TableCell>
 							<TableCell><Badge>{d.type}</Badge></TableCell>
 							<TableCell>{d.cardinality}</TableCell>
 							<TableCell class="font-mono text-xs">{d.allowed_values}</TableCell>
@@ -262,7 +264,6 @@
 			</p>{/if}
 	</div>
 </div>
-
 
 <style>
 	.definition-browser {

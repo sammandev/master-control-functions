@@ -1,15 +1,15 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import {
 	createTroubleshootingCategory,
-	createTroubleshootingSeverity,
+	createTroubleshootingProject,
 	deleteTroubleshootingCategory,
-	deleteTroubleshootingSeverity,
+	deleteTroubleshootingProject,
 	listTroubleshootingCategories,
-	listTroubleshootingSeverities,
+	listTroubleshootingProjects,
 	reorderTroubleshootingCategory,
-	reorderTroubleshootingSeverity,
+	reorderTroubleshootingProject,
 	updateTroubleshootingCategory,
-	updateTroubleshootingSeverity
+	updateTroubleshootingProject
 } from '../../src/lib/troubleshooting-registry';
 
 function mockJsonResponse(body: unknown, status = 200) {
@@ -26,6 +26,15 @@ function mockJsonResponse(body: unknown, status = 200) {
 
 afterEach(() => vi.unstubAllGlobals());
 
+test('deletes a project without a reassignment query', async () => {
+	const fetchMock = vi.fn(async () => new Response(null, { status: 204 }));
+	vi.stubGlobal('fetch', fetchMock);
+	await deleteTroubleshootingProject('Project/Alpha');
+	expect(fetchMock).toHaveBeenCalledWith('/api/troubleshooting/projects/Project%2FAlpha', {
+		method: 'DELETE'
+	});
+});
+
 describe('troubleshooting category registry client', () => {
 	test('lists categories from the exact collection route', async () => {
 		const fetchMock = mockJsonResponse({ items: [], total: 0 });
@@ -35,7 +44,7 @@ describe('troubleshooting category registry client', () => {
 	});
 
 	test('creates a category with the JSON body unchanged', async () => {
-		const input = { label: 'Line Setup', description: 'Station wiring' };
+		const input = { label: 'Line Setup' };
 		const fetchMock = mockJsonResponse({ key: 'line-setup', ...input });
 
 		await createTroubleshootingCategory(input);
@@ -47,7 +56,7 @@ describe('troubleshooting category registry client', () => {
 	});
 
 	test('updates a category using its case-preserved encoded key', async () => {
-		const input = { label: 'Line Setup', description: 'Updated', sort_order: 4 };
+		const input = { label: 'Line Setup', sort_order: 4 };
 		const fetchMock = mockJsonResponse({ key: 'Line Setup/Primary', ...input });
 
 		await updateTroubleshootingCategory('Line Setup/Primary', input);
@@ -84,66 +93,59 @@ describe('troubleshooting category registry client', () => {
 	});
 });
 
-describe('troubleshooting severity registry client', () => {
-	test('lists severities from the exact collection route', async () => {
+describe('troubleshooting project registry client', () => {
+	test('lists projects from the exact collection route', async () => {
 		const fetchMock = mockJsonResponse({ items: [], total: 0 });
 
-		await expect(listTroubleshootingSeverities()).resolves.toEqual({ items: [], total: 0 });
-		expect(fetchMock).toHaveBeenCalledWith('/api/troubleshooting/severities', undefined);
+		await expect(listTroubleshootingProjects()).resolves.toEqual({ items: [], total: 0 });
+		expect(fetchMock).toHaveBeenCalledWith('/api/troubleshooting/projects', undefined);
 	});
 
-	test('creates a severity with the JSON body unchanged', async () => {
-		const input = {
-			label: 'Needs Review',
-			description: 'Operator review required',
-			tone: 'warn'
-		};
+	test('creates a project with the JSON body unchanged', async () => {
+		const input = { label: 'Needs Review' };
 		const fetchMock = mockJsonResponse({ key: 'needs-review', ...input });
 
-		await createTroubleshootingSeverity(input);
-		expect(fetchMock).toHaveBeenCalledWith('/api/troubleshooting/severities', {
+		await createTroubleshootingProject(input);
+		expect(fetchMock).toHaveBeenCalledWith('/api/troubleshooting/projects', {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify(input)
 		});
 	});
 
-	test('updates a severity using its case-preserved encoded key', async () => {
+	test('updates a project using its case-preserved encoded key', async () => {
 		const input = {
 			label: 'Needs Review',
-			description: 'Updated',
-			sort_order: 5,
-			tone: 'outline'
+			sort_order: 5
 		};
 		const fetchMock = mockJsonResponse({ key: 'Review/Level', ...input });
 
-		await updateTroubleshootingSeverity('Review/Level', input);
-		expect(fetchMock).toHaveBeenCalledWith('/api/troubleshooting/severities/Review%2FLevel', {
+		await updateTroubleshootingProject('Review/Level', input);
+		expect(fetchMock).toHaveBeenCalledWith('/api/troubleshooting/projects/Review%2FLevel', {
 			method: 'PUT',
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify(input)
 		});
 	});
 
-	test('reorders a severity with a JSON request', async () => {
+	test('reorders a project with a JSON request', async () => {
 		const fetchMock = mockJsonResponse({ items: [] });
 
-		await reorderTroubleshootingSeverity('critical', 'high');
-		expect(fetchMock).toHaveBeenCalledWith('/api/troubleshooting/severities/reorder', {
+		await reorderTroubleshootingProject('critical', 'high');
+		expect(fetchMock).toHaveBeenCalledWith('/api/troubleshooting/projects/reorder', {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify({ key: 'critical', with_key: 'high' })
 		});
 	});
 
-	test('deletes a severity with encoded key and replacement query', async () => {
+	test('deletes a project with an encoded key', async () => {
 		const fetchMock = vi.fn(async () => new Response(null, { status: 204 }));
 		vi.stubGlobal('fetch', fetchMock);
 
-		await deleteTroubleshootingSeverity('Urgent/Now', 'review level');
-		expect(fetchMock).toHaveBeenCalledWith(
-			'/api/troubleshooting/severities/Urgent%2FNow?reassign_to=review%20level',
-			{ method: 'DELETE' }
-		);
+		await deleteTroubleshootingProject('Urgent/Now');
+		expect(fetchMock).toHaveBeenCalledWith('/api/troubleshooting/projects/Urgent%2FNow', {
+			method: 'DELETE'
+		});
 	});
 });

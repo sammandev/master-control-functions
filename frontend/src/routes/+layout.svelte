@@ -119,9 +119,9 @@
 >
 	<a href={resolve('devices')} class="brand text-foreground font-semibold no-underline">
 		<img src={appIcon} alt="" width="28" height="28" />
-		{#if referencePage}<span class="brand-name"
-				><strong>MasterControl</strong><small>Functions Database</small></span
-			>{:else}MasterControl Functions Database{/if}
+		{#if referencePage}<span class="brand-name">
+				<strong>MasterControl</strong><small>Functions Database</small>
+			</span>{:else}MasterControl Functions Database{/if}
 	</a>
 	<nav class="flex items-center gap-4 text-sm" aria-label="Main navigation">
 		{#each navItems as item (item.href)}
@@ -130,33 +130,39 @@
 				aria-current={isActive(item.href) ? 'page' : undefined}
 				class={isActive(item.href)
 					? 'text-foreground font-medium no-underline'
-					: 'text-muted-foreground hover:text-foreground no-underline'}>{item.label}</a
+					: 'text-muted-foreground hover:text-foreground no-underline'}
 			>
+				{item.label}
+			</a>
 		{/each}
 	</nav>
 	<span class="spacer"></span>
 	{#if referencePage}<div class="reference-menu">
-			<DropdownMenu.Root
-				><DropdownMenu.Trigger
-					>{#snippet child({ props })}<Button
+			<DropdownMenu.Root>
+				<DropdownMenu.Trigger>
+					{#snippet child({ props })}<Button
 							{...props}
 							variant="outline"
 							size="icon"
 							aria-label="Open navigation menu"
-							title="Open navigation menu"><Menu data-icon="inline-start" /></Button
-						>{/snippet}</DropdownMenu.Trigger
-				><DropdownMenu.Content align="end"
-					><DropdownMenu.Group aria-label="Main navigation"
-						>{#each navItems as item (item.href)}<DropdownMenu.Item textValue={item.label}
-								>{#snippet child({ props })}<a
+							title="Open navigation menu"
+						>
+							<Menu data-icon="inline-start" />
+						</Button>{/snippet}
+				</DropdownMenu.Trigger><DropdownMenu.Content align="end">
+					<DropdownMenu.Group aria-label="Main navigation">
+						{#each navItems as item (item.href)}<DropdownMenu.Item textValue={item.label}>
+								{#snippet child({ props })}<a
 										{...props}
 										href={resolve(item.href)}
-										aria-current={isActive(item.href) ? 'page' : undefined}>{item.label}</a
-									>{/snippet}</DropdownMenu.Item
-							>{/each}</DropdownMenu.Group
-					></DropdownMenu.Content
-				></DropdownMenu.Root
-			>
+										aria-current={isActive(item.href) ? 'page' : undefined}
+									>
+										{item.label}
+									</a>{/snippet}
+							</DropdownMenu.Item>{/each}
+					</DropdownMenu.Group>
+				</DropdownMenu.Content>
+			</DropdownMenu.Root>
 		</div>{/if}
 	<Button
 		variant="outline"

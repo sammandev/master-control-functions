@@ -148,12 +148,30 @@ func exportWorkbookBytes(t *testing.T, app *fiber.App) ([]byte, *http.Response) 
 	return []byte(b), resp
 }
 
+// extendedHeaders is the export's column layout per sheet.
+var extendedHeaders = map[string][]string{
+	"function_main": {"source", "interface", "name", "description", "convention", "category", "execution_role", "execution_phase"},
+	"parameter_main": {"name", "device_name", "description", "type", "unit", "default_value",
+		"allowed_values", "cardinality", "value_pattern", "required"},
+	"criteria_main": {"name", "device_name", "description", "type", "unit", "default_value",
+		"allowed_values", "cardinality", "value_pattern", "required"},
+	"function_parameter": {"name", "function_source", "device_name", "function_name", "source_file", "position", "required",
+		"function_interface", "description", "type", "unit", "default_value", "allowed_values", "cardinality", "value_pattern"},
+	"function_criteria": {"name", "function_source", "device_name", "function_name", "source_file", "position", "required",
+		"function_interface", "description", "type", "unit", "default_value", "allowed_values", "cardinality", "value_pattern"},
+	"example": {"function_source", "device_name", "function_name", "script", "meaning", "function_interface"},
+}
+
+var workbookSheets = []string{"function_main", "parameter_main", "criteria_main",
+	"function_parameter", "function_criteria", "example"}
+
 // TestExportRoundTripCellByCell: import the source workbook → export →
-// the exported file must carry the same sheet names, the same header
-// rows cell-by-cell, and the same (normalized) rows.
+// the exported file carries the six sheets under the extended headers,
+// the same Functions, one function_interface row per owned row and one
+// legacy-form row per pending review item.
 func TestExportRoundTripCellByCell(t *testing.T) {
 	app := newImportTestApp(t)
-	importFixture(t, app)
+	run := decodeRun(t, importFixture(t, app))
 
 	xlsx, resp := exportWorkbookBytes(t, app)
 	if resp.StatusCode != 200 {
@@ -166,6 +184,24 @@ func TestExportRoundTripCellByCell(t *testing.T) {
 		t.Fatalf("disposition: %s", got)
 	}
 
+	ef, err := excelize.OpenReader(bytes.NewReader(xlsx))
+	if err != nil {
+		t.Fatalf("open exported: %v", err)
+	}
+	defer ef.Close()
+	if got := ef.GetSheetList(); !reflect.DeepEqual(got, workbookSheets) {
+		t.Fatalf("sheet list: %v", got)
+	}
+	for _, sheet := range workbookSheets {
+		got, err := ef.GetRows(sheet)
+		if err != nil || len(got) == 0 {
+			t.Fatalf("exported sheet %s: %v", sheet, err)
+		}
+		if !reflect.DeepEqual(got[0], extendedHeaders[sheet]) {
+			t.Fatalf("%s header:\n got: %q\nwant: %q", sheet, got[0], extendedHeaders[sheet])
+		}
+	}
+
 	exported, err := importer.ParseWorkbook(bytes.NewReader(xlsx))
 	if err != nil {
 		t.Fatalf("parse exported: %v", err)
@@ -174,75 +210,48 @@ func TestExportRoundTripCellByCell(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parse source: %v", err)
 	}
-
-	// Headers and sheet names, cell-by-cell, straight from both files.
-	wantSheets := []string{"function_main", "parameter_main", "criteria_main",
-		"function_parameter", "function_criteria", "example"}
-	sf, err := excelize.OpenReader(bytes.NewReader(fixtureBytes(t)))
-	if err != nil {
-		t.Fatalf("open source: %v", err)
-	}
-	defer sf.Close()
-	ef, err := excelize.OpenReader(bytes.NewReader(xlsx))
-	if err != nil {
-		t.Fatalf("open exported: %v", err)
-	}
-	defer ef.Close()
-	if got := ef.GetSheetList(); !reflect.DeepEqual(got, wantSheets) {
-		t.Fatalf("sheet list: %v", got)
-	}
-	for _, sheet := range wantSheets {
-		want, err := sf.GetRows(sheet)
-		if err != nil || len(want) == 0 {
-			t.Fatalf("source sheet %s: %v", sheet, err)
-		}
-		got, err := ef.GetRows(sheet)
-		if err != nil || len(got) == 0 {
-			t.Fatalf("exported sheet %s: %v", sheet, err)
-		}
-		if sheet == "function_parameter" {
-			for index, header := range want[0] {
-				if header == "interface" {
-					want[0][index] = "device_name"
-				}
-			}
-			if len(got[0]) < 3 || got[0][2] != "device_name" {
-				t.Fatalf("parameter scope header: %q", got[0])
-			}
-		}
-		if !reflect.DeepEqual(got[0], want[0]) {
-			t.Fatalf("%s header:\n got: %q\nwant: %q", sheet, got[0], want[0])
-		}
-	}
-
-	// Row content: ParseWorkbook already applied the import normalizations
-	// (device-scope upper-case, phase typo, dropped unparseable numbers)
-	// and skipped unimportable rows — that parsed state IS the database
-	// state, so a faithful export re-parses to the same rows.
 	compareRows(t, "functions", source.Functions, exported.Functions,
 		func(i int, a, b importer.FunctionRow) {
 			t.Fatalf("functions[%d]:\n got: %+v\nwant: %+v", i, b, a)
 		})
-	compareRows(t, "parameters", source.Parameters, exported.Parameters,
-		func(i int, a, b importer.DefinitionRow) {
-			t.Fatalf("parameters[%d]:\n got: %+v\nwant: %+v", i, b, a)
-		})
-	compareRows(t, "criteria", source.Criteria, exported.Criteria,
-		func(i int, a, b importer.DefinitionRow) {
-			t.Fatalf("criteria[%d]:\n got: %+v\nwant: %+v", i, b, a)
-		})
-	compareRows(t, "parameter links", source.ParameterLinks, exported.ParameterLinks,
-		func(i int, a, b importer.LinkRow) {
-			t.Fatalf("parameter links[%d]:\n got: %+v\nwant: %+v", i, b, a)
-		})
-	compareRows(t, "criteria links", source.CriteriaLinks, exported.CriteriaLinks,
-		func(i int, a, b importer.LinkRow) {
-			t.Fatalf("criteria links[%d]:\n got: %+v\nwant: %+v", i, b, a)
-		})
-	compareRows(t, "examples", source.Examples, exported.Examples,
-		func(i int, a, b importer.ExampleRow) {
-			t.Fatalf("examples[%d]:\n got: %+v\nwant: %+v", i, b, a)
-		})
+	if !exported.Extended {
+		t.Fatal("export is not in the extended format")
+	}
+
+	owned := map[string]int{}
+	for _, rows := range [][]importer.LinkRow{exported.ParameterLinks, exported.CriteriaLinks} {
+		for _, l := range rows {
+			if l.Inline == nil {
+				t.Fatalf("exported link without inline definition values: %+v", l)
+			}
+		}
+	}
+	for _, l := range exported.ParameterLinks {
+		if l.FunctionInterface != "" {
+			owned["function_parameters"]++
+		}
+	}
+	for _, l := range exported.CriteriaLinks {
+		if l.FunctionInterface != "" {
+			owned["function_criteria"]++
+		}
+	}
+	for _, e := range exported.Examples {
+		if e.FunctionInterface != "" {
+			owned["function_examples"]++
+		}
+	}
+	for k, n := range owned {
+		if n != run.Counts[k] {
+			t.Fatalf("exported %s rows = %d, imported %d", k, n, run.Counts[k])
+		}
+	}
+	review := len(exported.Parameters) + len(exported.Criteria) +
+		len(exported.ParameterLinks) + len(exported.CriteriaLinks) + len(exported.Examples) -
+		run.Counts["function_parameters"] - run.Counts["function_criteria"] - run.Counts["function_examples"]
+	if review != run.Counts["review_items"] {
+		t.Fatalf("exported review rows = %d, imported review items %d", review, run.Counts["review_items"])
+	}
 
 	// The exported file carries normalized values: parsing it again must
 	// produce no new normalizations and no skipped rows.
@@ -265,9 +274,6 @@ func compareRows[T any](t *testing.T, what string, want []T, got []T, fail func(
 	}
 }
 
-// TestExportReimportIdempotent: importing the exported workbook changes
-// nothing — same counts, no skips, no normalizations, and a second export
-// matches the first.
 func TestParameterDeviceHeaderImportExportCompatibility(t *testing.T) {
 	for _, endpoint := range []string{"/api/import", "/api/import/reset"} {
 		for _, header := range []string{"device_name", "interface", "canonical blank"} {
@@ -281,9 +287,12 @@ func TestParameterDeviceHeaderImportExportCompatibility(t *testing.T) {
 					t.Fatal(err)
 				}
 				defer file.Close()
-				wantScope := "GOLDENKV"
+				// GOLDENKV is not OPEN's Device, so the link stays a
+				// cross-device review row; a blank scope places it on the
+				// only OPEN (RS232).
+				wantScope, wantInterface := "GOLDENKV", ""
 				if header == "canonical blank" {
-					wantScope = ""
+					wantScope, wantInterface = "RS232", "RS232"
 					for cell, value := range map[string]string{"C2": "", "C3": "", "H1": "interface", "H2": "WIFI_TEST", "H3": "WIFI_TEST"} {
 						if err := file.SetCellValue("function_parameter", cell, value); err != nil {
 							t.Fatal(err)
@@ -320,8 +329,8 @@ func TestParameterDeviceHeaderImportExportCompatibility(t *testing.T) {
 				for _, link := range parsed.ParameterLinks {
 					if link.Name == "BAUD" {
 						found = true
-						if link.DeviceName != wantScope {
-							t.Fatalf("exported scope: %+v, want %q", link, wantScope)
+						if link.DeviceName != wantScope || link.FunctionInterface != wantInterface {
+							t.Fatalf("exported scope: %+v, want %q/%q", link, wantScope, wantInterface)
 						}
 					}
 				}
@@ -352,41 +361,60 @@ func TestParameterDeviceHeaderImportExportCompatibility(t *testing.T) {
 	}
 }
 
+// TestExportReimportIdempotent: export → reset import → export is
+// lossless — the same counts, no skips, no normalizations, and every sheet
+// of the second export equals the first cell by cell.
 func TestExportReimportIdempotent(t *testing.T) {
 	app := newImportTestApp(t)
-	importFixture(t, app)
+	firstRun := decodeRun(t, importFixture(t, app))
 
-	xlsx1, _ := exportWorkbookBytes(t, app)
-
-	ct, body := multipartBody(t, "file", "export.xlsx", xlsx1)
-	resp, res := postFile(t, app, "/api/import", ct, body)
+	xlsx1, resp := exportWorkbookBytes(t, app)
 	if resp.StatusCode != 200 {
-		t.Fatalf("re-import: %d (body: %s)", resp.StatusCode, res)
+		t.Fatalf("export 1: %d", resp.StatusCode)
 	}
-	// Counts come from the fixture oracle (workbook batches edit the
-	// workbook, not this test); re-import must also stay clean.
+	ct, body := multipartBody(t, "file", "export.xlsx", xlsx1)
+	resp, res := postFile(t, app, "/api/import/reset", ct, body)
+	if resp.StatusCode != 200 {
+		t.Fatalf("reset re-import: %d (body: %s)", resp.StatusCode, res)
+	}
 	for _, want := range append(countKeyValues(fixtureCounts(t)), `"skipped":null`, `"normalizations":null`) {
 		if !strings.Contains(res, want) {
 			t.Fatalf("re-import result missing %s: %s", want, res)
 		}
 	}
+	assertSameCounts(t, firstRun, decodeRun(t, res))
 
-	xlsx2, _ := exportWorkbookBytes(t, app)
-	first, err := importer.ParseWorkbook(bytes.NewReader(xlsx1))
-	if err != nil {
-		t.Fatalf("parse export 1: %v", err)
+	xlsx2, resp := exportWorkbookBytes(t, app)
+	if resp.StatusCode != 200 {
+		t.Fatalf("export 2: %d", resp.StatusCode)
 	}
-	second, err := importer.ParseWorkbook(bytes.NewReader(xlsx2))
+	first, err := excelize.OpenReader(bytes.NewReader(xlsx1))
 	if err != nil {
-		t.Fatalf("parse export 2: %v", err)
+		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(first.Functions, second.Functions) ||
-		!reflect.DeepEqual(first.Parameters, second.Parameters) ||
-		!reflect.DeepEqual(first.Criteria, second.Criteria) ||
-		!reflect.DeepEqual(first.ParameterLinks, second.ParameterLinks) ||
-		!reflect.DeepEqual(first.CriteriaLinks, second.CriteriaLinks) ||
-		!reflect.DeepEqual(first.Examples, second.Examples) {
-		t.Fatalf("export changed after re-import — the re-import was not idempotent")
+	defer first.Close()
+	second, err := excelize.OpenReader(bytes.NewReader(xlsx2))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer second.Close()
+	for _, sheet := range workbookSheets {
+		a, err := first.GetRows(sheet)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, err := second.GetRows(sheet)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(a) != len(b) {
+			t.Fatalf("%s: %d rows after re-import, %d before", sheet, len(b), len(a))
+		}
+		for i := range a {
+			if !reflect.DeepEqual(a[i], b[i]) {
+				t.Fatalf("%s row %d changed after re-import:\n got: %q\nwant: %q", sheet, i+1, b[i], a[i])
+			}
+		}
 	}
 }
 
@@ -435,9 +463,10 @@ func TestExportResetRestoresGlobalFunctions(t *testing.T) {
 	}
 }
 
-// TestExportIncludesOrphans: orphan link rows and orphan examples exist in
-// the source file, so the export must carry them faithfully — with the
-// normalized device scope, exactly as the database stores them.
+// TestExportIncludesOrphans: rows the import could not place are pending
+// review items, and the export writes them back in their legacy form —
+// blank function_interface, the normalized device scope, exactly as the
+// review queue stores them.
 func TestExportIncludesOrphans(t *testing.T) {
 	app := newImportTestApp(t)
 	ct, body := multipartBody(t, "file", "synthetic.xlsx", syntheticWorkbook(t))
@@ -465,17 +494,19 @@ func TestExportIncludesOrphans(t *testing.T) {
 		t.Fatalf("orphan GHOST link not exported: %+v", exported.ParameterLinks)
 	}
 	if ghost.FunctionSource != "DLL" || ghost.FunctionName != "ABSENT_FUNCTION" ||
-		ghost.DeviceName != "IOT" || ghost.Position != nil || ghost.SourceFile != "" {
+		ghost.DeviceName != "IOT" || ghost.Position != nil || ghost.SourceFile != "" || ghost.FunctionInterface != "" {
 		t.Fatalf("orphan link values wrong: %+v", ghost)
 	}
 
 	// The criteria link with lowercase device scope exports normalized.
-	if len(exported.CriteriaLinks) != 1 || exported.CriteriaLinks[0].DeviceName != "GOLDEN" {
+	if len(exported.CriteriaLinks) != 1 || exported.CriteriaLinks[0].DeviceName != "GOLDEN" ||
+		exported.CriteriaLinks[0].FunctionInterface != "" {
 		t.Fatalf("criteria links wrong: %+v", exported.CriteriaLinks)
 	}
 
 	// The example with lowercase device scope exports normalized.
-	if len(exported.Examples) != 1 || exported.Examples[0].DeviceName != "IOT" {
+	if len(exported.Examples) != 1 || exported.Examples[0].DeviceName != "IOT" ||
+		exported.Examples[0].FunctionInterface != "" {
 		t.Fatalf("examples wrong: %+v", exported.Examples)
 	}
 }

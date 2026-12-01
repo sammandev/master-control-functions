@@ -95,9 +95,9 @@
 			? 'This function does not exist.'
 			: error instanceof Error
 				? error.message
-				: String(error)}<Button variant="outline" onclick={() => retry++}
-			><RefreshCw size={16} /> Retry function</Button
-		>
+				: String(error)}<Button variant="outline" onclick={() => retry++}>
+			<RefreshCw size={16} /> Retry function
+		</Button>
 	</div>
 	<a href={resolve('functions')}>Back to functions</a>
 {/await}
@@ -112,20 +112,18 @@
 			displayValue={fn.name}
 			loadingLabel={optionsRequest ? 'Loading functions…' : undefined}
 			onopen={loadOptions}
-			options={(rows.some((row) => row.id === fn.id) ? rows : [fn, ...rows]).map(
-				(row) => ({
-					value: String(row.id),
-					label: `${row.name} (${row.source} / ${row.interface || 'Global'})`
-				})
-			)}
+			options={(rows.some((row) => row.id === fn.id) ? rows : [fn, ...rows]).map((row) => ({
+				value: String(row.id),
+				label: `${row.name} (${row.source} / ${row.interface || 'Global'})`
+			}))}
 			onchange={(id) => {
 				void goto(resolve('/functions/[id]', { id }));
 			}}
 		/>
 	</h1>
 	{#if switchError}<div role="alert" class="banner-error">
-			{switchError}<Button variant="outline" onclick={loadOptions}
-				><RefreshCw data-icon="inline-start" /> Retry functions</Button
-			>
+			{switchError}<Button variant="outline" onclick={loadOptions}>
+				<RefreshCw data-icon="inline-start" /> Retry functions
+			</Button>
 		</div>{/if}
 {/snippet}

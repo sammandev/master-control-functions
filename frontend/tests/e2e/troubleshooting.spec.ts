@@ -1,5 +1,384 @@
 import { expect, test, type Page } from '@playwright/test';
 
+test('switches guides while an earlier detail request is pending', async ({ page }) => {
+	const release = Promise.withResolvers<void>();
+	const firstRequested = Promise.withResolvers<void>();
+	const firstFulfilled = Promise.withResolvers<void>();
+	const guide = (id: number) => ({
+		id,
+		title: `Guide ${id}`,
+		category: 'connection',
+		device_name: '',
+		function_name: 'SEND',
+		project_keys: [],
+		symptom: 'Symptom',
+		root_cause: '',
+		test_log_normal: '',
+		test_log_debug: '',
+		notes: '',
+		step_count: 0,
+		related_count: 1,
+		created_at: '',
+		updated_at: ''
+	});
+	await page.route('**/api/**', async (route) => {
+		const url = new URL(route.request().url());
+		if (url.pathname === '/api/troubleshooting/groups')
+			return route.fulfill({
+				json: {
+					items: [
+						{
+							device_name: '',
+							function_name: 'SEND',
+							category: 'connection',
+							project_keys: [],
+							guide_count: 2
+						}
+					],
+					total: 1,
+					page: 1,
+					page_size: 20
+				}
+			});
+		if (url.pathname === '/api/troubleshooting/groups/guides')
+			return route.fulfill({ json: { items: [guide(1), guide(2)] } });
+		if (url.pathname === '/api/troubleshooting/1') {
+			firstRequested.resolve();
+			await release.promise;
+			await route.fulfill({ json: { ...guide(1), steps: [] } });
+			firstFulfilled.resolve();
+			return;
+		}
+		if (url.pathname === '/api/troubleshooting/2')
+			return route.fulfill({ json: { ...guide(2), steps: [] } });
+		return route.fulfill({ json: { items: [], total: 0 } });
+	});
+	try {
+		await page.goto('/troubleshooting');
+		await firstRequested.promise;
+		await page
+			.getByRole('navigation', { name: 'Guides in selected group' })
+			.getByRole('button', { name: 'Guide 2' })
+			.click({ timeout: 5000 });
+		await expect(page.getByRole('heading', { name: 'Guide 2' })).toBeVisible();
+		release.resolve();
+		await firstFulfilled.promise;
+		await expect(page.getByRole('heading', { name: 'Guide 2' })).toBeVisible();
+	} finally {
+		release.resolve();
+	}
+});
+
+test('shows guide detail while related guides are still loading', async ({ page }) => {
+	const release = Promise.withResolvers<void>();
+	const relatedRequested = Promise.withResolvers<void>();
+	await page.route('**/api/**', async (route) => {
+		const url = new URL(route.request().url());
+		const guide = {
+			id: 1,
+			title: 'Guide detail',
+			category: 'connection',
+			device_name: '',
+			function_name: 'SEND',
+			project_keys: [],
+			symptom: 'Symptom',
+			root_cause: '',
+			test_log_normal: '',
+			test_log_debug: '',
+			notes: '',
+			step_count: 1,
+			related_count: 1,
+			created_at: '',
+			updated_at: ''
+		};
+		if (url.pathname === '/api/troubleshooting/groups')
+			return route.fulfill({
+				json: {
+					items: [
+						{
+							device_name: '',
+							function_name: 'SEND',
+							category: 'connection',
+							project_keys: [],
+							guide_count: 1
+						}
+					],
+					total: 1,
+					page: 1,
+					page_size: 20
+				}
+			});
+		if (url.pathname === '/api/troubleshooting/groups/guides')
+			return route.fulfill({ json: { items: [guide] } });
+		if (url.pathname === '/api/troubleshooting/1/related') {
+			relatedRequested.resolve();
+			await release.promise;
+			return route.fulfill({ json: { items: [], total: 0 } });
+		}
+		if (url.pathname === '/api/troubleshooting/1')
+			return route.fulfill({
+				json: {
+					...guide,
+					steps: [
+						{
+							id: 1,
+							position: 1,
+							title: 'Inspect the device',
+							instruction: 'Inspect',
+							script_snippet: '',
+							verification: ''
+						}
+					]
+				}
+			});
+		return route.fulfill({ json: { items: [], total: 0 } });
+	});
+	try {
+		await page.goto('/troubleshooting');
+		await relatedRequested.promise;
+		await expect(page.getByRole('heading', { name: 'Inspect the device' })).toBeVisible();
+		await expect(page.getByText('Loading alternative solutions')).toBeVisible();
+	} finally {
+		release.resolve();
+	}
+});
+
+test('creates a project guide with both logs and notes', async ({ page }) => {
+	let submitted: Record<string, unknown> | undefined;
+	await page.route('**/api/**', async (route) => {
+		const url = new URL(route.request().url());
+		if (url.pathname === '/api/troubleshooting' && route.request().method() === 'POST') {
+			submitted = route.request().postDataJSON();
+			return route.fulfill({
+				json: {
+					...submitted,
+					id: 1,
+					steps: [
+						{
+							id: 1,
+							position: 1,
+							title: 'Inspect',
+							instruction: 'Inspect the device',
+							script_snippet: '',
+							verification: ''
+						}
+					],
+					created_at: '',
+					updated_at: ''
+				}
+			});
+		}
+		if (url.pathname === '/api/troubleshooting/groups')
+			return route.fulfill({ json: { items: [], total: 0, page: 1, page_size: 20 } });
+		if (url.pathname === '/api/troubleshooting/categories')
+			return route.fulfill({
+				json: {
+					items: [
+						{
+							key: 'connection',
+							label: 'Connection',
+							sort_order: 1,
+							built_in: true,
+							guide_count: 0
+						}
+					],
+					total: 1
+				}
+			});
+		if (url.pathname === '/api/troubleshooting/projects')
+			return route.fulfill({
+				json: {
+					items: ['alpha', 'beta'].map((key, index) => ({
+						key,
+						label: key === 'alpha' ? 'Alpha' : 'Beta',
+						sort_order: index + 1,
+						built_in: false,
+						guide_count: 0
+					})),
+					total: 2
+				}
+			});
+		return route.fulfill({ json: { items: [], total: 0 } });
+	});
+	await page.goto('/troubleshooting');
+	await page.getByRole('button', { name: 'New Guide' }).click();
+	const dialog = page.getByRole('dialog', { name: 'New Troubleshooting Guide' });
+	await dialog.getByLabel(/Solution \/ Manifestation Title/).fill('Project guide');
+	await dialog.getByRole('checkbox', { name: 'Alpha' }).check();
+	await dialog.getByRole('checkbox', { name: 'Beta' }).check();
+	await dialog.getByLabel(/Observed Symptom/).fill('Connection failure');
+	await dialog.getByLabel('Normal Log').fill('Normal log');
+	await dialog.getByLabel('Debug Log').fill('Debug log');
+	await dialog.getByLabel('Notes').fill('Operator notes');
+	await dialog.getByLabel(/Action Headline/).fill('Inspect');
+	await dialog.getByLabel(/Detailed Instruction/).fill('Inspect the device');
+	await dialog.getByRole('button', { name: 'Create Guide' }).click();
+	await expect(dialog).toBeHidden();
+	expect(submitted).toMatchObject({
+		project_keys: ['alpha', 'beta'],
+		test_log_normal: 'Normal log',
+		test_log_debug: 'Debug log',
+		notes: 'Operator notes'
+	});
+	expect(submitted).not.toHaveProperty('severity');
+	expect(submitted).not.toHaveProperty('error_code');
+});
+
+test('switches groups while an earlier group request is pending', async ({ page }) => {
+	const release = Promise.withResolvers<void>();
+	const firstRequested = Promise.withResolvers<void>();
+	const firstFulfilled = Promise.withResolvers<void>();
+	const groups = ['SEND', 'OTHER'].map((name) => ({
+		device_name: '',
+		function_name: name,
+		category: 'connection',
+		project_keys: [],
+		guide_count: 1
+	}));
+	await page.route('**/api/**', async (route) => {
+		const url = new URL(route.request().url());
+		if (url.pathname === '/api/troubleshooting/groups')
+			return route.fulfill({ json: { items: groups, total: 2, page: 1, page_size: 20 } });
+		if (url.pathname === '/api/troubleshooting/groups/guides') {
+			const first = url.searchParams.get('function_name') === 'SEND';
+			if (first) {
+				firstRequested.resolve();
+				await release.promise;
+			}
+			await route.fulfill({
+				json: { items: [{ id: first ? 1 : 2, title: first ? 'First guide' : 'Second guide' }] }
+			});
+			if (first) firstFulfilled.resolve();
+			return;
+		}
+		const match = url.pathname.match(/^\/api\/troubleshooting\/(\d+)$/);
+		if (match)
+			return route.fulfill({
+				json: {
+					id: Number(match[1]),
+					title: match[1] === '1' ? 'First guide' : 'Second guide',
+					category: 'connection',
+					device_name: '',
+					function_name: match[1] === '1' ? 'SEND' : 'OTHER',
+					project_keys: [],
+					symptom: 'Symptom',
+					root_cause: '',
+					test_log_normal: '',
+					test_log_debug: '',
+					notes: '',
+					steps: [],
+					created_at: '',
+					updated_at: ''
+				}
+			});
+		return route.fulfill({ json: { items: [], total: 0 } });
+	});
+	try {
+		await page.goto('/troubleshooting');
+		await firstRequested.promise;
+		const rail = page.getByRole('complementary', { name: 'Troubleshooting guides' });
+		await rail.getByRole('button').filter({ hasText: 'OTHER' }).click({ timeout: 5000 });
+		await expect(page.getByRole('heading', { name: 'Second guide' })).toBeVisible();
+		release.resolve();
+		await firstFulfilled.promise;
+		await expect(page.getByRole('heading', { name: 'Second guide' })).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'First guide' })).toHaveCount(0);
+	} finally {
+		release.resolve();
+	}
+});
+
+test('browses every guide in a Global project group', async ({ page }) => {
+	const groupRequests: string[] = [];
+	const errors: string[] = [];
+	page.on('pageerror', (error) => errors.push(error.message));
+	const guides = Array.from({ length: 25 }, (_, index) => ({
+		id: index + 1,
+		title: `Guide ${index + 1}`,
+		category: 'connection',
+		device_name: '',
+		function_name: 'SEND',
+		project_keys: ['alpha'],
+		symptom: 'Connection failed',
+		root_cause: 'Fixture mismatch',
+		test_log_normal: '',
+		test_log_debug: '',
+		notes: '',
+		step_count: 1,
+		related_count: 24,
+		created_at: '2026-11-30T00:00:00Z',
+		updated_at: '2026-11-30T00:00:00Z'
+	}));
+	await page.route('**/api/**', async (route) => {
+		const url = new URL(route.request().url());
+		if (url.pathname === '/api/troubleshooting/groups') {
+			return route.fulfill({
+				json: {
+					items: [
+						{
+							device_name: '',
+							function_name: 'SEND',
+							category: 'connection',
+							project_keys: ['alpha'],
+							guide_count: 25
+						}
+					],
+					total: 1,
+					page: 1,
+					page_size: 20
+				}
+			});
+		}
+		if (url.pathname === '/api/troubleshooting/groups/guides') {
+			groupRequests.push(url.search);
+			return route.fulfill({ json: { items: guides } });
+		}
+		if (url.pathname === '/api/troubleshooting/categories')
+			return route.fulfill({
+				json: {
+					items: [
+						{
+							key: 'connection',
+							label: 'Connection',
+							sort_order: 1,
+							built_in: true,
+							guide_count: 25
+						}
+					],
+					total: 1
+				}
+			});
+		if (url.pathname === '/api/troubleshooting/projects')
+			return route.fulfill({
+				json: {
+					items: [
+						{ key: 'alpha', label: 'Alpha', sort_order: 1, built_in: false, guide_count: 25 }
+					],
+					total: 1
+				}
+			});
+		if (/^\/api\/troubleshooting\/\d+\/related$/.test(url.pathname))
+			return route.fulfill({ json: { items: [], total: 0 } });
+		const match = url.pathname.match(/^\/api\/troubleshooting\/(\d+)$/);
+		if (match) return route.fulfill({ json: { ...guides[Number(match[1]) - 1], steps: [] } });
+		return route.fulfill({ json: { items: [], total: 0 } });
+	});
+	await page.goto('/troubleshooting');
+	const members = page.getByRole('navigation', { name: 'Guides in selected group' });
+	await expect(members.getByRole('button')).toHaveCount(25);
+	await members.getByRole('button', { name: 'Guide 25', exact: true }).click();
+	await expect(page.getByRole('heading', { name: 'Guide 25', exact: true })).toBeVisible();
+	await page.setViewportSize({ width: 390, height: 844 });
+	expect(
+		await page.evaluate(
+			() => document.documentElement.scrollWidth <= document.documentElement.clientWidth
+		)
+	).toBe(true);
+	expect(groupRequests).toEqual(['?device=&function_name=SEND&category=connection']);
+	await expect(page.locator('.banner-error')).toHaveCount(0);
+	expect(errors).toEqual([]);
+});
+
 const categories = [
 	{
 		key: 'measurement',
@@ -365,6 +744,62 @@ async function mockTroubleshooting(page: Page, options: { failOneCategoryRefresh
 		if (path === '/api/troubleshooting/severities' && request.method() === 'GET') {
 			return route.fulfill({ json: { items: severities, total: severities.length } });
 		}
+		if (path === '/api/troubleshooting/projects' && request.method() === 'GET') {
+			return route.fulfill({ json: { items: severities, total: severities.length } });
+		}
+		if (path === '/api/troubleshooting/groups' && request.method() === 'GET') {
+			refreshes.list++;
+			const byGroup = new Map<
+				string,
+				{
+					device_name: string;
+					function_name: string;
+					category: string;
+					project_keys: string[];
+					guide_count: number;
+				}
+			>();
+			for (const guide of guides) {
+				const groupKey = JSON.stringify([guide.device_name, guide.function_name, guide.category]);
+				const group = byGroup.get(groupKey) ?? {
+					device_name: guide.device_name,
+					function_name: guide.function_name,
+					category: guide.category,
+					project_keys: [],
+					guide_count: 0
+				};
+				group.guide_count++;
+				group.project_keys = [...new Set([...group.project_keys, ...guide.project_keys])];
+				byGroup.set(groupKey, group);
+			}
+			const groups = [...byGroup.values()].filter(
+				(group) =>
+					(!url.searchParams.has('device') ||
+						group.device_name === url.searchParams.get('device')) &&
+					(!url.searchParams.has('category') || group.category === url.searchParams.get('category'))
+			);
+			return route.fulfill({
+				json: { items: groups, total: groups.length, page: 1, page_size: 20 }
+			});
+		}
+		if (path === '/api/troubleshooting/groups/guides' && request.method() === 'GET') {
+			return route.fulfill({
+				json: {
+					items: guides
+						.filter(
+							(guide) =>
+								guide.device_name === url.searchParams.get('device') &&
+								guide.function_name === url.searchParams.get('function_name') &&
+								guide.category === url.searchParams.get('category')
+						)
+						.map(({ steps, ...guide }) => ({
+							...guide,
+							step_count: steps.length,
+							related_count: guides.length - 1
+						}))
+				}
+			});
+		}
 		if (path === '/api/troubleshooting/severities' && request.method() === 'POST') {
 			if (!request.headers()['content-type']?.startsWith('application/json')) {
 				return route.fulfill({ status: 400, json: { error: 'invalid JSON body' } });
@@ -472,6 +907,10 @@ const seedGuides = [
 		title: 'First guide',
 		category: 'measurement',
 		severity: 'critical',
+		project_keys: [],
+		test_log_normal: '',
+		test_log_debug: '',
+		notes: '',
 		device_name: 'WIFI_TEST',
 		function_name: 'TX_VERIFY',
 		error_code: 'ERRCODE:1',
@@ -495,6 +934,10 @@ const seedGuides = [
 		title: 'Second guide',
 		category: 'measurement',
 		severity: 'critical',
+		project_keys: [],
+		test_log_normal: '',
+		test_log_debug: '',
+		notes: '',
 		device_name: 'WIFI_TEST',
 		function_name: 'TX_VERIFY',
 		error_code: 'ERRCODE:1',
@@ -526,7 +969,7 @@ test('troubleshooting distinguishes Global-only from All Devices', async ({ page
 	const globalOption = page.getByRole('option', { name: globalOnly, exact: true });
 	await expect(globalOption).toBeVisible();
 
-	const isListResponse = (url: URL) => url.pathname === '/api/troubleshooting';
+	const isListResponse = (url: URL) => url.pathname === '/api/troubleshooting/groups';
 	const globalList = page.waitForResponse((response) => {
 		const url = new URL(response.url());
 		return isListResponse(url) && url.searchParams.get('device') === '';
@@ -850,7 +1293,10 @@ test('requires a problem tag before adding an alternate to an untagged guide', a
 });
 
 for (const sharedTag of ['error code', 'function name']) {
-	test(`keeps a new alternate linked by ${sharedTag} after retagging`, async ({ page, request }) => {
+	test(`keeps a new alternate linked by ${sharedTag} after retagging`, async ({
+		page,
+		request
+	}) => {
 		const guides = '/api/troubleshooting';
 		const sourceTitle = 'Reconnect the signal cable';
 		const alternateTitle = 'Restart the signal receiver';
@@ -887,7 +1333,9 @@ for (const sharedTag of ['error code', 'function name']) {
 			await alternate
 				.getByRole('textbox', { name: /Observed Symptom/ })
 				.fill('The receiver stops reading the signal.');
-			await alternate.getByRole('textbox', { name: /Action Headline/ }).fill('Restart the receiver');
+			await alternate
+				.getByRole('textbox', { name: /Action Headline/ })
+				.fill('Restart the receiver');
 			await alternate
 				.getByRole('textbox', { name: /Detailed Instruction/ })
 				.fill('Power cycle the receiver.');
@@ -901,7 +1349,9 @@ for (const sharedTag of ['error code', 'function name']) {
 			const submit = alternate.getByRole('button', { name: 'Create Alternate Solution' });
 			await expect(submit).toBeDisabled();
 			await expect(
-				alternate.getByText('Keep at least one Error Code or Related Function Name from the original guide.')
+				alternate.getByText(
+					'Keep at least one Error Code or Related Function Name from the original guide.'
+				)
 			).toBeVisible();
 
 			if (matchByErrorCode) {

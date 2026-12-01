@@ -32,8 +32,9 @@
 			{#if row.device_name}<a
 					href={resolve('/devices/[name]', { name: devicePath(row.device_name) })}
 					class={deviceBadgeLinkClass}
-					><Badge class="max-w-full break-all whitespace-normal">{row.device_name}</Badge></a
-				>{/if}
+				>
+					<Badge class="max-w-full break-all whitespace-normal">{row.device_name}</Badge>
+				</a>{/if}
 		</div>
 		{@render actions()}
 	</div>
@@ -84,16 +85,17 @@
 
 {#snippet actions()}
 	<div class="actions">
-		{#if onOverride}<Button onclick={() => onOverride?.(row)}
-				><CopyPlus size={16} /> Create Device override</Button
-			>{/if}
-		<Button variant="outline" onclick={() => onEdit(row)}
-			><Pencil size={16} /> {row.device_name ? 'Edit definition' : 'Edit Global definition'}</Button
-		>
-		<Button variant="outline" onclick={() => onDelete(row)}
-			><Trash2 size={16} />
-			{row.device_name ? 'Delete definition' : 'Delete Global definition'}</Button
-		>
+		{#if onOverride}<Button onclick={() => onOverride?.(row)}>
+				<CopyPlus size={16} /> Create Device override
+			</Button>{/if}
+		<Button variant="outline" onclick={() => onEdit(row)}>
+			<Pencil size={16} />
+			{row.device_name ? 'Edit definition' : 'Edit Global definition'}
+		</Button>
+		<Button variant="outline" onclick={() => onDelete(row)}>
+			<Trash2 size={16} />
+			{row.device_name ? 'Delete definition' : 'Delete Global definition'}
+		</Button>
 	</div>
 {/snippet}
 

@@ -214,16 +214,16 @@
 </div>
 <div class="catalog-toolbar">
 	<div class="muted">
-		<span
-			>{#await content}Loading...{:then result}{result.total} entries{:catch}Count unavailable{/await}</span
-		>
-		<span
-			>{deviceFilter === null
+		<span>
+			{#await content}Loading...{:then result}{result.total} entries{:catch}Count unavailable{/await}
+		</span>
+		<span>
+			{deviceFilter === null
 				? 'All-Device discovery'
 				: deviceFilter === '_global'
 					? 'Global definitions'
-					: `Device: ${deviceFilter}`}</span
-		>
+					: `Device: ${deviceFilter}`}
+		</span>
 	</div>
 	<Button onclick={openCreate}><Plus size={16} /> New</Button>
 </div>
@@ -232,8 +232,10 @@
 			variant="outline"
 			onclick={() => {
 				void loadDevices();
-			}}><RefreshCw size={16} /> Retry Devices</Button
+			}}
 		>
+			<RefreshCw size={16} /> Retry Devices
+		</Button>
 	</div>{/if}
 {#await content}<div
 		class="dictionary-workspace"
@@ -261,12 +263,12 @@
 						void setQuery('definition', String(row.id), false);
 					}}
 				>
-					<strong>{row.name}</strong><span
-						><Badge class="max-w-full break-all whitespace-normal"
-							>{row.device_name || 'Global'}</Badge
-						>
-						{row.type}</span
-					>
+					<strong>{row.name}</strong><span>
+						<Badge class="max-w-full break-all whitespace-normal">
+							{row.device_name || 'Global'}
+						</Badge>
+						{row.type}
+					</span>
 					{#if row.description}<small>{row.description}</small>{/if}
 					<ChevronRight size={16} />
 				</button>
@@ -297,8 +299,10 @@
 {:catch error}<div class="banner-error" role="alert">
 		{error instanceof Error ? error.message : String(error)}<Button
 			variant="outline"
-			onclick={() => retry++}><RefreshCw size={16} /> Retry definitions</Button
+			onclick={() => retry++}
 		>
+			<RefreshCw size={16} /> Retry definitions
+		</Button>
 	</div>{/await}
 
 <DefinitionDialog

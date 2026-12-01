@@ -24,11 +24,23 @@ type troubleshootingTransfer struct {
 	issues []string
 }
 
-var transferGuideHeaders = []string{"guide_ref", "id", "title", "category", "severity", "symptom", "root_cause", "error_code", "device_name", "function_name"}
+var transferGuideHeaders = []string{"guide_ref", "id", "title", "category", "project_keys", "symptom", "root_cause", "device_name", "function_name", "test_log_normal", "test_log_debug", "notes"}
 var transferStepHeaders = []string{"guide_ref", "step_no", "title", "instruction", "script_snippet", "verification"}
 
-var transferGuideFieldLabels = []string{"Guide Reference", "ID", "Title", "Category", "Severity", "Symptom", "Root Cause", "Error Code", "Device", "Function"}
+var transferGuideFieldLabels = []string{"Guide Reference", "ID", "Title", "Category", "Projects", "Symptom", "Root Cause", "Device", "Function", "Normal Test Log", "Debug Test Log", "Notes"}
 var transferStepFieldLabels = []string{"Guide Reference", "Step Number", "Title", "Instruction", "Snippet", "Verification"}
+
+var optionalTransferGuideHeaders = []string{"project_keys", "test_log_normal", "test_log_debug", "notes"}
+
+func mergeLegacyTestLog(normal, legacy string) (string, string) {
+	if legacy == "" || legacy == normal {
+		return normal, ""
+	}
+	if normal == "" {
+		return legacy, ""
+	}
+	return normal, "test_log_indication conflicts with test_log_normal; keep only test_log_normal"
+}
 
 type troubleshootingXLSXCellLimitError struct {
 	guide string
@@ -47,7 +59,10 @@ func parseTroubleshootingTransfer(r io.Reader, format string) (troubleshootingTr
 		var doc troubleshootingTransfer
 		var input struct {
 			Guides []struct {
-				ID json.RawMessage `json:"id"`
+				ID                json.RawMessage `json:"id"`
+				ObsoleteSeverity  json.RawMessage `json:"severity"`
+				ObsoleteErrorCode json.RawMessage `json:"error_code"`
+				LegacyTestLog     string          `json:"test_log_indication"`
 				troubleshootingBody
 			} `json:"guides"`
 		}
@@ -60,6 +75,12 @@ func parseTroubleshootingTransfer(r io.Reader, format string) (troubleshootingTr
 		doc.Guides = make([]troubleshootingTransferGuide, 0, len(input.Guides))
 		for _, item := range input.Guides {
 			guide := troubleshootingTransferGuide{troubleshootingBody: item.troubleshootingBody}
+			var conflict string
+			guide.TestLogNormal, conflict = mergeLegacyTestLog(guide.TestLogNormal, item.LegacyTestLog)
+			if conflict != "" {
+				guide.issues = append(guide.issues, conflict)
+			}
+			guide.ProjectKeys = normalizeTroubleshootingProjects(guide.ProjectKeys)
 			if item.ID != nil {
 				var id int64
 				if err := json.Unmarshal(item.ID, &id); err != nil || id <= 0 {
@@ -90,29 +111,37 @@ func transferSheet(book *excelize.File, name string, expected []string) ([][]str
 	if len(rows) == 0 {
 		return nil, nil, fmt.Errorf("%s sheet is missing columns: %s", name, strings.Join(expected, ", "))
 	}
+	cols, err := troubleshootingTransferColumns(rows[0], expected)
+	if err != nil {
+		return nil, nil, fmt.Errorf("%s sheet: %w", name, err)
+	}
+	return rows[1:], cols, nil
+}
+
+func troubleshootingTransferColumns(headers, expected []string) (map[string]int, error) {
 	cols := make(map[string]int)
 	var problems []string
-	for i, header := range rows[0] {
+	for i, header := range headers {
 		header = strings.TrimSpace(header)
 		if header == "" {
 			continue
 		}
 		if _, exists := cols[header]; exists {
 			problems = append(problems, fmt.Sprintf("repeats column %q", header))
-		} else if !slices.Contains(expected, header) {
+		} else if !slices.Contains(expected, header) && header != "severity" && header != "error_code" && header != "test_log_indication" {
 			problems = append(problems, fmt.Sprintf("unknown column %q", header))
 		}
 		cols[header] = i
 	}
 	for _, header := range expected {
-		if _, exists := cols[header]; !exists {
+		if _, exists := cols[header]; !exists && !slices.Contains(optionalTransferGuideHeaders, header) {
 			problems = append(problems, fmt.Sprintf("missing column %q", header))
 		}
 	}
 	if len(problems) > 0 {
-		return nil, nil, fmt.Errorf("%s sheet: %s", name, strings.Join(problems, "; "))
+		return nil, errors.New(strings.Join(problems, "; "))
 	}
-	return rows[1:], cols, nil
+	return cols, nil
 }
 
 func transferCell(row []string, cols map[string]int, name string) string {
@@ -143,6 +172,11 @@ func readTroubleshootingXLSX(r io.Reader) (troubleshootingTransfer, error) {
 	if guideErr != nil || stepErr != nil {
 		return doc, errors.Join(guideErr, stepErr)
 	}
+	return parseTroubleshootingRows(guideRows, cols, stepRows, stepCols), nil
+}
+
+func parseTroubleshootingRows(guideRows [][]string, cols map[string]int, stepRows [][]string, stepCols map[string]int) troubleshootingTransfer {
+	doc := troubleshootingTransfer{Guides: []troubleshootingTransferGuide{}}
 	refs := make(map[string]int)
 	for i, row := range guideRows {
 		if emptyTransferRow(row) {
@@ -150,9 +184,22 @@ func readTroubleshootingXLSX(r io.Reader) (troubleshootingTransfer, error) {
 		}
 		cell := func(name string) string { return transferCell(row, cols, name) }
 		guide := troubleshootingTransferGuide{troubleshootingBody: troubleshootingBody{
-			Title: cell("title"), Category: cell("category"), Severity: cell("severity"), Symptom: cell("symptom"),
-			RootCause: cell("root_cause"), ErrorCode: cell("error_code"), DeviceName: cell("device_name"), FunctionName: cell("function_name"),
+			Title: cell("title"), Category: cell("category"), Symptom: cell("symptom"),
+			RootCause: cell("root_cause"), DeviceName: cell("device_name"), FunctionName: cell("function_name"),
+			TestLogNormal: cell("test_log_normal"), TestLogDebug: cell("test_log_debug"), Notes: cell("notes"),
 		}}
+		var conflict string
+		guide.TestLogNormal, conflict = mergeLegacyTestLog(guide.TestLogNormal, cell("test_log_indication"))
+		if conflict != "" {
+			guide.issues = append(guide.issues, fmt.Sprintf("Guides row %d: %s", i+2, conflict))
+		}
+		guide.ProjectKeys = []string{}
+		if raw := strings.TrimSpace(cell("project_keys")); raw != "" {
+			if !strings.HasPrefix(raw, "[") || json.Unmarshal([]byte(raw), &guide.ProjectKeys) != nil {
+				guide.issues = append(guide.issues, fmt.Sprintf("Guides row %d: project_keys must be a JSON array of stable project keys", i+2))
+			}
+		}
+		guide.ProjectKeys = normalizeTroubleshootingProjects(guide.ProjectKeys)
 		if raw := strings.TrimSpace(cell("id")); raw != "" {
 			if id, err := strconv.ParseInt(raw, 10, 64); err == nil && id > 0 {
 				guide.ID = &id
@@ -212,7 +259,7 @@ func readTroubleshootingXLSX(r io.Reader) (troubleshootingTransfer, error) {
 			doc.Guides[i].Steps = append(doc.Guides[i].Steps, numbered[n])
 		}
 	}
-	return doc, nil
+	return doc
 }
 
 func writeTroubleshootingTransfer(doc troubleshootingTransfer, format string, instructions [][]string) ([]byte, error) {
@@ -273,7 +320,11 @@ func writeTroubleshootingTransfer(doc troubleshootingTransfer, format string, in
 		if g.ID != nil {
 			id = strconv.FormatInt(*g.ID, 10)
 		}
-		if err := writeRow("Guides", i+2, []string{ref, id, g.Title, g.Category, g.Severity, g.Symptom, g.RootCause, g.ErrorCode, g.DeviceName, g.FunctionName}, &g, 0); err != nil {
+		projects, err := json.Marshal(normalizeTroubleshootingProjects(g.ProjectKeys))
+		if err != nil {
+			return nil, err
+		}
+		if err := writeRow("Guides", i+2, []string{ref, id, g.Title, g.Category, string(projects), g.Symptom, g.RootCause, g.DeviceName, g.FunctionName, g.TestLogNormal, g.TestLogDebug, g.Notes}, &g, 0); err != nil {
 			return nil, err
 		}
 		for n, s := range g.Steps {

@@ -216,8 +216,8 @@
 		: records}
 	<div class="normalization-scroll" role="region" aria-label="Normalization records">
 		<Table class="border-0">
-			<TableHeader
-				><TableRow>
+			<TableHeader>
+				<TableRow>
 					{#each normalizationColumns as column (column.key)}<SortHead
 							label={column.label}
 							col={column.key}
@@ -225,8 +225,8 @@
 							dir={normalizationSortDir}
 							onclick={() => sortNormalizations(column.key)}
 						/>{/each}
-				</TableRow></TableHeader
-			>
+				</TableRow>
+			</TableHeader>
 			<TableBody>
 				{#each rows as record, index (index)}
 					<TableRow>
@@ -250,9 +250,9 @@
 			<ul>
 				{#each records as record, index (index)}
 					<li>
-						<span class="record-key">{record.table}: {record.row_key}</span><span
-							>{record.reason}</span
-						>
+						<span class="record-key">{record.table}: {record.row_key}</span><span>
+							{record.reason}
+						</span>
 					</li>
 				{/each}
 			</ul>
@@ -263,11 +263,11 @@
 <div class="import-workspace">
 	<div class="import-heading">
 		<h1>Workbook import</h1>
-		<button type="button" class="export-action" disabled={exporting} onclick={performExport}
-			>{#if exporting}<LoaderCircle size={16} class="animate-spin" /> Exporting{:else}<Download
+		<button type="button" class="export-action" disabled={exporting} onclick={performExport}>
+			{#if exporting}<LoaderCircle size={16} class="animate-spin" /> Exporting{:else}<Download
 					size={16}
-				/> Export workbook{/if}</button
-		>
+				/> Export workbook{/if}
+		</button>
 	</div>
 	{#if exportError}<div class="banner-error" role="alert">{exportError}</div>{/if}
 	<section class="import-section" aria-labelledby="upload-heading" aria-busy={importing}>
@@ -296,14 +296,14 @@
 			{#if selectedFileName}<p class="workbook-name">{selectedFileName}</p>{/if}
 		</div>
 		<div class="import-actions">
-			<Button disabled={importing} onclick={() => run(false)}
-				>{#if importing}<LoaderCircle size={16} class="animate-spin" /> Importing{:else}<Upload
+			<Button disabled={importing} onclick={() => run(false)}>
+				{#if importing}<LoaderCircle size={16} class="animate-spin" /> Importing{:else}<Upload
 						size={16}
-					/> Import{/if}</Button
-			>
-			<Button variant="destructive" disabled={importing} onclick={(event) => run(true, event)}
-				><RotateCcw size={16} /> Reset &amp; import</Button
-			>
+					/> Import{/if}
+			</Button>
+			<Button variant="destructive" disabled={importing} onclick={(event) => run(true, event)}>
+				<RotateCcw size={16} /> Reset &amp; import
+			</Button>
 		</div>
 		{#if importing}<p class="operation-status" role="status">Importing workbook...</p>{/if}
 		{#if actionError}<div class="banner-error" role="alert">{actionError}</div>{/if}
@@ -313,9 +313,11 @@
 		<section class="import-section" aria-label="Import results">
 			<div class="section-heading">
 				<h2>Last import - run #{lastResult.run_id}</h2>
-				<Badge><CircleCheck size={14} /> Complete</Badge>{#if lastResult.reset}<Badge variant="warn"
-						>Reset import</Badge
-					>{/if}
+				<Badge><CircleCheck size={14} /> Complete</Badge>{#if lastResult.reset}<Badge
+						variant="warn"
+					>
+						Reset import
+					</Badge>{/if}
 			</div>
 			<p class="workbook-name">{lastResult.file_name}</p>
 			<dl class="result-counts">
@@ -340,9 +342,9 @@
 			<span class="muted">{runs.length} runs</span>
 		</div>
 		{#if runsError}<div class="banner-error" role="alert">
-				{runsError}<Button variant="outline" onclick={refreshRuns}
-					><RefreshCw size={16} /> Retry history</Button
-				>
+				{runsError}<Button variant="outline" onclick={refreshRuns}>
+					<RefreshCw size={16} /> Retry history
+				</Button>
 			</div>{/if}
 		{#if loadingRuns}<p class="banner-empty" role="status">Loading import history...</p>
 		{:else if runs.length === 0 && !runsError}<p class="banner-empty" role="status">
@@ -357,17 +359,18 @@
 					>
 						{#snippet title()}
 							<span class="run-summary">
-								<span class="run-identity"
-									><strong>#{historyRun.id}</strong><span class="workbook-name"
-										>{historyRun.file_name}</span
-									></span
-								>
-								<span class="run-metadata"
-									>{#if historyRun.reset}<Badge variant="warn">reset</Badge>{/if}<time
+								<span class="run-identity">
+									<strong>#{historyRun.id}</strong><span class="workbook-name">
+										{historyRun.file_name}
+									</span>
+								</span>
+								<span class="run-metadata">
+									{#if historyRun.reset}<Badge variant="warn">reset</Badge>{/if}<time
 										datetime={historyRun.finished_at}
-										>{historyRun.finished_at.slice(0, 19).replace('T', ' ')}</time
-									></span
-								>
+									>
+										{historyRun.finished_at.slice(0, 19).replace('T', ' ')}
+									</time>
+								</span>
 								<span class="run-counts">{countsSummary(historyRun.counts)}</span>
 							</span>
 						{/snippet}
@@ -378,8 +381,9 @@
 								{detailsError}<Button
 									variant="outline"
 									onclick={() => toggleRun(historyRun.id, true)}
-									><RefreshCw size={16} /> Retry details</Button
 								>
+									<RefreshCw size={16} /> Retry details
+								</Button>
 							</div>
 						{:else}
 							{#if runNormalizations.length === 0}<p class="muted">

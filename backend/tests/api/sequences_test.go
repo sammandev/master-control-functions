@@ -24,9 +24,9 @@ func seedSequenceFunctions(t *testing.T, app *fiber.App) {
 		`{"source":"DLL","interface":"TELNET","name":"FN_A"}`); resp.StatusCode != 201 {
 		t.Fatalf("seed FN_A: %d (body: %s)", resp.StatusCode, body)
 	}
-	if resp, body := postJSON(t, app, "/api/functions/1/parameter-links",
-		`{"definition":{"name":"FREQ","type":"int","allowed_values":"{10,20}","cardinality":"SINGLE"},"required":true,"position":1,"device_name":""}`); resp.StatusCode != 201 {
-		t.Fatalf("seed FREQ link: %d (body: %s)", resp.StatusCode, body)
+	if resp, body := postJSON(t, app, "/api/functions/1/parameters",
+		`{"name":"FREQ","type":"int","allowed_values":"{10,20}","cardinality":"SINGLE","required":true,"position":1}`); resp.StatusCode != 201 {
+		t.Fatalf("seed FREQ parameter: %d (body: %s)", resp.StatusCode, body)
 	}
 	if resp, body := postJSON(t, app, "/api/functions",
 		`{"source":"DLL","interface":"GPIB","name":"FN_B"}`); resp.StatusCode != 201 {

@@ -57,23 +57,27 @@ export async function getTroubleshootingImportDraft(
 	const {
 		title,
 		category,
-		severity,
+		project_keys,
 		device_name,
 		function_name,
-		error_code,
 		symptom,
 		root_cause,
+		test_log_normal,
+		test_log_debug,
+		notes,
 		steps
 	} = await upload<TroubleshootingGuideInput>(file, 'single');
 	return {
 		title,
 		category,
-		severity,
+		project_keys,
 		device_name,
 		function_name,
-		error_code,
 		symptom,
 		root_cause,
+		test_log_normal,
+		test_log_debug,
+		notes,
 		steps
 	};
 }

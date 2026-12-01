@@ -1,162 +1,146 @@
--- Troubleshooting Playbook & AI Knowledge Base queries.
--- Multiple guides can share the same error_code or function_name to represent different
--- manifestations/solutions for the same problem.
-
 -- name: InsertTroubleshootingGuide :one
-INSERT INTO troubleshooting_guides (
-    title, category, severity, device_name, function_name, error_code,
-    symptom, root_cause, created_at, updated_at
-)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-RETURNING id, title, category, severity, device_name, function_name, error_code,
-          symptom, root_cause, created_at, updated_at;
+INSERT INTO troubleshooting_guides (title, category, device_name, function_name, symptom, root_cause, test_log_normal, test_log_debug, notes, created_at, updated_at)
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+RETURNING *;
 
 -- name: UpdateTroubleshootingGuideMeta :exec
-UPDATE troubleshooting_guides
-SET title = $1,
-    category = $2,
-    severity = $3,
-    device_name = $4,
-    function_name = $5,
-    error_code = $6,
-    symptom = $7,
-    root_cause = $8,
-    updated_at = $9
-WHERE id = $10;
+UPDATE troubleshooting_guides SET title=$1, category=$2, device_name=$3, function_name=$4,
+symptom=$5, root_cause=$6, test_log_normal=$7, test_log_debug=$8, notes=$9, updated_at=$10 WHERE id=$11;
 
 -- name: DeleteTroubleshootingGuide :execrows
-DELETE FROM troubleshooting_guides WHERE id = $1;
+DELETE FROM troubleshooting_guides WHERE id=$1;
 
 -- name: GetTroubleshootingGuide :one
-SELECT id, title, category, severity, device_name, function_name, error_code,
-       symptom, root_cause, created_at, updated_at
-FROM troubleshooting_guides
-WHERE id = $1;
+SELECT * FROM troubleshooting_guides WHERE id=$1;
 
 -- name: ListTroubleshootingDeviceNames :many
-SELECT DISTINCT device_name
-FROM troubleshooting_guides
-WHERE device_name <> ''
-ORDER BY device_name;
+SELECT DISTINCT device_name FROM troubleshooting_guides WHERE device_name <> '' ORDER BY device_name;
 
 -- name: CountTroubleshootingGuides :one
-SELECT COUNT(*)
-FROM troubleshooting_guides g
+SELECT count(*) FROM troubleshooting_guides g
 WHERE (sqlc.narg('search')::text IS NULL
-       OR lower(g.title) LIKE lower(sqlc.narg('search')::text)
-       OR lower(g.symptom) LIKE lower(sqlc.narg('search')::text)
-       OR lower(g.root_cause) LIKE lower(sqlc.narg('search')::text)
-       OR lower(g.error_code) LIKE lower(sqlc.narg('search')::text)
-       OR lower(g.function_name) LIKE lower(sqlc.narg('search')::text))
-  AND (sqlc.narg('category')::text IS NULL OR g.category = sqlc.narg('category')::text)
-  AND (sqlc.narg('device_name')::text IS NULL OR g.device_name = sqlc.narg('device_name')::text)
-  AND (sqlc.narg('error_code')::text IS NULL OR lower(g.error_code) = lower(sqlc.narg('error_code')::text));
+ OR lower(g.title) LIKE lower(sqlc.narg('search')::text)
+ OR lower(g.symptom) LIKE lower(sqlc.narg('search')::text)
+ OR lower(g.root_cause) LIKE lower(sqlc.narg('search')::text)
+ OR lower(g.function_name) LIKE lower(sqlc.narg('search')::text))
+AND (sqlc.narg('category')::text IS NULL OR g.category=sqlc.narg('category')::text)
+AND (sqlc.narg('device_name')::text IS NULL OR g.device_name=sqlc.narg('device_name')::text);
 
 -- name: ListTroubleshootingGuides :many
--- related_count is pre-aggregated with window functions: guides sharing the same
--- non-empty lower(error_code) or lower(function_name), deduplicated by subtracting
--- the overlap, replaces a per-row correlated subquery that rescanned the table.
-SELECT b.id, b.title, b.category, b.severity, b.device_name, b.function_name,
-       b.error_code, b.symptom, b.root_cause, b.created_at, b.updated_at,
-       (SELECT COUNT(*) FROM troubleshooting_steps s WHERE s.guide_id = b.id) AS step_count,
-       b.related_count
-FROM (
-    SELECT g.id, g.title, g.category, g.severity, g.device_name, g.function_name,
-           g.error_code, g.symptom, g.root_cause, g.created_at, g.updated_at,
-           (CASE WHEN g.error_code <> ''
-                THEN COUNT(*) OVER (PARTITION BY lower(g.error_code)) - 1
-                ELSE 0 END
-         + CASE WHEN g.function_name <> ''
-                THEN COUNT(*) OVER (PARTITION BY lower(g.function_name)) - 1
-                ELSE 0 END
-         - CASE WHEN g.error_code <> '' AND g.function_name <> ''
-                THEN COUNT(*) OVER (PARTITION BY lower(g.error_code), lower(g.function_name)) - 1
-                ELSE 0 END)::bigint AS related_count
-    FROM troubleshooting_guides g
-) b
-JOIN troubleshooting_severities taxonomy_severity ON taxonomy_severity.key = b.severity
-JOIN troubleshooting_categories taxonomy_category ON taxonomy_category.key = b.category
+WITH guide_counts AS (
+ SELECT g.*, (count(*) OVER (PARTITION BY g.device_name, g.function_name, g.category) - 1)::bigint AS related_count
+ FROM troubleshooting_guides g
+), step_counts AS (
+ SELECT guide_id, count(*)::bigint AS step_count FROM troubleshooting_steps GROUP BY guide_id
+)
+SELECT g.*, COALESCE(s.step_count, 0)::bigint AS step_count,
+COALESCE((SELECT json_agg(gp.project_key ORDER BY gp.project_key)::text FROM troubleshooting_guide_projects gp WHERE gp.guide_id=g.id),'[]')::text AS project_keys_json
+FROM guide_counts g
+JOIN troubleshooting_categories c ON c.key=g.category
+LEFT JOIN step_counts s ON s.guide_id=g.id
 WHERE (sqlc.narg('search')::text IS NULL
-       OR lower(b.title) LIKE lower(sqlc.narg('search')::text)
-       OR lower(b.symptom) LIKE lower(sqlc.narg('search')::text)
-       OR lower(b.root_cause) LIKE lower(sqlc.narg('search')::text)
-       OR lower(b.error_code) LIKE lower(sqlc.narg('search')::text)
-       OR lower(b.function_name) LIKE lower(sqlc.narg('search')::text))
-  AND (sqlc.narg('category')::text IS NULL OR b.category = sqlc.narg('category')::text)
-  AND (sqlc.narg('device_name')::text IS NULL OR b.device_name = sqlc.narg('device_name')::text)
-  AND (sqlc.narg('error_code')::text IS NULL OR lower(b.error_code) = lower(sqlc.narg('error_code')::text))
-ORDER BY taxonomy_severity.sort_order,
-         taxonomy_category.sort_order,
-         lower(b.title),
-         b.id
+ OR lower(g.title) LIKE lower(sqlc.narg('search')::text)
+ OR lower(g.symptom) LIKE lower(sqlc.narg('search')::text)
+ OR lower(g.root_cause) LIKE lower(sqlc.narg('search')::text)
+ OR lower(g.function_name) LIKE lower(sqlc.narg('search')::text))
+AND (sqlc.narg('category')::text IS NULL OR g.category=sqlc.narg('category')::text)
+AND (sqlc.narg('device_name')::text IS NULL OR g.device_name=sqlc.narg('device_name')::text)
+ORDER BY c.sort_order, lower(g.title), g.id
 LIMIT sqlc.arg('limit')::bigint OFFSET sqlc.arg('offset')::bigint;
 
 -- name: ListTroubleshootingExportGuides :many
-SELECT g.id, g.title, g.category, g.severity, g.device_name, g.function_name,
-       g.error_code, g.symptom, g.root_cause
-FROM troubleshooting_guides g
-JOIN troubleshooting_severities taxonomy_severity ON taxonomy_severity.key = g.severity
-JOIN troubleshooting_categories taxonomy_category ON taxonomy_category.key = g.category
+SELECT g.*,
+COALESCE((SELECT json_agg(gp.project_key ORDER BY gp.project_key)::text FROM troubleshooting_guide_projects gp WHERE gp.guide_id=g.id),'[]')::text AS project_keys_json
+FROM troubleshooting_guides g JOIN troubleshooting_categories c ON c.key=g.category
 WHERE (sqlc.narg('search')::text IS NULL
-       OR lower(g.title) LIKE lower(sqlc.narg('search')::text)
-       OR lower(g.symptom) LIKE lower(sqlc.narg('search')::text)
-       OR lower(g.root_cause) LIKE lower(sqlc.narg('search')::text)
-       OR lower(g.error_code) LIKE lower(sqlc.narg('search')::text)
-       OR lower(g.function_name) LIKE lower(sqlc.narg('search')::text))
-  AND (sqlc.narg('category')::text IS NULL OR g.category = sqlc.narg('category')::text)
-  AND (sqlc.narg('device_name')::text IS NULL OR g.device_name = sqlc.narg('device_name')::text)
-  AND (sqlc.narg('error_code')::text IS NULL OR lower(g.error_code) = lower(sqlc.narg('error_code')::text))
-ORDER BY taxonomy_severity.sort_order,
-         taxonomy_category.sort_order,
-         lower(g.title),
-         g.id;
+ OR lower(g.title) LIKE lower(sqlc.narg('search')::text)
+ OR lower(g.symptom) LIKE lower(sqlc.narg('search')::text)
+ OR lower(g.root_cause) LIKE lower(sqlc.narg('search')::text)
+ OR lower(g.function_name) LIKE lower(sqlc.narg('search')::text))
+AND (sqlc.narg('category')::text IS NULL OR g.category=sqlc.narg('category')::text)
+AND (sqlc.narg('device_name')::text IS NULL OR g.device_name=sqlc.narg('device_name')::text)
+ORDER BY c.sort_order, lower(g.title), g.id;
 
 -- name: GetTroubleshootingRelatedGuides :many
-SELECT related.id, related.title, related.category, related.severity,
-       related.device_name, related.function_name, related.error_code,
-       related.symptom, related.root_cause, related.created_at, related.updated_at,
-       (SELECT count(*) FROM troubleshooting_steps steps WHERE steps.guide_id = related.id) AS step_count
-FROM troubleshooting_guides source
-JOIN troubleshooting_guides related
-  ON related.id <> source.id
- AND ((source.error_code <> '' AND lower(related.error_code) = lower(source.error_code))
-      OR (source.function_name <> '' AND lower(related.function_name) = lower(source.function_name)))
-WHERE source.id = $1
-ORDER BY CASE
-             WHEN source.error_code <> ''
-              AND lower(related.error_code) = lower(source.error_code) THEN 0
-             ELSE 1
-         END,
-         lower(related.title),
-         related.id;
+SELECT g.*,
+(SELECT count(*) FROM troubleshooting_steps s WHERE s.guide_id=g.id) AS step_count,
+(SELECT (count(*)-1)::bigint FROM troubleshooting_guides r WHERE r.device_name=g.device_name AND r.function_name=g.function_name AND r.category=g.category) AS related_count,
+COALESCE((SELECT json_agg(gp.project_key ORDER BY gp.project_key)::text FROM troubleshooting_guide_projects gp WHERE gp.guide_id=g.id),'[]')::text AS project_keys_json
+FROM troubleshooting_guides source JOIN troubleshooting_guides g
+ON g.id<>source.id AND g.device_name=source.device_name AND g.function_name=source.function_name AND g.category=source.category
+WHERE source.id=$1 ORDER BY lower(g.title),g.id;
+
+-- name: ListTroubleshootingGroupGuides :many
+SELECT g.*,
+(SELECT count(*) FROM troubleshooting_steps s WHERE s.guide_id=g.id) AS step_count,
+(SELECT (count(*)-1)::bigint FROM troubleshooting_guides r WHERE r.device_name=g.device_name AND r.function_name=g.function_name AND r.category=g.category) AS related_count,
+COALESCE((SELECT json_agg(gp.project_key ORDER BY gp.project_key)::text FROM troubleshooting_guide_projects gp WHERE gp.guide_id=g.id),'[]')::text AS project_keys_json
+FROM troubleshooting_guides g WHERE g.device_name=$1 AND g.function_name=$2 AND g.category=$3
+ORDER BY lower(g.title),g.id;
+
+-- name: CountTroubleshootingGroups :one
+SELECT count(*) FROM (
+SELECT g.device_name,g.function_name,g.category FROM troubleshooting_guides g
+WHERE (sqlc.narg('search')::text IS NULL
+ OR lower(g.title) LIKE lower(sqlc.narg('search')::text)
+ OR lower(g.symptom) LIKE lower(sqlc.narg('search')::text)
+ OR lower(g.root_cause) LIKE lower(sqlc.narg('search')::text)
+ OR lower(g.function_name) LIKE lower(sqlc.narg('search')::text))
+AND (sqlc.narg('category')::text IS NULL OR g.category=sqlc.narg('category')::text)
+AND (sqlc.narg('device_name')::text IS NULL OR g.device_name=sqlc.narg('device_name')::text)
+GROUP BY g.device_name,g.function_name,g.category
+) matched;
+
+-- name: ListTroubleshootingGroups :many
+WITH matched AS (
+SELECT DISTINCT g.device_name,g.function_name,g.category FROM troubleshooting_guides g
+WHERE (sqlc.narg('search')::text IS NULL
+ OR lower(g.title) LIKE lower(sqlc.narg('search')::text)
+ OR lower(g.symptom) LIKE lower(sqlc.narg('search')::text)
+ OR lower(g.root_cause) LIKE lower(sqlc.narg('search')::text)
+ OR lower(g.function_name) LIKE lower(sqlc.narg('search')::text))
+AND (sqlc.narg('category')::text IS NULL OR g.category=sqlc.narg('category')::text)
+AND (sqlc.narg('device_name')::text IS NULL OR g.device_name=sqlc.narg('device_name')::text)
+)
+SELECT g.device_name,g.function_name,g.category,count(*) AS guide_count,
+COALESCE((SELECT json_agg(p.project_key ORDER BY p.project_key)::text FROM (
+ SELECT DISTINCT gp.project_key FROM troubleshooting_guide_projects gp
+ JOIN troubleshooting_guides member ON member.id=gp.guide_id
+ WHERE member.device_name=g.device_name AND member.function_name=g.function_name AND member.category=g.category
+) p),'[]')::text AS project_keys_json
+FROM troubleshooting_guides g JOIN matched m
+ON m.device_name=g.device_name AND m.function_name=g.function_name AND m.category=g.category
+GROUP BY g.device_name,g.function_name,g.category
+ORDER BY g.device_name,g.function_name,g.category
+LIMIT sqlc.arg('limit')::bigint OFFSET sqlc.arg('offset')::bigint;
+
+-- name: ListTroubleshootingGuideProjects :many
+SELECT project_key FROM troubleshooting_guide_projects WHERE guide_id=$1 ORDER BY project_key;
+
+-- name: DeleteTroubleshootingGuideProjects :exec
+DELETE FROM troubleshooting_guide_projects WHERE guide_id=$1;
+
+-- name: InsertTroubleshootingGuideProject :exec
+INSERT INTO troubleshooting_guide_projects(guide_id,project_key) VALUES($1,$2);
 
 -- name: InsertTroubleshootingStep :one
-INSERT INTO troubleshooting_steps (
-    guide_id, position, title, instruction, script_snippet, verification
-)
-VALUES ($1, $2, $3, $4, $5, $6)
-RETURNING id;
+INSERT INTO troubleshooting_steps(guide_id,position,title,instruction,script_snippet,verification)
+VALUES($1,$2,$3,$4,$5,$6) RETURNING id;
 
 -- name: DeleteTroubleshootingSteps :exec
-DELETE FROM troubleshooting_steps WHERE guide_id = $1;
+DELETE FROM troubleshooting_steps WHERE guide_id=$1;
 
 -- name: ListTroubleshootingSteps :many
-SELECT id, guide_id, position, title, instruction, script_snippet, verification
-FROM troubleshooting_steps
-WHERE guide_id = $1
-ORDER BY position, id;
+SELECT * FROM troubleshooting_steps WHERE guide_id=$1 ORDER BY position,id;
 
 -- name: ListTroubleshootingExportSteps :many
-SELECT s.guide_id, s.title, s.instruction, s.script_snippet, s.verification
-FROM troubleshooting_steps s
-JOIN troubleshooting_guides g ON g.id = s.guide_id
+SELECT s.guide_id,s.title,s.instruction,s.script_snippet,s.verification
+FROM troubleshooting_steps s JOIN troubleshooting_guides g ON g.id=s.guide_id
 WHERE (sqlc.narg('search')::text IS NULL
-       OR lower(g.title) LIKE lower(sqlc.narg('search')::text)
-       OR lower(g.symptom) LIKE lower(sqlc.narg('search')::text)
-       OR lower(g.root_cause) LIKE lower(sqlc.narg('search')::text)
-       OR lower(g.error_code) LIKE lower(sqlc.narg('search')::text)
-       OR lower(g.function_name) LIKE lower(sqlc.narg('search')::text))
-  AND (sqlc.narg('category')::text IS NULL OR g.category = sqlc.narg('category')::text)
-  AND (sqlc.narg('device_name')::text IS NULL OR g.device_name = sqlc.narg('device_name')::text)
-  AND (sqlc.narg('error_code')::text IS NULL OR lower(g.error_code) = lower(sqlc.narg('error_code')::text))
-ORDER BY s.guide_id, s.position, s.id;
+ OR lower(g.title) LIKE lower(sqlc.narg('search')::text)
+ OR lower(g.symptom) LIKE lower(sqlc.narg('search')::text)
+ OR lower(g.root_cause) LIKE lower(sqlc.narg('search')::text)
+ OR lower(g.function_name) LIKE lower(sqlc.narg('search')::text))
+AND (sqlc.narg('category')::text IS NULL OR g.category=sqlc.narg('category')::text)
+AND (sqlc.narg('device_name')::text IS NULL OR g.device_name=sqlc.narg('device_name')::text)
+ORDER BY s.guide_id,s.position,s.id;

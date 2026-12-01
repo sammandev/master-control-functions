@@ -15,7 +15,7 @@ func clearSeededGuides(t *testing.T, database *sql.DB) {
 	}
 }
 
-func TestDeviceDeleteCascadesAndPreservesSharedData(t *testing.T) {
+func TestDeviceDeleteCascadesOwnedRowsAndPreservesOthers(t *testing.T) {
 	for _, registered := range []bool{false, true} {
 		t.Run(map[bool]string{false: "derived", true: "registered"}[registered], func(t *testing.T) {
 			app, database := newDictionaryTestApp(t)
@@ -33,19 +33,12 @@ func TestDeviceDeleteCascadesAndPreservesSharedData(t *testing.T) {
 			if resp, body := postJSON(t, app, "/api/functions", `{"source":"DLL","interface":"OTHER","name":"TX_MULTI_VERIFICATION"}`); resp.StatusCode != 201 {
 				t.Fatalf("seed shared function: %d %s", resp.StatusCode, body)
 			}
-			for _, table := range []string{"parameter_links", "criteria_links", "examples"} {
-				values := ` (function_source, function_name, device_name, name, created_at, updated_at)
-					VALUES ('DLL', $1, $2, 'GLOBAL_P', 'old', 'old')`
-				if table == "examples" {
-					values = ` (function_source, function_name, device_name, script, created_at, updated_at)
-						VALUES ('DLL', $1, $2, 'unchanged script', 'old', 'old')`
-				}
-				for _, function := range []string{"TX_MULTI_VERIFICATION", "RX_SENSITIVITY"} {
-					for _, device := range []string{"OTHER", ""} {
-						if _, err := database.Exec(`INSERT INTO `+table+values, function, device); err != nil {
-							t.Fatal(err)
-						}
-					}
+			for path, body := range map[string]string{
+				"/api/functions/3/parameters": `{"name":"OTHER_P","type":"string","cardinality":"SINGLE"}`,
+				"/api/functions/3/examples":   `{"script":"unchanged script","meaning":"other"}`,
+			} {
+				if resp, result := postJSON(t, app, path, body); resp.StatusCode != 201 {
+					t.Fatalf("seed %s: %d %s", path, resp.StatusCode, result)
 				}
 			}
 			for _, statement := range []string{
@@ -79,8 +72,8 @@ func TestDeviceDeleteCascadesAndPreservesSharedData(t *testing.T) {
 			if resp, body := doJSON(t, app, "DELETE", "/api/devices/WIFI_TEST", `{"confirmation":"DELETE WIFI_TEST"}`); resp.StatusCode != 204 {
 				t.Fatalf("delete: %d %s", resp.StatusCode, body)
 			}
-			for _, table := range []string{"devices", "functions", "parameter_definitions", "criteria_definitions", "parameter_links", "criteria_links", "examples", "function_grammars", "script_key_audits", "sequence_steps"} {
-				where := `device_name = 'WIFI_TEST'`
+			for _, table := range []string{"devices", "functions", "function_grammars", "script_key_audits", "sequence_steps"} {
+				var where string
 				switch table {
 				case "devices":
 					where = `name = 'WIFI_TEST'`
@@ -96,20 +89,18 @@ func TestDeviceDeleteCascadesAndPreservesSharedData(t *testing.T) {
 				}
 			}
 			for query, want := range map[string]int{
-				`SELECT COUNT(*) FROM functions WHERE interface = 'OTHER'`:                           1,
-				`SELECT COUNT(*) FROM parameter_definitions WHERE device_name = ''`:                  1,
-				`SELECT COUNT(*) FROM parameter_definitions WHERE device_name = 'OSP'`:               1,
-				`SELECT COUNT(*) FROM criteria_definitions WHERE device_name = ''`:                   1,
-				`SELECT COUNT(*) FROM parameter_links WHERE function_name = 'TX_MULTI_VERIFICATION'`: 2,
-				`SELECT COUNT(*) FROM criteria_links WHERE function_name = 'TX_MULTI_VERIFICATION'`:  2,
-				`SELECT COUNT(*) FROM examples WHERE function_name = 'TX_MULTI_VERIFICATION'`:        2,
-				`SELECT COUNT(*) FROM parameter_links WHERE function_name = 'RX_SENSITIVITY'`:        0,
-				`SELECT COUNT(*) FROM criteria_links WHERE function_name = 'RX_SENSITIVITY'`:         0,
-				`SELECT COUNT(*) FROM examples WHERE function_name = 'RX_SENSITIVITY'`:               0,
-				`SELECT COUNT(*) FROM function_grammars WHERE function_interface = 'OTHER'`:          1,
-				`SELECT COUNT(*) FROM script_key_audits WHERE function_interface = 'OTHER'`:          1,
-				`SELECT COUNT(*) FROM sequences WHERE name = 'untouched' AND updated_at = 'old'`:     1,
-				`SELECT COUNT(*) FROM sequence_steps WHERE sequence_id = 1`:                          2,
+				`SELECT COUNT(*) FROM functions WHERE interface = 'OTHER'`: 1,
+				`SELECT COUNT(*) FROM devices WHERE name = 'OSP'`:          1,
+				// FK cascade removed WIFI_TEST's owned rows; OTHER's stay.
+				`SELECT COUNT(*) FROM function_parameters WHERE function_id = 3`:                 1,
+				`SELECT COUNT(*) FROM function_parameters`:                                       1,
+				`SELECT COUNT(*) FROM function_criteria`:                                         0,
+				`SELECT COUNT(*) FROM function_examples WHERE function_id = 3`:                   1,
+				`SELECT COUNT(*) FROM function_examples`:                                         1,
+				`SELECT COUNT(*) FROM function_grammars WHERE function_interface = 'OTHER'`:      1,
+				`SELECT COUNT(*) FROM script_key_audits WHERE function_interface = 'OTHER'`:      1,
+				`SELECT COUNT(*) FROM sequences WHERE name = 'untouched' AND updated_at = 'old'`: 1,
+				`SELECT COUNT(*) FROM sequence_steps WHERE sequence_id = 1`:                      2,
 			} {
 				if err := database.QueryRow(query).Scan(&count); err != nil || count != want {
 					t.Fatalf("%s: count=%d want=%d err=%v", query, count, want, err)
@@ -157,13 +148,12 @@ func TestDeviceDeleteRefusedWhileSequenceStepsUseIt(t *testing.T) {
 		t.Fatalf("refusal body:\n got %s\nwant %s", body, want)
 	}
 	for query, want := range map[string]int{
-		`SELECT COUNT(*) FROM devices WHERE name = 'WIFI_TEST'`:                      1,
-		`SELECT COUNT(*) FROM functions WHERE interface = 'WIFI_TEST'`:               2,
-		`SELECT COUNT(*) FROM parameter_definitions WHERE device_name = 'WIFI_TEST'`: 2,
-		`SELECT COUNT(*) FROM parameter_links WHERE device_name = 'WIFI_TEST'`:       3,
-		`SELECT COUNT(*) FROM examples WHERE device_name = 'WIFI_TEST'`:              1,
-		`SELECT COUNT(*) FROM sequence_steps`:                                        4,
-		`SELECT COUNT(*) FROM sequences WHERE updated_at = 'old'`:                    3,
+		`SELECT COUNT(*) FROM devices WHERE name = 'WIFI_TEST'`:                                                               1,
+		`SELECT COUNT(*) FROM functions WHERE interface = 'WIFI_TEST'`:                                                        2,
+		`SELECT COUNT(*) FROM function_parameters p JOIN functions f ON f.id = p.function_id WHERE f.interface = 'WIFI_TEST'`: 3,
+		`SELECT COUNT(*) FROM function_examples e JOIN functions f ON f.id = e.function_id WHERE f.interface = 'WIFI_TEST'`:   1,
+		`SELECT COUNT(*) FROM sequence_steps`:                                                                                 4,
+		`SELECT COUNT(*) FROM sequences WHERE updated_at = 'old'`:                                                             3,
 	} {
 		var count int
 		if err := database.QueryRow(query).Scan(&count); err != nil || count != want {
@@ -205,11 +195,11 @@ func TestDeviceDeleteRefusedWhileTroubleshootingGuidesUseIt(t *testing.T) {
 		t.Fatalf("refusal body:\n got %s\nwant %s", body, want)
 	}
 	for query, want := range map[string]int{
-		`SELECT COUNT(*) FROM devices WHERE name = 'WIFI_TEST'`:                       1,
-		`SELECT COUNT(*) FROM functions WHERE interface = 'WIFI_TEST'`:                2,
-		`SELECT COUNT(*) FROM examples WHERE device_name = 'WIFI_TEST'`:               1,
-		`SELECT COUNT(*) FROM troubleshooting_guides WHERE device_name = 'WIFI_TEST'`: 2,
-		`SELECT COUNT(*) FROM troubleshooting_guides`:                                 4,
+		`SELECT COUNT(*) FROM devices WHERE name = 'WIFI_TEST'`:                                                             1,
+		`SELECT COUNT(*) FROM functions WHERE interface = 'WIFI_TEST'`:                                                      2,
+		`SELECT COUNT(*) FROM function_examples e JOIN functions f ON f.id = e.function_id WHERE f.interface = 'WIFI_TEST'`: 1,
+		`SELECT COUNT(*) FROM troubleshooting_guides WHERE device_name = 'WIFI_TEST'`:                                       2,
+		`SELECT COUNT(*) FROM troubleshooting_guides`:                                                                       4,
 	} {
 		var count int
 		if err := database.QueryRow(query).Scan(&count); err != nil || count != want {
@@ -257,13 +247,11 @@ func TestDeviceDeleteRollsBackOnFailure(t *testing.T) {
 		t.Fatalf("failed transaction: %d %s", resp.StatusCode, body)
 	}
 	for query, want := range map[string]int{
-		`SELECT COUNT(*) FROM devices WHERE name = 'WIFI_TEST'`:                      1,
-		`SELECT COUNT(*) FROM functions WHERE interface = 'WIFI_TEST'`:               2,
-		`SELECT COUNT(*) FROM parameter_definitions WHERE device_name = 'WIFI_TEST'`: 2,
-		`SELECT COUNT(*) FROM criteria_definitions WHERE device_name = 'WIFI_TEST'`:  1,
-		`SELECT COUNT(*) FROM parameter_links WHERE device_name = 'WIFI_TEST'`:       3,
-		`SELECT COUNT(*) FROM criteria_links WHERE device_name = 'WIFI_TEST'`:        2,
-		`SELECT COUNT(*) FROM examples WHERE device_name = 'WIFI_TEST'`:              1,
+		`SELECT COUNT(*) FROM devices WHERE name = 'WIFI_TEST'`:                                                               1,
+		`SELECT COUNT(*) FROM functions WHERE interface = 'WIFI_TEST'`:                                                        2,
+		`SELECT COUNT(*) FROM function_parameters p JOIN functions f ON f.id = p.function_id WHERE f.interface = 'WIFI_TEST'`: 3,
+		`SELECT COUNT(*) FROM function_criteria c JOIN functions f ON f.id = c.function_id WHERE f.interface = 'WIFI_TEST'`:   2,
+		`SELECT COUNT(*) FROM function_examples e JOIN functions f ON f.id = e.function_id WHERE f.interface = 'WIFI_TEST'`:   1,
 	} {
 		var count int
 		if err := database.QueryRow(query).Scan(&count); err != nil || count != want {

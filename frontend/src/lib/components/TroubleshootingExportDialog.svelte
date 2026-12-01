@@ -5,12 +5,10 @@
 	import { formatApiError } from '#lib/client.ts';
 	import {
 		listTroubleshootingGuides,
-		severityLabel,
-		severityTone,
 		type TroubleshootingFilters,
 		type TroubleshootingGuideListItem
 	} from '#lib/troubleshooting.ts';
-	import type { TroubleshootingSeverity } from '#lib/troubleshooting-registry.ts';
+	import type { TroubleshootingProject } from '#lib/troubleshooting-registry.ts';
 	import {
 		downloadTroubleshootingExport,
 		requestTroubleshootingExport,
@@ -24,12 +22,12 @@
 
 	let {
 		initialGuide,
-		severities,
+		projects,
 		filters,
 		onClose
 	}: {
 		initialGuide?: Pick<TroubleshootingGuideListItem, 'id' | 'title'>;
-		severities: TroubleshootingSeverity[];
+		projects: TroubleshootingProject[];
 		filters: TroubleshootingFilters;
 		onClose: () => void;
 	} = $props();
@@ -53,9 +51,13 @@
 	const visible = $derived.by(() => {
 		const query = search.trim().toLowerCase();
 		return (guides ?? []).filter((guide) =>
-			[guide.title, guide.error_code, severityLabel(guide.severity, severities)].some((value) =>
-				value.toLowerCase().includes(query)
-			)
+			[
+				guide.title,
+				guide.function_name,
+				...guide.project_keys.map(
+					(key) => projects.find((project) => project.key === key)?.label ?? key
+				)
+			].some((value) => value.toLowerCase().includes(query))
 		);
 	});
 	const canSelectVisible = $derived(visible.some((guide) => !ids.includes(guide.id)));
@@ -173,7 +175,7 @@
 							bind:value={search}
 							disabled={busy}
 							aria-label="Search guides to export"
-							placeholder="Search by title, error code, or severity"
+							placeholder="Search by title, function, or project"
 						/>
 					</div>
 					<div class="flex flex-wrap justify-end gap-1">
@@ -214,7 +216,6 @@
 							class="border-border divide-border max-h-56 divide-y overflow-y-auto rounded-md border"
 						>
 							{#each visible as guide (guide.id)}
-								{@const tone = severityTone(guide.severity, severities)}
 								<li>
 									<label class="hover:bg-muted/40 flex cursor-pointer items-start gap-3 px-3 py-2">
 										<input
@@ -227,16 +228,11 @@
 										<span class="grid min-w-0 gap-1">
 											<span class="text-sm font-medium break-words">{guide.title}</span>
 											<span class="flex flex-wrap gap-1">
-												{#if guide.error_code}<Badge variant="outline">
-														{guide.error_code}
-													</Badge>{/if}
-												<Badge
-													variant={tone === 'destructive' || tone === 'warn' || tone === 'default'
-														? tone
-														: 'outline'}
-												>
-													{severityLabel(guide.severity, severities)}
-												</Badge>
+												{#each guide.project_keys as key (key)}
+													<Badge variant="outline">
+														{projects.find((project) => project.key === key)?.label ?? key}
+													</Badge>
+												{/each}
 											</span>
 										</span>
 									</label>

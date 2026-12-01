@@ -44,8 +44,9 @@
 				{#if row.device_name}<a
 						href={resolve('/devices/[name]', { name: devicePath(row.device_name) })}
 						class={deviceBadgeLinkClass}
-						><Badge class="max-w-full break-all whitespace-normal">{row.device_name}</Badge></a
-					>{:else}<Badge class="max-w-full break-all whitespace-normal">Global</Badge>{/if}
+					>
+						<Badge class="max-w-full break-all whitespace-normal">{row.device_name}</Badge>
+					</a>{:else}<Badge class="max-w-full break-all whitespace-normal">Global</Badge>{/if}
 				{#if !row.function_exists}
 					<Tooltip content="No function with this source and name exists">
 						{#snippet children(tp)}
@@ -61,10 +62,15 @@
 	<div class="script-block">
 		<div class="script-heading">
 			<span>Script</span>
-			<Button variant="outline" size="sm" onclick={copyScript} aria-label={`Copy example ${row.id}`}
-				>{#if copied}<Check size={16} />{:else}<Copy size={16} />{/if}
-				Copy script</Button
+			<Button
+				variant="outline"
+				size="sm"
+				onclick={copyScript}
+				aria-label={`Copy example ${row.id}`}
 			>
+				{#if copied}<Check size={16} />{:else}<Copy size={16} />{/if}
+				Copy script
+			</Button>
 		</div>
 		<pre class="script-scroll"><code>{row.script}</code></pre>
 		<p role="status" class="copy-status">{copyStatus}</p>
@@ -88,12 +94,13 @@
 {#snippet actions()}
 	<div class="actions">
 		<Button variant="outline" onclick={() => onEdit(row)}>
-			<Pencil size={16} /> {row.device_name ? 'Edit example' : 'Edit Global example'}</Button
-		>
+			<Pencil size={16} />
+			{row.device_name ? 'Edit example' : 'Edit Global example'}
+		</Button>
 		<Button variant="outline" onclick={() => onDelete(row)}>
 			<Trash2 size={16} />
-			{row.device_name ? 'Delete example' : 'Delete Global example'}</Button
-		>
+			{row.device_name ? 'Delete example' : 'Delete Global example'}
+		</Button>
 	</div>
 {/snippet}
 

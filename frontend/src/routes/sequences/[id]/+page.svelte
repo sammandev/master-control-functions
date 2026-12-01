@@ -270,7 +270,7 @@
 	}
 </script>
 
-<div class="sr-only sequence-announcer" aria-live="assertive" aria-atomic="true">
+<div class="sequence-announcer sr-only" aria-live="assertive" aria-atomic="true">
 	{announcement}
 </div>
 
@@ -297,9 +297,9 @@
 	<p class="muted">Loading…</p>
 {:else if !seq}
 	<div class="banner-error" role="alert">
-		{actionError || 'Unknown error.'}<Button variant="outline" onclick={() => load(seqId)}
-			><RefreshCw size={16} /> Retry sequence</Button
-		>
+		{actionError || 'Unknown error.'}<Button variant="outline" onclick={() => load(seqId)}>
+			<RefreshCw size={16} /> Retry sequence
+		</Button>
 	</div>
 	<a href={resolve('sequences')}>Back to sequences</a>
 {:else}
@@ -344,10 +344,13 @@
 						nameDraft = seq?.name ?? '';
 						descDraft = seq?.description ?? '';
 						editMeta = true;
-					}}>Rename</Button
+					}}
 				>
-				<Button variant="destructive" onclick={() => (confirmDelete = true)}>Delete sequence</Button
-				>
+					Rename
+				</Button>
+				<Button variant="destructive" onclick={() => (confirmDelete = true)}>
+					Delete sequence
+				</Button>
 			</div>
 		{/if}
 	</header>
@@ -430,8 +433,10 @@
 							variant="outline"
 							aria-label="Move step down"
 							disabled={i === seq.steps.length - 1 || stepWritePending}
-							onclick={() => move(i, 1)}>↓</Button
+							onclick={() => move(i, 1)}
 						>
+							↓
+						</Button>
 
 						<Button type="button" variant="outline" onclick={() => startEdit(i)}>Edit</Button>
 

@@ -40,10 +40,14 @@ export class DeviceDefinitionSection {
 	search = $state('');
 	readonly term = $derived(this.search.trim());
 	readonly scopedView = $derived(
-		this.sortKey === '' ? this.scoped : sortRows(this.scoped, SORT_KEYS[this.sortKey]!, this.sortDir)
+		this.sortKey === ''
+			? this.scoped
+			: sortRows(this.scoped, SORT_KEYS[this.sortKey]!, this.sortDir)
 	);
 	readonly globalView = $derived(
-		this.sortKey === '' ? this.global : sortRows(this.global, SORT_KEYS[this.sortKey]!, this.sortDir)
+		this.sortKey === ''
+			? this.global
+			: sortRows(this.global, SORT_KEYS[this.sortKey]!, this.sortDir)
 	);
 	readonly selected = $derived.by(() => {
 		const id = page.url.searchParams.get('definition');
@@ -146,10 +150,7 @@ export class DeviceDefinitionSection {
 		void this.inspect(id, { restoreBookmark: true });
 	}
 
-	async inspect(
-		id: number,
-		{ refresh = false, restoreBookmark = false } = {}
-	): Promise<void> {
+	async inspect(id: number, { refresh = false, restoreBookmark = false } = {}): Promise<void> {
 		const scope = this.getDevice();
 		const revision = this.deviceRevision;
 		const restoreRevision = this.bookmarkRevision;

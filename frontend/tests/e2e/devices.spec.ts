@@ -202,7 +202,9 @@ test('devices: default Function selection follows the visible page', async ({ pa
 	await expect(detailHeading).toHaveText(firstPageHeading);
 });
 
-test('devices: function search previews a match without replacing the bookmark', async ({ page }) => {
+test('devices: function search previews a match without replacing the bookmark', async ({
+	page
+}) => {
 	const evidence = process.env.DEVICE_SEARCH_SCREENSHOT_DIR;
 	if (evidence) await page.setViewportSize({ width: 1280, height: 900 });
 	await page.goto('/devices/WIFI_TEST');
@@ -238,9 +240,9 @@ test('devices: function search previews a match without replacing the bookmark',
 	await search.fill('no-such-device-function');
 	await expect(rail.getByText('No matching functions.')).toBeVisible();
 	await expect.soft(details).toBeHidden();
-	await expect.soft(
-		page.getByRole('button', { name: /^(Edit function|Delete function|Compose script)$/ })
-	).toHaveCount(0);
+	await expect
+		.soft(page.getByRole('button', { name: /^(Edit function|Delete function|Compose script)$/ }))
+		.toHaveCount(0);
 	await expect.soft(page.getByText('This function is not linked to this device.')).toBeHidden();
 
 	await search.clear();
@@ -573,7 +575,10 @@ test('devices: renaming a resolved Global definition keeps scoped details usable
 		data: { source: 'DLL', interface: device, name: 'Global rename test' }
 	});
 	expect(fn.status()).toBe(201);
-	for (const [name, deviceName] of [[global, ''], [scoped, device]]) {
+	for (const [name, deviceName] of [
+		[global, ''],
+		[scoped, device]
+	]) {
 		const response = await request.post('/api/parameter-definitions', {
 			data: { name, device_name: deviceName, type: 'string', cardinality: 'SINGLE' }
 		});
@@ -717,7 +722,9 @@ test('devices: examples search finds a match on page five', async ({ page, reque
 
 	await search.clear();
 	await expect(panel.getByText('Page 1 of 5')).toBeVisible();
-	await expect(panel.getByRole('cell', { name: 'Read sensor sample 1', exact: true })).toBeVisible();
+	await expect(
+		panel.getByRole('cell', { name: 'Read sensor sample 1', exact: true })
+	).toBeVisible();
 	await expect(match).toBeHidden();
 });
 
@@ -802,7 +809,9 @@ for (const [tab, kind, noun] of [
 		await dialog.getByRole('button', { name: 'Save' }).click();
 		await expect(dialog).toBeHidden();
 		await expect(search).toHaveValue('');
-		await expect(page.getByRole('button', { name: `Inspect ${addedName} (${device})` })).toBeVisible();
+		await expect(
+			page.getByRole('button', { name: `Inspect ${addedName} (${device})` })
+		).toBeVisible();
 		await expect(details.getByRole('heading', { name: addedName, exact: true })).toBeVisible();
 	});
 }

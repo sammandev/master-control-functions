@@ -209,8 +209,10 @@
 					variant="outline"
 					size="sm"
 					disabled={loading}
-					onclick={() => void load(currentFilters())}><RefreshCw size={16} /> Retry examples</Button
+					onclick={() => void load(currentFilters())}
 				>
+					<RefreshCw size={16} /> Retry examples
+				</Button>
 			</div>
 		</div>
 	{/if}
@@ -245,8 +247,9 @@
 		<TableBody>
 			{#each view as row (row.id)}
 				<TableRow>
-					<TableCell class="text-muted-foreground text-xs">{row.device_name || 'Not set'}</TableCell
-					>
+					<TableCell class="text-muted-foreground text-xs">
+						{row.device_name || 'Not set'}
+					</TableCell>
 					<TableCell class="max-w-[420px] font-mono text-xs break-words whitespace-pre-wrap">
 						{row.script}
 						{#await usageFields}
@@ -261,9 +264,9 @@
 							<ExampleFieldUsage script={row.script} unavailable />
 						{/await}
 					</TableCell>
-					<TableCell class="max-w-80 text-[13px] break-words whitespace-pre-wrap"
-						>{row.meaning}</TableCell
-					>
+					<TableCell class="max-w-80 text-[13px] break-words whitespace-pre-wrap">
+						{row.meaning}
+					</TableCell>
 					<TableCell class="text-right whitespace-nowrap">
 						<Button
 							size="sm"
@@ -271,11 +274,12 @@
 							aria-label={`Copy example ${row.id}`}
 							title="Copy script"
 							onclick={() => copyRow(row)}
-							>{#if copied === row.id}<Check size={16} />{:else}<Copy size={16} />{/if}</Button
 						>
-						<Button size="sm" variant="ghost" onclick={() => openEditDialog(row)}
-							><Pencil data-icon="inline-start" /> Edit</Button
-						>
+							{#if copied === row.id}<Check size={16} />{:else}<Copy size={16} />{/if}
+						</Button>
+						<Button size="sm" variant="ghost" onclick={() => openEditDialog(row)}>
+							<Pencil data-icon="inline-start" /> Edit
+						</Button>
 						<Button
 							size="sm"
 							variant="ghost"

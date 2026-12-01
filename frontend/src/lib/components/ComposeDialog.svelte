@@ -462,8 +462,10 @@
 					Manage sequences in the <a
 						class="text-primary hover:underline"
 						href={resolve('sequences')}
-						target="_blank">sequences</a
+						target="_blank"
 					>
+						sequences
+					</a>
 
 					list.
 				</p>

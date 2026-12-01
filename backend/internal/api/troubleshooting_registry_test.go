@@ -71,26 +71,26 @@ func TestTroubleshootingKeysStayWithinDatabaseBoundary(t *testing.T) {
 	}
 }
 
-func TestNewTroubleshootingSeverityDefaultsToOutlineTone(t *testing.T) {
-	label := "New Severity"
-	_, _, _, tone, fields := severityValues(troubleshootingRegistryBody{Label: &label}, nil)
+func TestNewTroubleshootingProjectAcceptsLabel(t *testing.T) {
+	label := "New Project"
+	got, _, fields := projectValues(troubleshootingRegistryBody{Label: &label}, nil)
 	if len(fields) != 0 {
-		t.Fatalf("severity fields rejected: %v", fields)
+		t.Fatalf("project fields rejected: %v", fields)
 	}
-	if tone != "outline" {
-		t.Fatalf("new severity tone = %q, want outline", tone)
+	if got != label {
+		t.Fatalf("project label = %q, want %q", got, label)
 	}
 }
 
 func TestTroubleshootingSortOrderMustBePositiveOnUpdate(t *testing.T) {
 	zero := int64(0)
-	_, _, _, categoryFields := categoryValues(troubleshootingRegistryBody{SortOrder: &zero}, &store.TroubleshootingCategory{SortOrder: 1})
+	_, _, categoryFields := categoryValues(troubleshootingRegistryBody{SortOrder: &zero}, &store.TroubleshootingCategory{SortOrder: 1})
 	if categoryFields["sort_order"] == "" {
 		t.Fatalf("category sort_order=0 accepted: %v", categoryFields)
 	}
-	_, _, _, _, severityFields := severityValues(troubleshootingRegistryBody{SortOrder: &zero}, &store.TroubleshootingSeverity{SortOrder: 1, Tone: "default"})
-	if severityFields["sort_order"] == "" {
-		t.Fatalf("severity sort_order=0 accepted: %v", severityFields)
+	_, _, projectFields := projectValues(troubleshootingRegistryBody{SortOrder: &zero}, &store.TroubleshootingProject{SortOrder: 1})
+	if projectFields["sort_order"] == "" {
+		t.Fatalf("project sort_order=0 accepted: %v", projectFields)
 	}
 }
 
@@ -126,7 +126,7 @@ func TestTroubleshootingRegistryCountsUseGroupedQueries(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read registry query source: %v", err)
 	}
-	if !strings.Contains(string(querySource), "GROUP BY category") || !strings.Contains(string(querySource), "GROUP BY severity") {
-		t.Fatal("registry query source must contain grouped category and severity counts")
+	if !strings.Contains(string(querySource), "GROUP BY category") || !strings.Contains(string(querySource), "GROUP BY project_key") {
+		t.Fatal("registry query source must contain grouped category and project counts")
 	}
 }

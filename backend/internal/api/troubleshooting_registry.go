@@ -18,17 +18,9 @@ import (
 )
 
 const (
-	maxTroubleshootingRegistryLabelRunes       = 64
-	maxTroubleshootingRegistryDescriptionRunes = 240
-	maxTroubleshootingRegistryKeyBytes         = 64
+	maxTroubleshootingRegistryLabelRunes = 64
+	maxTroubleshootingRegistryKeyBytes   = 64
 )
-
-var validTroubleshootingTones = map[string]bool{
-	"destructive": true,
-	"warn":        true,
-	"default":     true,
-	"outline":     true,
-}
 
 type troubleshootingRegistryBody struct {
 	Label       *string `json:"label"`
@@ -58,11 +50,11 @@ func registerTroubleshootingRegistryRoutes(app *fiber.App, q *store.Queries, d *
 	app.Post("/api/troubleshooting/categories/reorder", reorderTroubleshootingCategories(q, d))
 	app.Put("/api/troubleshooting/categories/:key", updateTroubleshootingCategory(q))
 	app.Delete("/api/troubleshooting/categories/:key", deleteTroubleshootingCategory(q, d))
-	app.Get("/api/troubleshooting/severities", listTroubleshootingSeverities(q))
-	app.Post("/api/troubleshooting/severities", createTroubleshootingSeverity(q))
-	app.Post("/api/troubleshooting/severities/reorder", reorderTroubleshootingSeverities(q, d))
-	app.Put("/api/troubleshooting/severities/:key", updateTroubleshootingSeverity(q))
-	app.Delete("/api/troubleshooting/severities/:key", deleteTroubleshootingSeverity(q, d))
+	app.Get("/api/troubleshooting/projects", listTroubleshootingProjects(q))
+	app.Post("/api/troubleshooting/projects", createTroubleshootingProject(q))
+	app.Post("/api/troubleshooting/projects/reorder", reorderTroubleshootingProjects(q, d))
+	app.Put("/api/troubleshooting/projects/:key", updateTroubleshootingProject(q))
+	app.Delete("/api/troubleshooting/projects/:key", deleteTroubleshootingProject(q))
 }
 
 func slugTroubleshootingKey(label string) string {
@@ -132,14 +124,7 @@ func registryLabelProblem(label string) string {
 	return ""
 }
 
-func registryDescriptionProblem(description string) string {
-	if utf8.RuneCountInString(description) > maxTroubleshootingRegistryDescriptionRunes {
-		return fmt.Sprintf("is too long (max %d characters)", maxTroubleshootingRegistryDescriptionRunes)
-	}
-	return ""
-}
-
-func categoryValues(body troubleshootingRegistryBody, existing *store.TroubleshootingCategory) (string, string, int64, map[string]string) {
+func categoryValues(body troubleshootingRegistryBody, existing *store.TroubleshootingCategory) (string, int64, map[string]string) {
 	fields := map[string]string{}
 	label := ""
 	if existing != nil {
@@ -151,16 +136,6 @@ func categoryValues(body troubleshootingRegistryBody, existing *store.Troublesho
 	if problem := registryLabelProblem(label); problem != "" {
 		fields["label"] = problem
 	}
-	description := ""
-	if existing != nil {
-		description = existing.Description
-	}
-	if body.Description != nil {
-		description = strings.TrimSpace(*body.Description)
-	}
-	if problem := registryDescriptionProblem(description); problem != "" {
-		fields["description"] = problem
-	}
 	sortOrder := int64(0)
 	if existing != nil {
 		sortOrder = existing.SortOrder
@@ -171,10 +146,10 @@ func categoryValues(body troubleshootingRegistryBody, existing *store.Troublesho
 			fields["sort_order"] = "must be greater than zero"
 		}
 	}
-	return label, description, sortOrder, fields
+	return label, sortOrder, fields
 }
 
-func severityValues(body troubleshootingRegistryBody, existing *store.TroubleshootingSeverity) (string, string, int64, string, map[string]string) {
+func projectValues(body troubleshootingRegistryBody, existing *store.TroubleshootingProject) (string, int64, map[string]string) {
 	fields := map[string]string{}
 	label := ""
 	if existing != nil {
@@ -186,16 +161,6 @@ func severityValues(body troubleshootingRegistryBody, existing *store.Troublesho
 	if problem := registryLabelProblem(label); problem != "" {
 		fields["label"] = problem
 	}
-	description := ""
-	if existing != nil {
-		description = existing.Description
-	}
-	if body.Description != nil {
-		description = strings.TrimSpace(*body.Description)
-	}
-	if problem := registryDescriptionProblem(description); problem != "" {
-		fields["description"] = problem
-	}
 	sortOrder := int64(0)
 	if existing != nil {
 		sortOrder = existing.SortOrder
@@ -206,17 +171,7 @@ func severityValues(body troubleshootingRegistryBody, existing *store.Troublesho
 			fields["sort_order"] = "must be greater than zero"
 		}
 	}
-	tone := "outline"
-	if existing != nil {
-		tone = existing.Tone
-	}
-	if body.Tone != nil {
-		tone = strings.ToLower(strings.TrimSpace(*body.Tone))
-	}
-	if !validTroubleshootingTones[tone] {
-		fields["tone"] = "must be one of: destructive, warn, default, outline"
-	}
-	return label, description, sortOrder, tone, fields
+	return label, sortOrder, fields
 }
 
 func categoryLabelExists(rows []store.TroubleshootingCategory, label, exceptKey string) bool {
@@ -228,7 +183,7 @@ func categoryLabelExists(rows []store.TroubleshootingCategory, label, exceptKey 
 	return false
 }
 
-func severityLabelExists(rows []store.TroubleshootingSeverity, label, exceptKey string) bool {
+func projectLabelExists(rows []store.TroubleshootingProject, label, exceptKey string) bool {
 	for _, row := range rows {
 		if row.Key != exceptKey && strings.EqualFold(row.Label, label) {
 			return true
@@ -247,7 +202,7 @@ func nextCategoryOrder(rows []store.TroubleshootingCategory) int64 {
 	return max + 1
 }
 
-func nextSeverityOrder(rows []store.TroubleshootingSeverity) int64 {
+func nextProjectOrder(rows []store.TroubleshootingProject) int64 {
 	var max int64
 	for _, row := range rows {
 		if row.SortOrder > max {
@@ -264,7 +219,7 @@ func createTroubleshootingCategory(q *store.Queries) fiber.Handler {
 			return bindErr
 		}
 		body.SortOrder = nil
-		label, description, _, fields := categoryValues(body, nil)
+		label, _, fields := categoryValues(body, nil)
 		if len(fields) > 0 {
 			return validationError(c, fields)
 		}
@@ -283,10 +238,9 @@ func createTroubleshootingCategory(q *store.Queries) fiber.Handler {
 		var insertErr error
 		for attempt := 0; attempt < 5; attempt++ {
 			row, err := q.InsertTroubleshootingCategory(c.Context(), store.InsertTroubleshootingCategoryParams{
-				Key:         nextTroubleshootingKey(label, keys),
-				Label:       label,
-				Description: description,
-				SortOrder:   sortOrder,
+				Key:       nextTroubleshootingKey(label, keys),
+				Label:     label,
+				SortOrder: sortOrder,
 			})
 			if err == nil {
 				return c.Status(fiber.StatusCreated).JSON(categoryRegistryResponse(row, 0))
@@ -310,57 +264,55 @@ func createTroubleshootingCategory(q *store.Queries) fiber.Handler {
 	}
 }
 
-func createTroubleshootingSeverity(q *store.Queries) fiber.Handler {
+func createTroubleshootingProject(q *store.Queries) fiber.Handler {
 	return func(c fiber.Ctx) error {
 		body, bindErr := bindTroubleshootingRegistryBody(c)
 		if bindErr != nil {
 			return bindErr
 		}
 		body.SortOrder = nil
-		label, description, _, tone, fields := severityValues(body, nil)
+		label, _, fields := projectValues(body, nil)
 		if len(fields) > 0 {
 			return validationError(c, fields)
 		}
-		rows, err := q.ListTroubleshootingSeverities(c.Context())
+		rows, err := q.ListTroubleshootingProjects(c.Context())
 		if err != nil {
-			return serverError(c, "list troubleshooting severities", err)
+			return serverError(c, "list troubleshooting projects", err)
 		}
-		if severityLabelExists(rows, label, "") {
+		if projectLabelExists(rows, label, "") {
 			return validationError(c, map[string]string{"label": "already exists"})
 		}
 		keys := make(map[string]bool, len(rows))
 		for _, row := range rows {
 			keys[row.Key] = true
 		}
-		sortOrder := nextSeverityOrder(rows)
+		sortOrder := nextProjectOrder(rows)
 		var insertErr error
 		for attempt := 0; attempt < 5; attempt++ {
-			row, err := q.InsertTroubleshootingSeverity(c.Context(), store.InsertTroubleshootingSeverityParams{
-				Key:         nextTroubleshootingKey(label, keys),
-				Label:       label,
-				Description: description,
-				SortOrder:   sortOrder,
-				Tone:        tone,
+			row, err := q.InsertTroubleshootingProject(c.Context(), store.InsertTroubleshootingProjectParams{
+				Key:       nextTroubleshootingKey(label, keys),
+				Label:     label,
+				SortOrder: sortOrder,
 			})
 			if err == nil {
-				return c.Status(fiber.StatusCreated).JSON(severityRegistryResponse(row, 0))
+				return c.Status(fiber.StatusCreated).JSON(projectRegistryResponse(row, 0))
 			}
 			insertErr = err
 			if !store.IsUniqueViolation(err) {
-				return serverError(c, "create troubleshooting severity", err)
+				return serverError(c, "create troubleshooting project", err)
 			}
-			rows, err = q.ListTroubleshootingSeverities(c.Context())
+			rows, err = q.ListTroubleshootingProjects(c.Context())
 			if err != nil {
-				return serverError(c, "reconcile troubleshooting severity collision", err)
+				return serverError(c, "reconcile troubleshooting project collision", err)
 			}
-			if severityLabelExists(rows, label, "") {
+			if projectLabelExists(rows, label, "") {
 				return validationError(c, map[string]string{"label": "already exists"})
 			}
 			for _, existing := range rows {
 				keys[existing.Key] = true
 			}
 		}
-		return serverError(c, "create troubleshooting severity after key collisions", insertErr)
+		return serverError(c, "create troubleshooting project after key collisions", insertErr)
 	}
 }
 
@@ -378,7 +330,7 @@ func updateTroubleshootingCategory(q *store.Queries) fiber.Handler {
 		if bindErr != nil {
 			return bindErr
 		}
-		label, description, sortOrder, fields := categoryValues(body, &existing)
+		label, sortOrder, fields := categoryValues(body, &existing)
 		if len(fields) == 0 {
 			rows, listErr := q.ListTroubleshootingCategories(c.Context())
 			if listErr != nil {
@@ -392,7 +344,7 @@ func updateTroubleshootingCategory(q *store.Queries) fiber.Handler {
 			return validationError(c, fields)
 		}
 		row, err := q.UpdateTroubleshootingCategory(c.Context(), store.UpdateTroubleshootingCategoryParams{
-			Label: label, Description: description, SortOrder: sortOrder, Key: key,
+			Label: label, SortOrder: sortOrder, Key: key,
 		})
 		if err != nil {
 			if store.IsUniqueViolation(err) {
@@ -408,47 +360,47 @@ func updateTroubleshootingCategory(q *store.Queries) fiber.Handler {
 	}
 }
 
-func updateTroubleshootingSeverity(q *store.Queries) fiber.Handler {
+func updateTroubleshootingProject(q *store.Queries) fiber.Handler {
 	return func(c fiber.Ctx) error {
 		key := c.Params("key")
-		existing, err := q.GetTroubleshootingSeverity(c.Context(), key)
+		existing, err := q.GetTroubleshootingProject(c.Context(), key)
 		if err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
-				return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "troubleshooting severity not found"})
+				return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "troubleshooting project not found"})
 			}
-			return serverError(c, "read troubleshooting severity", err)
+			return serverError(c, "read troubleshooting project", err)
 		}
 		body, bindErr := bindTroubleshootingRegistryBody(c)
 		if bindErr != nil {
 			return bindErr
 		}
-		label, description, sortOrder, tone, fields := severityValues(body, &existing)
+		label, sortOrder, fields := projectValues(body, &existing)
 		if len(fields) == 0 {
-			rows, listErr := q.ListTroubleshootingSeverities(c.Context())
+			rows, listErr := q.ListTroubleshootingProjects(c.Context())
 			if listErr != nil {
-				return serverError(c, "list troubleshooting severities", listErr)
+				return serverError(c, "list troubleshooting projects", listErr)
 			}
-			if severityLabelExists(rows, label, key) {
+			if projectLabelExists(rows, label, key) {
 				fields["label"] = "already exists"
 			}
 		}
 		if len(fields) > 0 {
 			return validationError(c, fields)
 		}
-		row, err := q.UpdateTroubleshootingSeverity(c.Context(), store.UpdateTroubleshootingSeverityParams{
-			Label: label, Description: description, SortOrder: sortOrder, Tone: tone, Key: key,
+		row, err := q.UpdateTroubleshootingProject(c.Context(), store.UpdateTroubleshootingProjectParams{
+			Label: label, SortOrder: sortOrder, Key: key,
 		})
 		if err != nil {
 			if store.IsUniqueViolation(err) {
 				return validationError(c, map[string]string{"label": "already exists"})
 			}
-			return serverError(c, "update troubleshooting severity", err)
+			return serverError(c, "update troubleshooting project", err)
 		}
-		count, err := registrySeverityCount(c, q, key)
+		count, err := registryProjectCount(c, q, key)
 		if err != nil {
-			return serverError(c, "count troubleshooting severity guides", err)
+			return serverError(c, "count troubleshooting project guides", err)
 		}
-		return c.JSON(severityRegistryResponse(row, count))
+		return c.JSON(projectRegistryResponse(row, count))
 	}
 }
 
@@ -523,7 +475,7 @@ func reorderTroubleshootingCategories(q *store.Queries, d *sql.DB) fiber.Handler
 	}
 }
 
-func reorderTroubleshootingSeverities(q *store.Queries, d *sql.DB) fiber.Handler {
+func reorderTroubleshootingProjects(q *store.Queries, d *sql.DB) fiber.Handler {
 	return func(c fiber.Ctx) error {
 		var body troubleshootingRegistryReorderBody
 		if err := c.Bind().Body(&body); err != nil {
@@ -546,50 +498,50 @@ func reorderTroubleshootingSeverities(q *store.Queries, d *sql.DB) fiber.Handler
 
 		tx, err := d.BeginTx(c.Context(), nil)
 		if err != nil {
-			return serverError(c, "begin troubleshooting severity reorder", err)
+			return serverError(c, "begin troubleshooting project reorder", err)
 		}
 		defer tx.Rollback()
 		tq := q.WithTx(tx)
-		first, err := tq.GetTroubleshootingSeverity(c.Context(), body.Key)
+		first, err := tq.GetTroubleshootingProject(c.Context(), body.Key)
 		if err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
-				return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "troubleshooting severity not found"})
+				return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "troubleshooting project not found"})
 			}
-			return serverError(c, "read troubleshooting severity for reorder", err)
+			return serverError(c, "read troubleshooting project for reorder", err)
 		}
-		second, err := tq.GetTroubleshootingSeverity(c.Context(), body.WithKey)
+		second, err := tq.GetTroubleshootingProject(c.Context(), body.WithKey)
 		if err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
-				return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "troubleshooting severity not found"})
+				return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "troubleshooting project not found"})
 			}
-			return serverError(c, "read troubleshooting severity for reorder", err)
+			return serverError(c, "read troubleshooting project for reorder", err)
 		}
 		firstOrder, secondOrder := first.SortOrder, second.SortOrder
-		first, err = tq.UpdateTroubleshootingSeveritySortOrder(c.Context(), store.UpdateTroubleshootingSeveritySortOrderParams{
+		first, err = tq.UpdateTroubleshootingProjectSortOrder(c.Context(), store.UpdateTroubleshootingProjectSortOrderParams{
 			Key: first.Key, SortOrder: secondOrder,
 		})
 		if err != nil {
-			return serverError(c, "reorder troubleshooting severity", err)
+			return serverError(c, "reorder troubleshooting project", err)
 		}
-		second, err = tq.UpdateTroubleshootingSeveritySortOrder(c.Context(), store.UpdateTroubleshootingSeveritySortOrderParams{
+		second, err = tq.UpdateTroubleshootingProjectSortOrder(c.Context(), store.UpdateTroubleshootingProjectSortOrderParams{
 			Key: second.Key, SortOrder: firstOrder,
 		})
 		if err != nil {
-			return serverError(c, "reorder troubleshooting severity", err)
+			return serverError(c, "reorder troubleshooting project", err)
 		}
-		firstCount, err := registrySeverityCount(c, tq, first.Key)
+		firstCount, err := registryProjectCount(c, tq, first.Key)
 		if err != nil {
-			return serverError(c, "count troubleshooting severity guides", err)
+			return serverError(c, "count troubleshooting project guides", err)
 		}
-		secondCount, err := registrySeverityCount(c, tq, second.Key)
+		secondCount, err := registryProjectCount(c, tq, second.Key)
 		if err != nil {
-			return serverError(c, "count troubleshooting severity guides", err)
+			return serverError(c, "count troubleshooting project guides", err)
 		}
 		if err := tx.Commit(); err != nil {
-			return serverError(c, "commit troubleshooting severity reorder", err)
+			return serverError(c, "commit troubleshooting project reorder", err)
 		}
 		return c.JSON(fiber.Map{"items": []troubleshootingRegistryResponse{
-			severityRegistryResponse(first, firstCount), severityRegistryResponse(second, secondCount),
+			projectRegistryResponse(first, firstCount), projectRegistryResponse(second, secondCount),
 		}})
 	}
 }
@@ -598,8 +550,8 @@ func registryCategoryCount(c fiber.Ctx, q *store.Queries, key string) (int64, er
 	return q.CountTroubleshootingCategoryGuides(c.Context(), key)
 }
 
-func registrySeverityCount(c fiber.Ctx, q *store.Queries, key string) (int64, error) {
-	return q.CountTroubleshootingSeverityGuides(c.Context(), key)
+func registryProjectCount(c fiber.Ctx, q *store.Queries, key string) (int64, error) {
+	return q.CountTroubleshootingProjectGuides(c.Context(), key)
 }
 
 func listTroubleshootingCategories(q *store.Queries) fiber.Handler {
@@ -630,15 +582,15 @@ func listTroubleshootingCategories(q *store.Queries) fiber.Handler {
 	}
 }
 
-func listTroubleshootingSeverities(q *store.Queries) fiber.Handler {
+func listTroubleshootingProjects(q *store.Queries) fiber.Handler {
 	return func(c fiber.Ctx) error {
-		rows, err := q.ListTroubleshootingSeverities(c.Context())
+		rows, err := q.ListTroubleshootingProjects(c.Context())
 		if err != nil {
-			return serverError(c, "list troubleshooting severities", err)
+			return serverError(c, "list troubleshooting projects", err)
 		}
-		countRows, err := q.ListTroubleshootingSeverityGuideCounts(c.Context())
+		countRows, err := q.ListTroubleshootingProjectGuideCounts(c.Context())
 		if err != nil {
-			return serverError(c, "count troubleshooting severities", err)
+			return serverError(c, "count troubleshooting projects", err)
 		}
 		counts := make(map[string]int64, len(countRows))
 		for _, row := range countRows {
@@ -652,7 +604,7 @@ func listTroubleshootingSeverities(q *store.Queries) fiber.Handler {
 		})
 		items := make([]troubleshootingRegistryResponse, 0, len(rows))
 		for _, row := range rows {
-			items = append(items, severityRegistryResponse(row, counts[row.Key]))
+			items = append(items, projectRegistryResponse(row, counts[row.Key]))
 		}
 		return c.JSON(fiber.Map{"items": items, "total": len(items)})
 	}
@@ -660,15 +612,15 @@ func listTroubleshootingSeverities(q *store.Queries) fiber.Handler {
 
 func categoryRegistryResponse(row store.TroubleshootingCategory, guideCount int64) troubleshootingRegistryResponse {
 	return troubleshootingRegistryResponse{
-		Key: row.Key, Label: row.Label, Description: row.Description,
+		Key: row.Key, Label: row.Label,
 		SortOrder: row.SortOrder, BuiltIn: row.BuiltIn, GuideCount: guideCount,
 	}
 }
 
-func severityRegistryResponse(row store.TroubleshootingSeverity, guideCount int64) troubleshootingRegistryResponse {
+func projectRegistryResponse(row store.TroubleshootingProject, guideCount int64) troubleshootingRegistryResponse {
 	return troubleshootingRegistryResponse{
-		Key: row.Key, Label: row.Label, Description: row.Description,
-		SortOrder: row.SortOrder, BuiltIn: row.BuiltIn, Tone: row.Tone, GuideCount: guideCount,
+		Key: row.Key, Label: row.Label,
+		SortOrder: row.SortOrder, BuiltIn: row.BuiltIn, GuideCount: guideCount,
 	}
 }
 
@@ -678,9 +630,27 @@ func deleteTroubleshootingCategory(q *store.Queries, d *sql.DB) fiber.Handler {
 	}
 }
 
-func deleteTroubleshootingSeverity(q *store.Queries, d *sql.DB) fiber.Handler {
+func deleteTroubleshootingProject(q *store.Queries) fiber.Handler {
 	return func(c fiber.Ctx) error {
-		return deleteTroubleshootingRegistryItem(c, q, d, false)
+		key := c.Params("key")
+		project, err := q.GetTroubleshootingProject(c.Context(), key)
+		if errors.Is(err, sql.ErrNoRows) {
+			return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "troubleshooting project not found"})
+		}
+		if err != nil {
+			return serverError(c, "read troubleshooting project", err)
+		}
+		if project.BuiltIn {
+			return validationError(c, map[string]string{"key": "built-in entries cannot be deleted"})
+		}
+		affected, err := q.DeleteTroubleshootingProject(c.Context(), key)
+		if err != nil {
+			return serverError(c, "delete troubleshooting project", err)
+		}
+		if affected != 1 {
+			return validationError(c, map[string]string{"key": "cannot be deleted"})
+		}
+		return c.SendStatus(fiber.StatusNoContent)
 	}
 }
 
@@ -724,30 +694,6 @@ func deleteTroubleshootingRegistryItem(c fiber.Ctx, q *store.Queries, d *sql.DB,
 		} else if affected != 1 {
 			return validationError(c, map[string]string{"key": "cannot be deleted"})
 		}
-	} else {
-		source, err := tq.GetTroubleshootingSeverity(c.Context(), key)
-		if err != nil {
-			if errors.Is(err, sql.ErrNoRows) {
-				return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "troubleshooting severity not found"})
-			}
-			return serverError(c, "read troubleshooting severity", err)
-		}
-		if source.BuiltIn {
-			return validationError(c, map[string]string{"key": "built-in entries cannot be deleted"})
-		}
-		if _, err := tq.GetTroubleshootingSeverity(c.Context(), replacement); err != nil {
-			return troubleshootingReplacementError(c, tq, replacement, err, true)
-		}
-		if _, err := tq.ReassignTroubleshootingGuideSeverities(c.Context(), store.ReassignTroubleshootingGuideSeveritiesParams{
-			NewKey: replacement, UpdatedAt: time.Now().UTC().Format(time.RFC3339), OldKey: key,
-		}); err != nil {
-			return serverError(c, "reassign troubleshooting guide severities", err)
-		}
-		if affected, err := tq.DeleteTroubleshootingSeverity(c.Context(), key); err != nil {
-			return serverError(c, "delete troubleshooting severity", err)
-		} else if affected != 1 {
-			return validationError(c, map[string]string{"key": "cannot be deleted"})
-		}
 	}
 	if err := tx.Commit(); err != nil {
 		return serverError(c, "commit troubleshooting registry deletion", err)
@@ -755,15 +701,15 @@ func deleteTroubleshootingRegistryItem(c fiber.Ctx, q *store.Queries, d *sql.DB,
 	return c.SendStatus(fiber.StatusNoContent)
 }
 
-func troubleshootingReplacementError(c fiber.Ctx, q *store.Queries, replacement string, err error, checkingSeverity bool) error {
+func troubleshootingReplacementError(c fiber.Ctx, q *store.Queries, replacement string, err error, checkingProject bool) error {
 	if !errors.Is(err, sql.ErrNoRows) {
 		return serverError(c, "read troubleshooting replacement", err)
 	}
 	var oppositeErr error
-	if checkingSeverity {
+	if checkingProject {
 		_, oppositeErr = q.GetTroubleshootingCategory(c.Context(), replacement)
 	} else {
-		_, oppositeErr = q.GetTroubleshootingSeverity(c.Context(), replacement)
+		_, oppositeErr = q.GetTroubleshootingProject(c.Context(), replacement)
 	}
 	message, classifyErr := classifyTroubleshootingReplacementError(err, oppositeErr)
 	if classifyErr != nil {

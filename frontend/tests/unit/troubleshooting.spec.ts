@@ -5,27 +5,24 @@ import {
 	findRelatedGuides,
 	formatTroubleshootingAiContext,
 	moveDraftStep,
-	severityLabel,
-	severityTone,
 	validateTroubleshootingDraftSteps,
 	type TroubleshootingGuideDetail,
 	type TroubleshootingGuideListItem
 } from '../../src/lib/troubleshooting';
-import type {
-	TroubleshootingCategory,
-	TroubleshootingSeverity
-} from '../../src/lib/troubleshooting-registry';
+import type { TroubleshootingCategory } from '../../src/lib/troubleshooting-registry';
 
 const baseGuide: TroubleshootingGuideDetail = {
 	id: 4,
 	title: 'TX_MULTI_VERIFICATION Power Out of Spec Due to Tolerance vs Absolute Bounds',
 	category: 'measurement',
-	severity: 'critical',
+	project_keys: ['alpha'],
 	device_name: 'WIFI_TEST',
 	function_name: 'TX_MULTI_VERIFICATION',
-	error_code: 'ERRCODE:104',
 	symptom: 'TX power fails criteria check immediately even though measured dBm is near target.',
 	root_cause: 'POWER criterion was entered as absolute bounds instead of relative tolerance.',
+	test_log_normal: 'ERRCODE:104',
+	test_log_debug: '',
+	notes: '',
 	steps: [
 		{
 			id: 10,
@@ -51,12 +48,14 @@ const catalogItems: TroubleshootingGuideListItem[] = [
 		id: 5,
 		title: 'TX_MULTI_VERIFICATION Power Low Across All Channels Due to RF Path Loss Table',
 		category: 'measurement',
-		severity: 'warning',
+		project_keys: ['alpha'],
 		device_name: 'WIFI_TEST',
 		function_name: 'TX_MULTI_VERIFICATION',
-		error_code: 'ERRCODE:104',
 		symptom: 'Measured TX power is 4 dB lower across all frequencies on a station.',
 		root_cause: 'Station RF cable loss compensation table is stale.',
+		test_log_normal: '',
+		test_log_debug: '',
+		notes: '',
 		step_count: 2,
 		related_count: 2,
 		created_at: '2026-11-19T00:00:00Z',
@@ -66,12 +65,14 @@ const catalogItems: TroubleshootingGuideListItem[] = [
 		id: 8,
 		title: 'TX_MULTI_VERIFICATION EVM Degrades at High Target Power',
 		category: 'measurement',
-		severity: 'info',
+		project_keys: [],
 		device_name: 'WIFI_TEST',
 		function_name: 'TX_MULTI_VERIFICATION',
-		error_code: 'ERRCODE:109',
 		symptom: 'EVM fails on MCS11 while power passes.',
 		root_cause: 'PA compression at high target power.',
+		test_log_normal: '',
+		test_log_debug: '',
+		notes: '',
 		step_count: 1,
 		related_count: 2,
 		created_at: '2026-11-19T00:00:00Z',
@@ -81,12 +82,14 @@ const catalogItems: TroubleshootingGuideListItem[] = [
 		id: 1,
 		title: 'SSH Prompt Timeout Due to RD_SETTING Prompt Mismatch',
 		category: 'connection',
-		severity: 'critical',
+		project_keys: [],
 		device_name: 'SSH',
 		function_name: 'SENDSTR_AND_WAITSTR',
-		error_code: 'ERRCODE:201',
 		symptom: 'Timeout waiting for shell prompt.',
 		root_cause: 'Prompt mismatch.',
+		test_log_normal: '',
+		test_log_debug: '',
+		notes: '',
 		step_count: 2,
 		related_count: 0,
 		created_at: '2026-11-19T00:00:00Z',
@@ -94,9 +97,16 @@ const catalogItems: TroubleshootingGuideListItem[] = [
 	}
 ];
 
-test('findRelatedGuides groups sibling solutions sharing error_code or function_name (same error_code first)', () => {
+test('findRelatedGuides groups sibling solutions by device, function, and category', () => {
 	const related = findRelatedGuides(baseGuide, catalogItems);
 	expect(related.map((item) => item.id)).toEqual([5, 8]);
+});
+
+test('findRelatedGuides excludes guides from another device or category', () => {
+	const items = catalogItems.map((item) =>
+		item.id === 8 ? { ...item, device_name: 'SSH' } : item
+	);
+	expect(findRelatedGuides(baseGuide, items).map((item) => item.id)).toEqual([5]);
 });
 
 test('formatTroubleshootingAiContext includes problem tags, steps, script snippets, and sibling solutions', () => {
@@ -120,7 +130,6 @@ test('categoryLabel uses registry metadata and preserves legacy one-argument cal
 		{
 			key: 'measurement-plus',
 			label: 'Advanced Measurement',
-			description: '',
 			sort_order: 1,
 			built_in: false,
 			guide_count: 0
@@ -188,26 +197,4 @@ test('moveDraftStep moves a complete stable record without rekeying fields', () 
 	expect(moved).toEqual([second, first]);
 	expect(moved[0]).toBe(second);
 	expect(steps).toEqual([first, second]);
-});
-
-test('severity helpers use registry metadata and neutral fallbacks', () => {
-	const severities: TroubleshootingSeverity[] = [
-		{
-			key: 'review',
-			label: 'Needs Review',
-			description: '',
-			sort_order: 1,
-			built_in: false,
-			guide_count: 0,
-			tone: 'warn'
-		}
-	];
-
-	expect(severityLabel('review', severities)).toBe('Needs Review');
-	expect(severityTone('review', severities)).toBe('warn');
-	expect(severityLabel('critical')).toBe('Critical');
-	expect(severityLabel('operator_attention')).toBe('Operator Attention');
-	expect(severityTone('unknown')).toBe('outline');
-	expect(severityLabel('')).toBe('');
-	expect(severityTone('')).toBe('outline');
 });

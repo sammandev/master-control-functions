@@ -22,14 +22,14 @@ func (q *Queries) CountTroubleshootingCategoryGuides(ctx context.Context, catego
 	return column_1, err
 }
 
-const countTroubleshootingSeverityGuides = `-- name: CountTroubleshootingSeverityGuides :one
+const countTroubleshootingProjectGuides = `-- name: CountTroubleshootingProjectGuides :one
 SELECT COUNT(*)::BIGINT
-FROM troubleshooting_guides
-WHERE severity = $1
+FROM troubleshooting_guide_projects
+WHERE project_key = $1
 `
 
-func (q *Queries) CountTroubleshootingSeverityGuides(ctx context.Context, severity string) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countTroubleshootingSeverityGuides, severity)
+func (q *Queries) CountTroubleshootingProjectGuides(ctx context.Context, projectKey string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countTroubleshootingProjectGuides, projectKey)
 	var column_1 int64
 	err := row.Scan(&column_1)
 	return column_1, err
@@ -49,14 +49,14 @@ func (q *Queries) DeleteTroubleshootingCategory(ctx context.Context, key string)
 	return result.RowsAffected()
 }
 
-const deleteTroubleshootingSeverity = `-- name: DeleteTroubleshootingSeverity :execrows
-DELETE FROM troubleshooting_severities
+const deleteTroubleshootingProject = `-- name: DeleteTroubleshootingProject :execrows
+DELETE FROM troubleshooting_projects
 WHERE key = $1
   AND built_in = FALSE
 `
 
-func (q *Queries) DeleteTroubleshootingSeverity(ctx context.Context, key string) (int64, error) {
-	result, err := q.db.ExecContext(ctx, deleteTroubleshootingSeverity, key)
+func (q *Queries) DeleteTroubleshootingProject(ctx context.Context, key string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteTroubleshootingProject, key)
 	if err != nil {
 		return 0, err
 	}
@@ -64,7 +64,7 @@ func (q *Queries) DeleteTroubleshootingSeverity(ctx context.Context, key string)
 }
 
 const getTroubleshootingCategory = `-- name: GetTroubleshootingCategory :one
-SELECT key, label, description, sort_order, built_in
+SELECT key, label, sort_order, built_in
 FROM troubleshooting_categories
 WHERE key = $1
 `
@@ -75,101 +75,81 @@ func (q *Queries) GetTroubleshootingCategory(ctx context.Context, key string) (T
 	err := row.Scan(
 		&i.Key,
 		&i.Label,
-		&i.Description,
 		&i.SortOrder,
 		&i.BuiltIn,
 	)
 	return i, err
 }
 
-const getTroubleshootingSeverity = `-- name: GetTroubleshootingSeverity :one
-SELECT key, label, description, sort_order, built_in, tone
-FROM troubleshooting_severities
+const getTroubleshootingProject = `-- name: GetTroubleshootingProject :one
+SELECT key, label, sort_order, built_in
+FROM troubleshooting_projects
 WHERE key = $1
 `
 
-func (q *Queries) GetTroubleshootingSeverity(ctx context.Context, key string) (TroubleshootingSeverity, error) {
-	row := q.db.QueryRowContext(ctx, getTroubleshootingSeverity, key)
-	var i TroubleshootingSeverity
+func (q *Queries) GetTroubleshootingProject(ctx context.Context, key string) (TroubleshootingProject, error) {
+	row := q.db.QueryRowContext(ctx, getTroubleshootingProject, key)
+	var i TroubleshootingProject
 	err := row.Scan(
 		&i.Key,
 		&i.Label,
-		&i.Description,
 		&i.SortOrder,
 		&i.BuiltIn,
-		&i.Tone,
 	)
 	return i, err
 }
 
 const insertTroubleshootingCategory = `-- name: InsertTroubleshootingCategory :one
-INSERT INTO troubleshooting_categories (key, label, description, sort_order)
-VALUES ($1, $2, $3, $4)
-RETURNING key, label, description, sort_order, built_in
+INSERT INTO troubleshooting_categories (key, label, sort_order)
+VALUES ($1, $2, $3)
+RETURNING key, label, sort_order, built_in
 `
 
 type InsertTroubleshootingCategoryParams struct {
-	Key         string
-	Label       string
-	Description string
-	SortOrder   int64
+	Key       string
+	Label     string
+	SortOrder int64
 }
 
 func (q *Queries) InsertTroubleshootingCategory(ctx context.Context, arg InsertTroubleshootingCategoryParams) (TroubleshootingCategory, error) {
-	row := q.db.QueryRowContext(ctx, insertTroubleshootingCategory,
-		arg.Key,
-		arg.Label,
-		arg.Description,
-		arg.SortOrder,
-	)
+	row := q.db.QueryRowContext(ctx, insertTroubleshootingCategory, arg.Key, arg.Label, arg.SortOrder)
 	var i TroubleshootingCategory
 	err := row.Scan(
 		&i.Key,
 		&i.Label,
-		&i.Description,
 		&i.SortOrder,
 		&i.BuiltIn,
 	)
 	return i, err
 }
 
-const insertTroubleshootingSeverity = `-- name: InsertTroubleshootingSeverity :one
-INSERT INTO troubleshooting_severities (key, label, description, sort_order, tone)
-VALUES ($1, $2, $3, $4, $5)
-RETURNING key, label, description, sort_order, built_in, tone
+const insertTroubleshootingProject = `-- name: InsertTroubleshootingProject :one
+INSERT INTO troubleshooting_projects (key, label, sort_order)
+VALUES ($1, $2, $3)
+RETURNING key, label, sort_order, built_in
 `
 
-type InsertTroubleshootingSeverityParams struct {
-	Key         string
-	Label       string
-	Description string
-	SortOrder   int64
-	Tone        string
+type InsertTroubleshootingProjectParams struct {
+	Key       string
+	Label     string
+	SortOrder int64
 }
 
-func (q *Queries) InsertTroubleshootingSeverity(ctx context.Context, arg InsertTroubleshootingSeverityParams) (TroubleshootingSeverity, error) {
-	row := q.db.QueryRowContext(ctx, insertTroubleshootingSeverity,
-		arg.Key,
-		arg.Label,
-		arg.Description,
-		arg.SortOrder,
-		arg.Tone,
-	)
-	var i TroubleshootingSeverity
+func (q *Queries) InsertTroubleshootingProject(ctx context.Context, arg InsertTroubleshootingProjectParams) (TroubleshootingProject, error) {
+	row := q.db.QueryRowContext(ctx, insertTroubleshootingProject, arg.Key, arg.Label, arg.SortOrder)
+	var i TroubleshootingProject
 	err := row.Scan(
 		&i.Key,
 		&i.Label,
-		&i.Description,
 		&i.SortOrder,
 		&i.BuiltIn,
-		&i.Tone,
 	)
 	return i, err
 }
 
 const listTroubleshootingCategories = `-- name: ListTroubleshootingCategories :many
 
-SELECT key, label, description, sort_order, built_in
+SELECT key, label, sort_order, built_in
 FROM troubleshooting_categories
 ORDER BY sort_order, key
 `
@@ -187,7 +167,6 @@ func (q *Queries) ListTroubleshootingCategories(ctx context.Context) ([]Troubles
 		if err := rows.Scan(
 			&i.Key,
 			&i.Label,
-			&i.Description,
 			&i.SortOrder,
 			&i.BuiltIn,
 		); err != nil {
@@ -238,29 +217,27 @@ func (q *Queries) ListTroubleshootingCategoryGuideCounts(ctx context.Context) ([
 	return items, nil
 }
 
-const listTroubleshootingSeverities = `-- name: ListTroubleshootingSeverities :many
-SELECT key, label, description, sort_order, built_in, tone
-FROM troubleshooting_severities
-ORDER BY sort_order, key
+const listTroubleshootingProjectGuideCounts = `-- name: ListTroubleshootingProjectGuideCounts :many
+SELECT project_key AS key, COUNT(*)::BIGINT AS guide_count
+FROM troubleshooting_guide_projects
+GROUP BY project_key
 `
 
-func (q *Queries) ListTroubleshootingSeverities(ctx context.Context) ([]TroubleshootingSeverity, error) {
-	rows, err := q.db.QueryContext(ctx, listTroubleshootingSeverities)
+type ListTroubleshootingProjectGuideCountsRow struct {
+	Key        string
+	GuideCount int64
+}
+
+func (q *Queries) ListTroubleshootingProjectGuideCounts(ctx context.Context) ([]ListTroubleshootingProjectGuideCountsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listTroubleshootingProjectGuideCounts)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []TroubleshootingSeverity
+	var items []ListTroubleshootingProjectGuideCountsRow
 	for rows.Next() {
-		var i TroubleshootingSeverity
-		if err := rows.Scan(
-			&i.Key,
-			&i.Label,
-			&i.Description,
-			&i.SortOrder,
-			&i.BuiltIn,
-			&i.Tone,
-		); err != nil {
+		var i ListTroubleshootingProjectGuideCountsRow
+		if err := rows.Scan(&i.Key, &i.GuideCount); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -274,27 +251,27 @@ func (q *Queries) ListTroubleshootingSeverities(ctx context.Context) ([]Troubles
 	return items, nil
 }
 
-const listTroubleshootingSeverityGuideCounts = `-- name: ListTroubleshootingSeverityGuideCounts :many
-SELECT severity AS key, COUNT(*)::BIGINT AS guide_count
-FROM troubleshooting_guides
-GROUP BY severity
+const listTroubleshootingProjects = `-- name: ListTroubleshootingProjects :many
+SELECT key, label, sort_order, built_in
+FROM troubleshooting_projects
+ORDER BY sort_order, key
 `
 
-type ListTroubleshootingSeverityGuideCountsRow struct {
-	Key        string
-	GuideCount int64
-}
-
-func (q *Queries) ListTroubleshootingSeverityGuideCounts(ctx context.Context) ([]ListTroubleshootingSeverityGuideCountsRow, error) {
-	rows, err := q.db.QueryContext(ctx, listTroubleshootingSeverityGuideCounts)
+func (q *Queries) ListTroubleshootingProjects(ctx context.Context) ([]TroubleshootingProject, error) {
+	rows, err := q.db.QueryContext(ctx, listTroubleshootingProjects)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ListTroubleshootingSeverityGuideCountsRow
+	var items []TroubleshootingProject
 	for rows.Next() {
-		var i ListTroubleshootingSeverityGuideCountsRow
-		if err := rows.Scan(&i.Key, &i.GuideCount); err != nil {
+		var i TroubleshootingProject
+		if err := rows.Scan(
+			&i.Key,
+			&i.Label,
+			&i.SortOrder,
+			&i.BuiltIn,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -329,55 +306,26 @@ func (q *Queries) ReassignTroubleshootingGuideCategories(ctx context.Context, ar
 	return result.RowsAffected()
 }
 
-const reassignTroubleshootingGuideSeverities = `-- name: ReassignTroubleshootingGuideSeverities :execrows
-UPDATE troubleshooting_guides
-SET severity = $1,
-    updated_at = $2
-WHERE severity = $3
-`
-
-type ReassignTroubleshootingGuideSeveritiesParams struct {
-	NewKey    string
-	UpdatedAt string
-	OldKey    string
-}
-
-func (q *Queries) ReassignTroubleshootingGuideSeverities(ctx context.Context, arg ReassignTroubleshootingGuideSeveritiesParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, reassignTroubleshootingGuideSeverities, arg.NewKey, arg.UpdatedAt, arg.OldKey)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
-}
-
 const updateTroubleshootingCategory = `-- name: UpdateTroubleshootingCategory :one
 UPDATE troubleshooting_categories
 SET label = $1,
-    description = $2,
-    sort_order = $3
-WHERE key = $4
-RETURNING key, label, description, sort_order, built_in
+    sort_order = $2
+WHERE key = $3
+  RETURNING key, label, sort_order, built_in
 `
 
 type UpdateTroubleshootingCategoryParams struct {
-	Label       string
-	Description string
-	SortOrder   int64
-	Key         string
+	Label     string
+	SortOrder int64
+	Key       string
 }
 
 func (q *Queries) UpdateTroubleshootingCategory(ctx context.Context, arg UpdateTroubleshootingCategoryParams) (TroubleshootingCategory, error) {
-	row := q.db.QueryRowContext(ctx, updateTroubleshootingCategory,
-		arg.Label,
-		arg.Description,
-		arg.SortOrder,
-		arg.Key,
-	)
+	row := q.db.QueryRowContext(ctx, updateTroubleshootingCategory, arg.Label, arg.SortOrder, arg.Key)
 	var i TroubleshootingCategory
 	err := row.Scan(
 		&i.Key,
 		&i.Label,
-		&i.Description,
 		&i.SortOrder,
 		&i.BuiltIn,
 	)
@@ -388,7 +336,7 @@ const updateTroubleshootingCategorySortOrder = `-- name: UpdateTroubleshootingCa
 UPDATE troubleshooting_categories
 SET sort_order = $1
 WHERE key = $2
-RETURNING key, label, description, sort_order, built_in
+RETURNING key, label, sort_order, built_in
 `
 
 type UpdateTroubleshootingCategorySortOrderParams struct {
@@ -402,73 +350,58 @@ func (q *Queries) UpdateTroubleshootingCategorySortOrder(ctx context.Context, ar
 	err := row.Scan(
 		&i.Key,
 		&i.Label,
-		&i.Description,
 		&i.SortOrder,
 		&i.BuiltIn,
 	)
 	return i, err
 }
 
-const updateTroubleshootingSeverity = `-- name: UpdateTroubleshootingSeverity :one
-UPDATE troubleshooting_severities
+const updateTroubleshootingProject = `-- name: UpdateTroubleshootingProject :one
+UPDATE troubleshooting_projects
 SET label = $1,
-    description = $2,
-    sort_order = $3,
-    tone = $4
-WHERE key = $5
-RETURNING key, label, description, sort_order, built_in, tone
+    sort_order = $2
+WHERE key = $3
+RETURNING key, label, sort_order, built_in
 `
 
-type UpdateTroubleshootingSeverityParams struct {
-	Label       string
-	Description string
-	SortOrder   int64
-	Tone        string
-	Key         string
-}
-
-func (q *Queries) UpdateTroubleshootingSeverity(ctx context.Context, arg UpdateTroubleshootingSeverityParams) (TroubleshootingSeverity, error) {
-	row := q.db.QueryRowContext(ctx, updateTroubleshootingSeverity,
-		arg.Label,
-		arg.Description,
-		arg.SortOrder,
-		arg.Tone,
-		arg.Key,
-	)
-	var i TroubleshootingSeverity
-	err := row.Scan(
-		&i.Key,
-		&i.Label,
-		&i.Description,
-		&i.SortOrder,
-		&i.BuiltIn,
-		&i.Tone,
-	)
-	return i, err
-}
-
-const updateTroubleshootingSeveritySortOrder = `-- name: UpdateTroubleshootingSeveritySortOrder :one
-UPDATE troubleshooting_severities
-SET sort_order = $1
-WHERE key = $2
-RETURNING key, label, description, sort_order, built_in, tone
-`
-
-type UpdateTroubleshootingSeveritySortOrderParams struct {
+type UpdateTroubleshootingProjectParams struct {
+	Label     string
 	SortOrder int64
 	Key       string
 }
 
-func (q *Queries) UpdateTroubleshootingSeveritySortOrder(ctx context.Context, arg UpdateTroubleshootingSeveritySortOrderParams) (TroubleshootingSeverity, error) {
-	row := q.db.QueryRowContext(ctx, updateTroubleshootingSeveritySortOrder, arg.SortOrder, arg.Key)
-	var i TroubleshootingSeverity
+func (q *Queries) UpdateTroubleshootingProject(ctx context.Context, arg UpdateTroubleshootingProjectParams) (TroubleshootingProject, error) {
+	row := q.db.QueryRowContext(ctx, updateTroubleshootingProject, arg.Label, arg.SortOrder, arg.Key)
+	var i TroubleshootingProject
 	err := row.Scan(
 		&i.Key,
 		&i.Label,
-		&i.Description,
 		&i.SortOrder,
 		&i.BuiltIn,
-		&i.Tone,
+	)
+	return i, err
+}
+
+const updateTroubleshootingProjectSortOrder = `-- name: UpdateTroubleshootingProjectSortOrder :one
+UPDATE troubleshooting_projects
+SET sort_order = $1
+WHERE key = $2
+RETURNING key, label, sort_order, built_in
+`
+
+type UpdateTroubleshootingProjectSortOrderParams struct {
+	SortOrder int64
+	Key       string
+}
+
+func (q *Queries) UpdateTroubleshootingProjectSortOrder(ctx context.Context, arg UpdateTroubleshootingProjectSortOrderParams) (TroubleshootingProject, error) {
+	row := q.db.QueryRowContext(ctx, updateTroubleshootingProjectSortOrder, arg.SortOrder, arg.Key)
+	var i TroubleshootingProject
+	err := row.Scan(
+		&i.Key,
+		&i.Label,
+		&i.SortOrder,
+		&i.BuiltIn,
 	)
 	return i, err
 }

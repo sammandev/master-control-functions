@@ -119,8 +119,8 @@ func TestCheckExampleScript(t *testing.T) {
 
 func TestSupportIssuesFollowGrammarAndAudits(t *testing.T) {
 	f := store.Function{Source: "DLL", Interface: "WIFI_TEST", Name: "F", Convention: sql.NullInt64{Int64: 2, Valid: true}}
-	def := &catalogDefinition{Name: "ANT", Type: "int", Cardinality: "SINGLE", ValuePattern: "<ant>"}
-	field := readinessField{Name: "ANT", Definition: true, definition: def}
+	owned := store.FunctionParameter{Name: "ANT", Type: "int", Cardinality: "SINGLE", ValuePattern: "<ant>"}
+	field := readinessField{Name: "ANT", Definition: true, owned: owned}
 
 	if issues := supportIssues(f, nil, nil, nil, true); len(issues) != 1 || issues[0].Code != "unsupported_grammar" {
 		t.Fatalf("missing grammar: %v", issues)

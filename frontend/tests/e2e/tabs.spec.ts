@@ -58,7 +58,9 @@ test('opening Function details fetches each link list once', async ({ page }) =>
 	await expect(tabs.getByRole('tab', { name: 'Parameters' }).locator('.tab-count')).toHaveText(
 		/^\d+$/
 	);
-	await expect(tabs.getByRole('tab', { name: 'Criteria' }).locator('.tab-count')).toHaveText(/^\d+$/);
+	await expect(tabs.getByRole('tab', { name: 'Criteria' }).locator('.tab-count')).toHaveText(
+		/^\d+$/
+	);
 	await expect(page.getByRole('tabpanel').getByText(/^\d+ linked definitions$/)).toBeVisible();
 	expect(requests.sort()).toEqual(paths.sort());
 });

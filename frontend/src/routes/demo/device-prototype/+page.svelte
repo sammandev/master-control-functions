@@ -366,25 +366,24 @@
 <svelte:head><title>Device UX Prototype | MasterControl Functions Database</title></svelte:head>
 
 {#snippet scopeBadge(scope: 'device' | 'global')}
-	<span class:shared={scope === 'global'} class="scope-badge"
-		>{scope === 'global' ? 'Global' : selectedDevice}</span
-	>
+	<span class:shared={scope === 'global'} class="scope-badge">
+		{scope === 'global' ? 'Global' : selectedDevice}
+	</span>
 {/snippet}
 
 {#snippet definitions(rows: Definition[])}
 	<div class="table-scroll">
 		<table class="definition-table">
-			<thead
-				><tr><th>Name</th><th>Type</th><th>Default</th><th>Constraint</th><th>Required</th></tr
-				></thead
-			>
+			<thead>
+				<tr><th>Name</th><th>Type</th><th>Default</th><th>Constraint</th><th>Required</th></tr>
+			</thead>
 			<tbody>
 				{#each rows as definition (definition.name)}
-					<tr
-						><td><code>{definition.name}</code></td><td>{definition.type}</td><td
-							><code>{definition.value}</code></td
-						><td>{definition.constraint}</td><td>{definition.required ? 'Yes' : 'No'}</td></tr
-					>
+					<tr>
+						<td><code>{definition.name}</code></td><td>{definition.type}</td><td>
+							<code>{definition.value}</code>
+						</td><td>{definition.constraint}</td><td>{definition.required ? 'Yes' : 'No'}</td>
+					</tr>
 				{/each}
 			</tbody>
 		</table>
@@ -494,9 +493,7 @@
 					functionFocused = false;
 				}}
 			>
-				{key === 'functions'
-					? 'Functions'
-					: key === 'criteria' ? 'Criteria' : 'Examples'}
+				{key === 'functions' ? 'Functions' : key === 'criteria' ? 'Criteria' : 'Examples'}
 			</button>
 		{/each}
 	</div>
@@ -515,8 +512,10 @@
 							onclick={() => {
 								section = 'functions';
 								selectFunction(fn.id);
-							}}>Open function <ChevronRight size={14} /></Button
+							}}
 						>
+							Open function <ChevronRight size={14} />
+						</Button>
 					</div>
 					{#if section === 'criteria'}{@render definitions(fn.criteria)}
 						<h3>Function examples</h3>{/if}
@@ -533,283 +532,401 @@
 {/snippet}
 
 {#if dev}
-	<div class="prototype" class:variant-b={variant === 'B'} class:variant-c={variant === 'C'} class:variant-d={variant === 'D'}>
+	<div
+		class="prototype"
+		class:variant-b={variant === 'B'}
+		class:variant-c={variant === 'C'}
+		class:variant-d={variant === 'D'}
+	>
 		{#if variant === 'E'}
 			<DeviceDirectoryPrototype />
 		{:else}
-		<header class="app-header">
-			<button class="brand" onclick={() => selectDevice('')}
-				><CircuitBoard size={24} /><span>MasterControl Functions Database</span></button
-			><span class="mock-label">Prototype / Mock data</span>
-		</header>
-		{#if variant === 'D'}
-			<div class="desk">
-				<div class="desk-heading">
-					<div><span class="desk-kicker">MASTERCONTROL / REFERENCE CATALOG</span><h1>Inspection desk</h1><p>Devices and their function definitions</p></div>
-					<span class="desk-count">{devices.length} DEVICES</span>
-				</div>
-				<div class="desk-device-bar" aria-label="Select a device">
-					{#each devices as device (device.name)}
-						<button class:active={selectedDevice === device.name} aria-pressed={selectedDevice === device.name} onclick={() => selectDevice(device.name)}>
-							<span>{device.name}</span><small>{device.ids.length}</small>
-						</button>
-					{/each}
-				</div>
-				{#if activeDevice}
-					<div class="desk-context"><div><span class="desk-kicker">SELECTED DEVICE / {activeDevice.category}</span><h2>{activeDevice.name}</h2><p>{activeDevice.description}</p></div><div class="desk-metrics"><span><strong>{deviceFunctions.length}</strong> Functions</span><span><strong>{deviceStats(activeDevice.ids).criteria}</strong> Criteria</span><span><strong>{deviceStats(activeDevice.ids).examples}</strong> Examples</span></div></div>
-					<section class="desk-section" aria-label="Functions">
-						<div class="desk-section-heading"><div><span class="desk-kicker">01 / CATALOG</span><h2>Functions</h2></div><div class="desk-search"><Search size={16} /><input bind:value={functionSearch} placeholder="Search functions" aria-label="Search functions" /></div></div>
-						<div class="table-scroll"><table class="desk-table"><thead><tr><th>Function</th><th>Source / Interface</th><th>Parameters</th><th>Criteria</th><th>Examples</th></tr></thead><tbody>
-							{#each visibleFunctions as fn (fn.id)}<tr class:selected={selectedFunction === fn.id}><td><button onclick={() => selectFunction(fn.id)} aria-pressed={selectedFunction === fn.id}><strong>{fn.name}</strong><small>{fn.category}</small></button></td><td>{fn.source} / {fn.channel}</td><td>{fn.parameters.length}</td><td>{fn.criteria.length}</td><td>{fn.examples.length}</td></tr>{:else}<tr><td colspan="5">No matching functions.</td></tr>{/each}
-						</tbody></table></div>
-					</section>
-					{#if activeFunction}
-						<section class="desk-section desk-inspector" aria-label="Function inspector">
-							<div class="desk-section-heading"><div><span class="desk-kicker">02 / INSPECTOR</span><h2>{activeFunction.name}</h2><p>{activeFunction.description}</p></div><span class="desk-badge">{activeFunction.source} / {activeFunction.channel}</span></div>
-							<div class="desk-tabs" role="group" aria-label="Inspect function">
-								{#each ['functions', 'criteria', 'examples'] as key (key)}<button class:active={section === key} aria-pressed={section === key} onclick={() => (section = key as Section)}>{key === 'functions' ? `Parameters (${activeFunction.parameters.length})` : key === 'criteria' ? `Criteria (${activeFunction.criteria.length})` : `Examples (${activeFunction.examples.length})`}</button>{/each}
-							</div>
-							{#if section === 'functions'}{@render definitions(parametersFor(activeFunction))}{:else if section === 'criteria'}{#if activeFunction.criteria.length}{@render definitions(activeFunction.criteria)}{:else}<p class="empty">No criteria defined.</p>{/if}{:else}{@render exampleList(activeFunction)}{/if}
-						</section>
-					{/if}
-				{:else}
-					<section class="desk-welcome"><span class="desk-kicker">DEVICE REGISTRY</span><h2>Select a device to inspect</h2><div class="desk-registry">{#each visibleDevices as device (device.name)}<button onclick={() => selectDevice(device.name)}><span><strong>{device.name}</strong><small>{device.description}</small></span><span>{device.ids.length} functions <ChevronRight size={16} /></span></button>{/each}</div></section>
-				{/if}
-				<p class="copy-status" role="status">{copyStatus}</p>
-				<output class="context-state" aria-label="Prototype state">Layout D | Device: {selectedDevice || 'All'} | Function: {activeFunction?.name ?? 'None'} | Section: {section === 'functions' ? 'parameters' : section}</output>
-			</div>
-		{:else}
-		<div class="workspace">
-			{#if !activeDevice}
-				<section class="directory">
-					<div class="directory-heading">
+			<header class="app-header">
+				<button class="brand" onclick={() => selectDevice('')}>
+					<CircuitBoard size={24} /><span>MasterControl Functions Database</span>
+				</button><span class="mock-label">Prototype / Mock data</span>
+			</header>
+			{#if variant === 'D'}
+				<div class="desk">
+					<div class="desk-heading">
 						<div>
-							<div class="eyebrow">REFERENCE CATALOG</div>
-							<h1>Devices <span>{devices.length}</span></h1>
+							<span class="desk-kicker">MASTERCONTROL / REFERENCE CATALOG</span>
+							<h1>Inspection desk</h1>
+							<p>Devices and their function definitions</p>
 						</div>
-						<div class="search-box">
-							<Search size={16} /><Input
-								bind:value={deviceSearch}
-								placeholder="Search devices"
-								aria-label="Search devices"
-							/>
-						</div>
+						<span class="desk-count">{devices.length} DEVICES</span>
 					</div>
-					{#if variant === 'A'}
-						<div class="table-scroll">
-							<table class="device-table">
-								<thead
-									><tr
-										><th>Device</th><th>Functions</th><th>Criteria</th><th>Examples</th><th
-											><span class="sr-only">Open</span></th
-										></tr
-									></thead
-								><tbody>
-									{#each visibleDevices as device (device.name)}{@const stats = deviceStats(
-											device.ids
-										)}<tr
-											><td
-												><button class="device-name" onclick={() => selectDevice(device.name)}
-													><CircuitBoard size={20} /><span
-														><strong>{device.name}</strong><small>{device.description}</small></span
-													></button
-												></td
-											><td>{device.ids.length}</td><td>{stats.criteria}</td><td>{stats.examples}</td
-											><td
-												><Button
-													variant="ghost"
-													size="icon"
-													aria-label={`Open ${device.name}`}
-													title={`Open ${device.name}`}
-													onclick={() => selectDevice(device.name)}
-													><ChevronRight size={18} /></Button
-												></td
-											></tr
-										>{/each}
-								</tbody>
-							</table>
-						</div>
-					{:else if variant === 'B'}
-						<div class="device-grid">
-							{#each visibleDevices as device (device.name)}{@const stats = deviceStats(
-									device.ids
-								)}<button class="device-tile" onclick={() => selectDevice(device.name)}
-									><div class="tile-icon">
-										{#if device.category === 'Wireless' || device.category === 'Reference'}<Radio
-												size={28}
-											/>{:else if device.category === 'Control'}<Terminal size={28} />{:else}<Cable
-												size={28}
-											/>{/if}<ChevronRight size={18} />
-									</div>
-									<span class="eyebrow">{device.category}</span>
-									<h2>{device.name}</h2>
-									<p>{device.description}</p>
-									<div class="tile-stats">
-										<span><strong>{device.ids.length}</strong> Functions</span><span
-											><strong>{stats.criteria}</strong> Criteria</span
-										><span><strong>{stats.examples}</strong> Examples</span>
-									</div></button
-								>{/each}
-						</div>
-					{:else}
-						<div class="directory-list">
-							{#each visibleDevices as device (device.name)}<button
-									class="directory-item"
-									onclick={() => selectDevice(device.name)}
-									><CircuitBoard size={28} />
-									<div>
-										<span class="eyebrow">{device.category}</span>
-										<h2>{device.name}</h2>
-										<p>{device.description}</p>
-										<div class="function-tags">
-											{#each functions.filter( (fn) => device.ids.includes(fn.id) ) as fn (fn.id)}<span
-													>{fn.name}</span
-												>{:else}<span>No linked functions</span>{/each}
-										</div>
-									</div>
-									<ChevronRight size={20} /></button
-								>{/each}
-						</div>
-					{/if}
-					{#if !visibleDevices.length}<div class="empty" role="status">
-							No devices match "{deviceSearch}".
-						</div>{/if}
-				</section>
-			{:else}
-				<nav class="breadcrumbs" aria-label="Breadcrumb">
-					<button onclick={() => selectDevice('')}>Devices</button><ChevronRight size={14} /><span
-						>{activeDevice.name}</span
-					>{#if functionFocused && activeFunction}<ChevronRight size={14} /><span
-							>{activeFunction.name}</span
-						>{/if}
-				</nav>
-				<header class="device-heading">
-					<div class="device-identity">
-						<div class="device-symbol"><CircuitBoard size={28} /></div>
-						<div>
-							<div class="eyebrow">{activeDevice.category}</div>
-							<h1>{activeDevice.name}</h1>
-							<p>{activeDevice.description}</p>
-						</div>
+					<div class="desk-device-bar" aria-label="Select a device">
+						{#each devices as device (device.name)}
+							<button
+								class:active={selectedDevice === device.name}
+								aria-pressed={selectedDevice === device.name}
+								onclick={() => selectDevice(device.name)}
+							>
+								<span>{device.name}</span><small>{device.ids.length}</small>
+							</button>
+						{/each}
 					</div>
-					<div class="device-select">Device<Select ariaLabel="Device" value={selectedDevice} onchange={selectDevice} options={devices.map((device) => ({ value: device.name, label: device.name }))} /></div>
-				</header>
-				{#if !deviceFunctions.length}<section class="empty-device">
-						<CircuitBoard size={36} />
-						<h2>No linked functions</h2>
-						<p>{activeDevice.name}</p>
-						<Button variant="outline" onclick={() => selectDevice('')}
-							><ArrowLeft size={16} /> All devices</Button
-						>
-					</section>
-				{:else if variant === 'A'}
-					<div class="split-layout">
-						{@render deviceRail()}
-						<aside class="function-rail" aria-label="Device functions">
-							<div class="rail-heading">
-								<h2>Functions</h2>
-								<span>{deviceFunctions.length}</span>
+					{#if activeDevice}
+						<div class="desk-context">
+							<div>
+								<span class="desk-kicker">SELECTED DEVICE / {activeDevice.category}</span>
+								<h2>{activeDevice.name}</h2>
+								<p>{activeDevice.description}</p>
 							</div>
-							{@render functionSearchBox()}{#each visibleFunctions as fn (fn.id)}<button
-									class="function-choice"
-									class:chosen={selectedFunction === fn.id}
-									aria-pressed={selectedFunction === fn.id}
-									onclick={() => selectFunction(fn.id)}
-									><span class="eyebrow">{fn.source} / {fn.channel}</span><strong>{fn.name}</strong
-									><small>{fn.category}</small>
-									<div>
-										<span>{fn.parameters.length} parameters</span><span
-											>{fn.examples.length} examples</span
-										>
-									</div></button
-								>{:else}<p class="empty" role="status">No matching functions.</p>{/each}
-						</aside>
-						<div class="detail-pane">
-							{#if activeFunction}{@render functionContent(activeFunction)}{/if}
+							<div class="desk-metrics">
+								<span><strong>{deviceFunctions.length}</strong> Functions</span><span>
+									<strong>{deviceStats(activeDevice.ids).criteria}</strong> Criteria
+								</span><span>
+									<strong>{deviceStats(activeDevice.ids).examples}</strong> Examples
+								</span>
+							</div>
 						</div>
-					</div>
-				{:else if variant === 'B'}
-					<div class="hub-stats">
-						<span><strong>{deviceFunctions.length}</strong> Functions</span><span
-							><strong>{deviceStats(activeDevice.ids).criteria}</strong> Criteria</span
-						><span><strong>{deviceStats(activeDevice.ids).examples}</strong> Device examples</span>
-					</div>
-					{@render deviceSections()}
-					{#if section !== 'functions'}{@render aggregateSection()}
-					{:else if functionFocused && activeFunction}<div class="hub-detail">
-							<Button
-								variant="ghost"
-								size="sm"
-								onclick={() => {
-									functionFocused = false;
-								}}><ArrowLeft size={16} /> All functions</Button
-							>{@render functionContent(activeFunction)}
-						</div>
-					{:else}<div class="hub-list">
-							<div class="list-toolbar">
-								<h2>Functions</h2>
-								{@render functionSearchBox()}
+						<section class="desk-section" aria-label="Functions">
+							<div class="desk-section-heading">
+								<div>
+									<span class="desk-kicker">01 / CATALOG</span>
+									<h2>Functions</h2>
+								</div>
+								<div class="desk-search">
+									<Search size={16} /><input
+										bind:value={functionSearch}
+										placeholder="Search functions"
+										aria-label="Search functions"
+									/>
+								</div>
 							</div>
 							<div class="table-scroll">
-								<table class="function-table">
-									<thead
-										><tr
-											><th>Function</th><th>Interface</th><th>Parameters</th><th>Criteria</th><th
-												>Examples</th
-											></tr
-										></thead
-									><tbody
-										>{#each visibleFunctions as fn (fn.id)}<tr
-												><td
-													><button class="function-link" onclick={() => selectFunction(fn.id)}
-														><strong>{fn.name}</strong><small>{fn.description}</small></button
-													></td
-												><td>{fn.channel}</td><td>{fn.parameters.length}</td><td
-													>{fn.criteria.length}</td
-												><td>{fn.examples.length}</td></tr
-											>{/each}</tbody
-									>
+								<table class="desk-table">
+									<thead>
+										<tr>
+											<th>Function</th><th>Source / Interface</th><th>Parameters</th><th>
+												Criteria
+											</th><th>Examples</th>
+										</tr>
+									</thead><tbody>
+										{#each visibleFunctions as fn (fn.id)}<tr
+												class:selected={selectedFunction === fn.id}
+											>
+												<td>
+													<button
+														onclick={() => selectFunction(fn.id)}
+														aria-pressed={selectedFunction === fn.id}
+													>
+														<strong>{fn.name}</strong><small>{fn.category}</small>
+													</button>
+												</td><td>{fn.source} / {fn.channel}</td><td>{fn.parameters.length}</td><td>
+													{fn.criteria.length}
+												</td><td>{fn.examples.length}</td>
+											</tr>{:else}<tr><td colspan="5">No matching functions.</td></tr>{/each}
+									</tbody>
 								</table>
 							</div>
-							{#if !visibleFunctions.length}<p class="empty" role="status">
-									No matching functions.
-								</p>{/if}
-						</div>{/if}
-				{:else}
-					<div class="tree-layout">
-						{@render deviceRail()}
-						<div class="tree-content">
-							<div class="list-toolbar">
-								<h2>Functions <span>{deviceFunctions.length}</span></h2>
-								{@render functionSearchBox()}
+						</section>
+						{#if activeFunction}
+							<section class="desk-section desk-inspector" aria-label="Function inspector">
+								<div class="desk-section-heading">
+									<div>
+										<span class="desk-kicker">02 / INSPECTOR</span>
+										<h2>{activeFunction.name}</h2>
+										<p>{activeFunction.description}</p>
+									</div>
+									<span class="desk-badge">{activeFunction.source} / {activeFunction.channel}</span>
+								</div>
+								<div class="desk-tabs" role="group" aria-label="Inspect function">
+									{#each ['functions', 'criteria', 'examples'] as key (key)}<button
+											class:active={section === key}
+											aria-pressed={section === key}
+											onclick={() => (section = key as Section)}
+										>
+											{key === 'functions'
+												? `Parameters (${activeFunction.parameters.length})`
+												: key === 'criteria'
+													? `Criteria (${activeFunction.criteria.length})`
+													: `Examples (${activeFunction.examples.length})`}
+										</button>{/each}
+								</div>
+								{#if section === 'functions'}{@render definitions(
+										parametersFor(activeFunction)
+									)}{:else if section === 'criteria'}{#if activeFunction.criteria.length}{@render definitions(
+											activeFunction.criteria
+										)}{:else}<p class="empty">
+											No criteria defined.
+										</p>{/if}{:else}{@render exampleList(activeFunction)}{/if}
+							</section>
+						{/if}
+					{:else}
+						<section class="desk-welcome">
+							<span class="desk-kicker">DEVICE REGISTRY</span>
+							<h2>Select a device to inspect</h2>
+							<div class="desk-registry">
+								{#each visibleDevices as device (device.name)}<button
+										onclick={() => selectDevice(device.name)}
+									>
+										<span>
+											<strong>{device.name}</strong><small>{device.description}</small>
+										</span><span>{device.ids.length} functions <ChevronRight size={16} /></span>
+									</button>{/each}
 							</div>
-							{#each visibleFunctions as fn (fn.id)}<section class="function-branch">
-									<button
-										class="branch-toggle"
-										aria-expanded={selectedFunction === fn.id}
+						</section>
+					{/if}
+					<p class="copy-status" role="status">{copyStatus}</p>
+					<output class="context-state" aria-label="Prototype state">
+						Layout D | Device: {selectedDevice || 'All'} | Function: {activeFunction?.name ??
+							'None'} | Section: {section === 'functions' ? 'parameters' : section}
+					</output>
+				</div>
+			{:else}
+				<div class="workspace">
+					{#if !activeDevice}
+						<section class="directory">
+							<div class="directory-heading">
+								<div>
+									<div class="eyebrow">REFERENCE CATALOG</div>
+									<h1>Devices <span>{devices.length}</span></h1>
+								</div>
+								<div class="search-box">
+									<Search size={16} /><Input
+										bind:value={deviceSearch}
+										placeholder="Search devices"
+										aria-label="Search devices"
+									/>
+								</div>
+							</div>
+							{#if variant === 'A'}
+								<div class="table-scroll">
+									<table class="device-table">
+										<thead>
+											<tr>
+												<th>Device</th><th>Functions</th><th>Criteria</th><th>Examples</th><th>
+													<span class="sr-only">Open</span>
+												</th>
+											</tr>
+										</thead><tbody>
+											{#each visibleDevices as device (device.name)}{@const stats = deviceStats(
+													device.ids
+												)}<tr>
+													<td>
+														<button class="device-name" onclick={() => selectDevice(device.name)}>
+															<CircuitBoard size={20} /><span>
+																<strong>{device.name}</strong><small>{device.description}</small>
+															</span>
+														</button>
+													</td><td>{device.ids.length}</td><td>{stats.criteria}</td><td>
+														{stats.examples}
+													</td><td>
+														<Button
+															variant="ghost"
+															size="icon"
+															aria-label={`Open ${device.name}`}
+															title={`Open ${device.name}`}
+															onclick={() => selectDevice(device.name)}
+														>
+															<ChevronRight size={18} />
+														</Button>
+													</td>
+												</tr>{/each}
+										</tbody>
+									</table>
+								</div>
+							{:else if variant === 'B'}
+								<div class="device-grid">
+									{#each visibleDevices as device (device.name)}{@const stats = deviceStats(
+											device.ids
+										)}<button class="device-tile" onclick={() => selectDevice(device.name)}>
+											<div class="tile-icon">
+												{#if device.category === 'Wireless' || device.category === 'Reference'}<Radio
+														size={28}
+													/>{:else if device.category === 'Control'}<Terminal
+														size={28}
+													/>{:else}<Cable size={28} />{/if}<ChevronRight size={18} />
+											</div>
+											<span class="eyebrow">{device.category}</span>
+											<h2>{device.name}</h2>
+											<p>{device.description}</p>
+											<div class="tile-stats">
+												<span><strong>{device.ids.length}</strong> Functions</span><span>
+													<strong>{stats.criteria}</strong> Criteria
+												</span><span><strong>{stats.examples}</strong> Examples</span>
+											</div>
+										</button>{/each}
+								</div>
+							{:else}
+								<div class="directory-list">
+									{#each visibleDevices as device (device.name)}<button
+											class="directory-item"
+											onclick={() => selectDevice(device.name)}
+										>
+											<CircuitBoard size={28} />
+											<div>
+												<span class="eyebrow">{device.category}</span>
+												<h2>{device.name}</h2>
+												<p>{device.description}</p>
+												<div class="function-tags">
+													{#each functions.filter( (fn) => device.ids.includes(fn.id) ) as fn (fn.id)}<span>
+															{fn.name}
+														</span>{:else}<span>No linked functions</span>{/each}
+												</div>
+											</div>
+											<ChevronRight size={20} />
+										</button>{/each}
+								</div>
+							{/if}
+							{#if !visibleDevices.length}<div class="empty" role="status">
+									No devices match "{deviceSearch}".
+								</div>{/if}
+						</section>
+					{:else}
+						<nav class="breadcrumbs" aria-label="Breadcrumb">
+							<button onclick={() => selectDevice('')}>Devices</button><ChevronRight
+								size={14}
+							/><span>{activeDevice.name}</span>{#if functionFocused && activeFunction}<ChevronRight
+									size={14}
+								/><span>{activeFunction.name}</span>{/if}
+						</nav>
+						<header class="device-heading">
+							<div class="device-identity">
+								<div class="device-symbol"><CircuitBoard size={28} /></div>
+								<div>
+									<div class="eyebrow">{activeDevice.category}</div>
+									<h1>{activeDevice.name}</h1>
+									<p>{activeDevice.description}</p>
+								</div>
+							</div>
+							<div class="device-select">
+								Device<Select
+									ariaLabel="Device"
+									value={selectedDevice}
+									onchange={selectDevice}
+									options={devices.map((device) => ({ value: device.name, label: device.name }))}
+								/>
+							</div>
+						</header>
+						{#if !deviceFunctions.length}<section class="empty-device">
+								<CircuitBoard size={36} />
+								<h2>No linked functions</h2>
+								<p>{activeDevice.name}</p>
+								<Button variant="outline" onclick={() => selectDevice('')}>
+									<ArrowLeft size={16} /> All devices
+								</Button>
+							</section>
+						{:else if variant === 'A'}
+							<div class="split-layout">
+								{@render deviceRail()}
+								<aside class="function-rail" aria-label="Device functions">
+									<div class="rail-heading">
+										<h2>Functions</h2>
+										<span>{deviceFunctions.length}</span>
+									</div>
+									{@render functionSearchBox()}{#each visibleFunctions as fn (fn.id)}<button
+											class="function-choice"
+											class:chosen={selectedFunction === fn.id}
+											aria-pressed={selectedFunction === fn.id}
+											onclick={() => selectFunction(fn.id)}
+										>
+											<span class="eyebrow">{fn.source} / {fn.channel}</span><strong>
+												{fn.name}
+											</strong><small>{fn.category}</small>
+											<div>
+												<span>{fn.parameters.length} parameters</span><span>
+													{fn.examples.length} examples
+												</span>
+											</div>
+										</button>{:else}<p class="empty" role="status">No matching functions.</p>{/each}
+								</aside>
+								<div class="detail-pane">
+									{#if activeFunction}{@render functionContent(activeFunction)}{/if}
+								</div>
+							</div>
+						{:else if variant === 'B'}
+							<div class="hub-stats">
+								<span><strong>{deviceFunctions.length}</strong> Functions</span><span>
+									<strong>{deviceStats(activeDevice.ids).criteria}</strong> Criteria
+								</span><span>
+									<strong>{deviceStats(activeDevice.ids).examples}</strong> Device examples
+								</span>
+							</div>
+							{@render deviceSections()}
+							{#if section !== 'functions'}{@render aggregateSection()}
+							{:else if functionFocused && activeFunction}<div class="hub-detail">
+									<Button
+										variant="ghost"
+										size="sm"
 										onclick={() => {
-											selectedFunction = selectedFunction === fn.id ? '' : fn.id;
-											functionFocused = selectedFunction !== '';
+											functionFocused = false;
 										}}
-										><ChevronDown
-											size={18}
-											class={selectedFunction === fn.id ? '' : 'collapsed-chevron'}
-										/>
-										<div><strong>{fn.name}</strong><small>{fn.category}</small></div>
-										<span>{fn.examples.length} examples</span></button
-									>{#if selectedFunction === fn.id}{@render functionContent(fn)}{/if}
-								</section>{:else}<p class="empty" role="status">No matching functions.</p>{/each}
-						</div>
-					</div>
-				{/if}
+									>
+										<ArrowLeft size={16} /> All functions
+									</Button>{@render functionContent(activeFunction)}
+								</div>
+							{:else}<div class="hub-list">
+									<div class="list-toolbar">
+										<h2>Functions</h2>
+										{@render functionSearchBox()}
+									</div>
+									<div class="table-scroll">
+										<table class="function-table">
+											<thead>
+												<tr>
+													<th>Function</th><th>Interface</th><th>Parameters</th><th>
+														Criteria
+													</th><th>Examples</th>
+												</tr>
+											</thead><tbody>
+												{#each visibleFunctions as fn (fn.id)}<tr>
+														<td>
+															<button class="function-link" onclick={() => selectFunction(fn.id)}>
+																<strong>{fn.name}</strong><small>{fn.description}</small>
+															</button>
+														</td><td>{fn.channel}</td><td>{fn.parameters.length}</td><td>
+															{fn.criteria.length}
+														</td><td>{fn.examples.length}</td>
+													</tr>{/each}
+											</tbody>
+										</table>
+									</div>
+									{#if !visibleFunctions.length}<p class="empty" role="status">
+											No matching functions.
+										</p>{/if}
+								</div>{/if}
+						{:else}
+							<div class="tree-layout">
+								{@render deviceRail()}
+								<div class="tree-content">
+									<div class="list-toolbar">
+										<h2>Functions <span>{deviceFunctions.length}</span></h2>
+										{@render functionSearchBox()}
+									</div>
+									{#each visibleFunctions as fn (fn.id)}<section class="function-branch">
+											<button
+												class="branch-toggle"
+												aria-expanded={selectedFunction === fn.id}
+												onclick={() => {
+													selectedFunction = selectedFunction === fn.id ? '' : fn.id;
+													functionFocused = selectedFunction !== '';
+												}}
+											>
+												<ChevronDown
+													size={18}
+													class={selectedFunction === fn.id ? '' : 'collapsed-chevron'}
+												/>
+												<div><strong>{fn.name}</strong><small>{fn.category}</small></div>
+												<span>{fn.examples.length} examples</span>
+											</button>{#if selectedFunction === fn.id}{@render functionContent(fn)}{/if}
+										</section>{:else}<p class="empty" role="status">
+											No matching functions.
+										</p>{/each}
+								</div>
+							</div>
+						{/if}
+					{/if}
+					<p class="copy-status" role="status">{copyStatus}</p>
+					<output class="context-state" aria-label="Prototype state">
+						Layout {variant} | Device: {selectedDevice || 'All'} | Function: {activeFunction?.name ??
+							'None'} | Section: {variant === 'B' ? section : 'functions'}
+					</output>
+				</div>
 			{/if}
-			<p class="copy-status" role="status">{copyStatus}</p>
-			<output class="context-state" aria-label="Prototype state"
-				>Layout {variant} | Device: {selectedDevice || 'All'} | Function: {activeFunction?.name ??
-					'None'} | Section: {variant === 'B' ? section : 'functions'}</output
-			>
-		</div>
-		{/if}
 		{/if}
 		<DevicePrototypeSwitcher current={variant} onChange={changeVariant} />
 	</div>
@@ -818,49 +935,246 @@
 {/if}
 
 <style>
-	.variant-d .app-header { background: #191919; color: #fff; border-color: #191919; }
-	.variant-d .brand :global(svg) { color: #fff; }
-	.variant-d .mock-label { background: #383838; color: #ededed; }
-	.desk { max-width: 1440px; margin: auto; padding: 40px 40px 110px; color: #181818; }
-	.desk h1, .desk h2, .desk p { margin: 0; }
-	.desk-heading, .desk-context, .desk-section-heading { display: flex; justify-content: space-between; align-items: end; gap: 24px; }
-	.desk-heading h1 { margin-top: 10px; font-size: 32px; }
-	.desk-heading p, .desk-context p, .desk-section-heading p { margin-top: 6px; color: #666; font-size: 14px; }
-	.desk-kicker { color: #666; font-size: 11px; font-weight: 700; }
-	.desk-count { font-size: 11px; color: #666; white-space: nowrap; }
-	.desk-device-bar { display: flex; gap: 0; margin-top: 32px; overflow-x: auto; border-block: 1px solid #d6d6d6; }
-	.desk-device-bar button { display: flex; align-items: center; gap: 16px; flex: 0 0 auto; padding: 16px 18px; border-bottom: 3px solid transparent; font-size: 13px; font-weight: 700; }
-	.desk-device-bar button.active { border-bottom-color: #171717; background: #f2f2f2; }
-	.desk-device-bar small { color: #777; font-weight: 400; }
-	.desk-context { padding: 30px 0; border-bottom: 1px solid #dedede; }
-	.desk-context h2 { margin-top: 8px; font-size: 24px; }
-	.desk-metrics { display: flex; gap: 30px; color: #666; font-size: 12px; }
-	.desk-metrics strong { display: block; color: #181818; font-size: 20px; }
-	.desk-section { padding-top: 32px; }
-	.desk-section-heading { margin-bottom: 20px; }
-	.desk-section-heading h2 { margin-top: 6px; font-size: 20px; }
-	.desk-search { display: flex; align-items: center; gap: 8px; width: 240px; padding: 9px 10px; border: 1px solid #ccc; }
-	.desk-search input { width: 100%; min-width: 0; outline: none; font-size: 13px; }
-	.desk-table { width: 100%; min-width: 650px; border-collapse: collapse; text-align: left; font-size: 13px; }
-	.desk-table th { padding: 12px; border-bottom: 1px solid #aaa; color: #666; font-size: 11px; font-weight: 600; }
-	.desk-table td { padding: 14px 12px; border-bottom: 1px solid #e6e6e6; }
-	.desk-table tr.selected { background: #f1f1f1; }
-	.desk-table button { text-align: left; }
-	.desk-table button strong, .desk-table button small { display: block; }
-	.desk-table button small { color: #666; margin-top: 4px; }
-	.desk-inspector { margin-top: 36px; border-top: 3px solid #202020; }
-	.desk-badge { padding: 5px 8px; background: #e7f2eb; color: #27623d; font-size: 11px; white-space: nowrap; }
-	.desk-tabs { display: flex; gap: 24px; overflow-x: auto; border-bottom: 1px solid #ddd; margin-bottom: 14px; }
-	.desk-tabs button { padding: 12px 0; border-bottom: 2px solid transparent; white-space: nowrap; color: #666; font-size: 13px; }
-	.desk-tabs button.active { border-bottom-color: #181818; color: #181818; font-weight: 700; }
-	.desk-welcome { padding: 48px 0; }
-	.desk-welcome h2 { margin-top: 8px; font-size: 22px; }
-	.desk-registry { margin-top: 28px; border-top: 1px solid #ccc; }
-	.desk-registry button { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; padding: 16px 4px; border-bottom: 1px solid #e3e3e3; text-align: left; }
-	.desk-registry button > span:last-child { display: flex; align-items: center; gap: 12px; color: #666; font-size: 12px; white-space: nowrap; }
-	.desk-registry strong, .desk-registry small { display: block; }
-	.desk-registry small { margin-top: 4px; color: #666; font-size: 12px; }
-	@media (max-width: 700px) { .desk { padding: 28px 16px 110px; } .desk-heading, .desk-context, .desk-section-heading { align-items: flex-start; flex-direction: column; } .desk-search { width: 100%; } .desk-metrics { gap: 20px; } .desk-heading h1 { font-size: 26px; } }
+	.variant-d .app-header {
+		background: #191919;
+		color: #fff;
+		border-color: #191919;
+	}
+	.variant-d .brand :global(svg) {
+		color: #fff;
+	}
+	.variant-d .mock-label {
+		background: #383838;
+		color: #ededed;
+	}
+	.desk {
+		max-width: 1440px;
+		margin: auto;
+		padding: 40px 40px 110px;
+		color: #181818;
+	}
+	.desk h1,
+	.desk h2,
+	.desk p {
+		margin: 0;
+	}
+	.desk-heading,
+	.desk-context,
+	.desk-section-heading {
+		display: flex;
+		justify-content: space-between;
+		align-items: end;
+		gap: 24px;
+	}
+	.desk-heading h1 {
+		margin-top: 10px;
+		font-size: 32px;
+	}
+	.desk-heading p,
+	.desk-context p,
+	.desk-section-heading p {
+		margin-top: 6px;
+		color: #666;
+		font-size: 14px;
+	}
+	.desk-kicker {
+		color: #666;
+		font-size: 11px;
+		font-weight: 700;
+	}
+	.desk-count {
+		font-size: 11px;
+		color: #666;
+		white-space: nowrap;
+	}
+	.desk-device-bar {
+		display: flex;
+		gap: 0;
+		margin-top: 32px;
+		overflow-x: auto;
+		border-block: 1px solid #d6d6d6;
+	}
+	.desk-device-bar button {
+		display: flex;
+		align-items: center;
+		gap: 16px;
+		flex: 0 0 auto;
+		padding: 16px 18px;
+		border-bottom: 3px solid transparent;
+		font-size: 13px;
+		font-weight: 700;
+	}
+	.desk-device-bar button.active {
+		border-bottom-color: #171717;
+		background: #f2f2f2;
+	}
+	.desk-device-bar small {
+		color: #777;
+		font-weight: 400;
+	}
+	.desk-context {
+		padding: 30px 0;
+		border-bottom: 1px solid #dedede;
+	}
+	.desk-context h2 {
+		margin-top: 8px;
+		font-size: 24px;
+	}
+	.desk-metrics {
+		display: flex;
+		gap: 30px;
+		color: #666;
+		font-size: 12px;
+	}
+	.desk-metrics strong {
+		display: block;
+		color: #181818;
+		font-size: 20px;
+	}
+	.desk-section {
+		padding-top: 32px;
+	}
+	.desk-section-heading {
+		margin-bottom: 20px;
+	}
+	.desk-section-heading h2 {
+		margin-top: 6px;
+		font-size: 20px;
+	}
+	.desk-search {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		width: 240px;
+		padding: 9px 10px;
+		border: 1px solid #ccc;
+	}
+	.desk-search input {
+		width: 100%;
+		min-width: 0;
+		outline: none;
+		font-size: 13px;
+	}
+	.desk-table {
+		width: 100%;
+		min-width: 650px;
+		border-collapse: collapse;
+		text-align: left;
+		font-size: 13px;
+	}
+	.desk-table th {
+		padding: 12px;
+		border-bottom: 1px solid #aaa;
+		color: #666;
+		font-size: 11px;
+		font-weight: 600;
+	}
+	.desk-table td {
+		padding: 14px 12px;
+		border-bottom: 1px solid #e6e6e6;
+	}
+	.desk-table tr.selected {
+		background: #f1f1f1;
+	}
+	.desk-table button {
+		text-align: left;
+	}
+	.desk-table button strong,
+	.desk-table button small {
+		display: block;
+	}
+	.desk-table button small {
+		color: #666;
+		margin-top: 4px;
+	}
+	.desk-inspector {
+		margin-top: 36px;
+		border-top: 3px solid #202020;
+	}
+	.desk-badge {
+		padding: 5px 8px;
+		background: #e7f2eb;
+		color: #27623d;
+		font-size: 11px;
+		white-space: nowrap;
+	}
+	.desk-tabs {
+		display: flex;
+		gap: 24px;
+		overflow-x: auto;
+		border-bottom: 1px solid #ddd;
+		margin-bottom: 14px;
+	}
+	.desk-tabs button {
+		padding: 12px 0;
+		border-bottom: 2px solid transparent;
+		white-space: nowrap;
+		color: #666;
+		font-size: 13px;
+	}
+	.desk-tabs button.active {
+		border-bottom-color: #181818;
+		color: #181818;
+		font-weight: 700;
+	}
+	.desk-welcome {
+		padding: 48px 0;
+	}
+	.desk-welcome h2 {
+		margin-top: 8px;
+		font-size: 22px;
+	}
+	.desk-registry {
+		margin-top: 28px;
+		border-top: 1px solid #ccc;
+	}
+	.desk-registry button {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 16px;
+		width: 100%;
+		padding: 16px 4px;
+		border-bottom: 1px solid #e3e3e3;
+		text-align: left;
+	}
+	.desk-registry button > span:last-child {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		color: #666;
+		font-size: 12px;
+		white-space: nowrap;
+	}
+	.desk-registry strong,
+	.desk-registry small {
+		display: block;
+	}
+	.desk-registry small {
+		margin-top: 4px;
+		color: #666;
+		font-size: 12px;
+	}
+	@media (max-width: 700px) {
+		.desk {
+			padding: 28px 16px 110px;
+		}
+		.desk-heading,
+		.desk-context,
+		.desk-section-heading {
+			align-items: flex-start;
+			flex-direction: column;
+		}
+		.desk-search {
+			width: 100%;
+		}
+		.desk-metrics {
+			gap: 20px;
+		}
+		.desk-heading h1 {
+			font-size: 26px;
+		}
+	}
 	.prototype {
 		position: fixed;
 		inset: 0;
@@ -891,9 +1205,15 @@
 		--device-soft: #183b31;
 	}
 	.prototype.variant-d {
-		--background: #fff; --foreground: #181818; --card: #fff; --border: #dedede;
-		--muted-foreground: #606060; --secondary: #f0f0f0; --ring: #181818;
-		--device-accent: #181818; --device-soft: #ededed;
+		--background: #fff;
+		--foreground: #181818;
+		--card: #fff;
+		--border: #dedede;
+		--muted-foreground: #606060;
+		--secondary: #f0f0f0;
+		--ring: #181818;
+		--device-accent: #181818;
+		--device-soft: #ededed;
 	}
 	.app-header {
 		display: flex;

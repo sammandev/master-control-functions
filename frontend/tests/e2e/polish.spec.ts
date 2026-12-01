@@ -209,7 +209,9 @@ test('standalone Function header uses a full-width searchable switcher', async (
 	expect(errors).toEqual([]);
 });
 
-test('Function switcher shares an in-flight request and retries a failed load', async ({ page }) => {
+test('Function switcher shares an in-flight request and retries a failed load', async ({
+	page
+}) => {
 	await mockFunctionCatalog(page);
 	let requests = 0;
 	const failure = Promise.withResolvers<void>();
@@ -976,16 +978,14 @@ async function mockDeviceHub(page: Page, functionName = 'TX_MULTI_VERIFICATION')
 				''
 			).toLowerCase();
 			const filtered = term
-				? all.filter(
-						(fn) =>
-							`${fn.name} ${fn.description} ${fn.source} ${fn.interface} ${fn.category}`
-								.toLowerCase()
-								.includes(term)
+				? all.filter((fn) =>
+						`${fn.name} ${fn.description} ${fn.source} ${fn.interface} ${fn.category}`
+							.toLowerCase()
+							.includes(term)
 					)
 				: all;
 			json = { items: filtered, total: filtered.length, page: 1, page_size: 100 };
-		}
-		else if (/^\/api\/functions\/\d+\/mcp-readiness$/.test(url.pathname)) {
+		} else if (/^\/api\/functions\/\d+\/mcp-readiness$/.test(url.pathname)) {
 			json = {
 				function_id: Number(url.pathname.split('/')[3]),
 				device: url.searchParams.get('device') ?? '',
@@ -3682,11 +3682,7 @@ test('function search includes later API pages and opens the matching function',
 	const last = { ...firstPage[0], id: 101, name: 'LAST_PAGE_FUNCTION' };
 	await page.route('**/api/devices/WIFI_TEST/functions?*', (route) => {
 		const params = new URL(route.request().url()).searchParams;
-		const term = (
-			params.get('search_all') ??
-			params.get('search') ??
-			''
-		).toLowerCase();
+		const term = (params.get('search_all') ?? params.get('search') ?? '').toLowerCase();
 		if (term) {
 			expect(params.get('search_all')?.toLowerCase()).toBe('last_page_function');
 			const filtered = [...firstPage, last].filter((fn) =>
@@ -4825,9 +4821,7 @@ test('Sequence step validation errors stay beside the open step editor', async (
 	await expect(page.getByRole('alert')).toHaveCount(1);
 });
 
-test('Composer adds a step without restoring old Sequence metadata', async ({
-	page
-}) => {
+test('Composer adds a step without restoring old Sequence metadata', async ({ page }) => {
 	await mockDeviceHub(page);
 	const store = await mockSequenceStore(page, [
 		sequenceDetail(1, 'TRANSMIT_CHECK', [sequenceStep(1)])

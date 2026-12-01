@@ -230,23 +230,23 @@
 	/>
 </div>
 {#if functionError}<div class="banner-error" role="alert">
-		Function filter: {functionError}<Button variant="outline" onclick={loadFunctionNames}
-			><RefreshCw size={16} /> Retry functions</Button
-		>
+		Function filter: {functionError}<Button variant="outline" onclick={loadFunctionNames}>
+			<RefreshCw size={16} /> Retry functions
+		</Button>
 	</div>{/if}
 <div class="catalog-toolbar">
 	<div class="muted">
-		<span
-			>{#await content}Loading...{:then result}{result.total}
-				{result.total === 1 ? 'example' : 'examples'}{:catch}Count unavailable{/await}</span
-		>
-		<span
-			>{deviceFilter === null
+		<span>
+			{#await content}Loading...{:then result}{result.total}
+				{result.total === 1 ? 'example' : 'examples'}{:catch}Count unavailable{/await}
+		</span>
+		<span>
+			{deviceFilter === null
 				? 'All-Device discovery'
 				: deviceFilter === '_global'
 					? 'Global examples'
-					: `Device: ${deviceFilter}`}</span
-		>
+					: `Device: ${deviceFilter}`}
+		</span>
 	</div>
 	<Button onclick={openCreate}><Plus size={16} /> New example</Button>
 </div>
@@ -255,8 +255,10 @@
 			variant="outline"
 			onclick={() => {
 				void loadDevices();
-			}}><RefreshCw size={16} /> Retry Devices</Button
+			}}
 		>
+			<RefreshCw size={16} /> Retry Devices
+		</Button>
 	</div>{/if}
 {#await content}<div
 		class="examples-workspace"
@@ -285,12 +287,12 @@
 					}}
 				>
 					<strong>{row.function_source}/{row.function_name}</strong>
-					<span
-						><Badge class="max-w-full break-all whitespace-normal"
-							>{row.device_name || 'Global'}</Badge
-						>
-						{#if !row.function_exists}<Badge variant="warn">orphan</Badge>{/if}</span
-					>
+					<span>
+						<Badge class="max-w-full break-all whitespace-normal">
+							{row.device_name || 'Global'}
+						</Badge>
+						{#if !row.function_exists}<Badge variant="warn">orphan</Badge>{/if}
+					</span>
 					{#if row.meaning}<small>{row.meaning}</small>{/if}
 					<ChevronRight size={16} />
 				</button>
@@ -325,8 +327,10 @@
 {:catch error}<div class="banner-error" role="alert">
 		{error instanceof Error ? error.message : String(error)}<Button
 			variant="outline"
-			onclick={() => retry++}><RefreshCw size={16} /> Retry examples</Button
+			onclick={() => retry++}
 		>
+			<RefreshCw size={16} /> Retry examples
+		</Button>
 	</div>
 {/await}
 

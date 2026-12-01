@@ -79,30 +79,6 @@ func TestListSearchMatchesPercentAndUnderscoreLiterally(t *testing.T) {
 			partialMark: "DUTXload",
 		},
 		{
-			name: "examples",
-			seed: func(t *testing.T, app *fiber.App) {
-				postOrFail(t, app, "/api/functions",
-					`{"source":"DLL","interface":"TELNET","name":"LITNEEDLEEX"}`)
-				postOrFail(t, app, "/api/functions",
-					`{"source":"DLL","interface":"TELNET","name":"LITDECOYEX"}`)
-				postOrFail(t, app, "/api/examples",
-					`{"function_source":"DLL","function_name":"LITNEEDLEEX","device_name":"","script":"DLLX|F|A=1","meaning":"rate is 100% of the DUT_load"}`)
-				postOrFail(t, app, "/api/examples",
-					`{"function_source":"DLL","function_name":"LITDECOYEX","device_name":"","script":"DLLX|G|B=2","meaning":"plain text here"}`)
-			},
-			listPath:   "/api/examples",
-			needleMark: "DUT_load",
-			decoyMark:  "LITDECOYEX",
-			mixedTerm:  "0%25%20of%20the%20DUT_load",
-			partialSeed: func(t *testing.T, app *fiber.App) {
-				postOrFail(t, app, "/api/functions",
-					`{"source":"DLL","interface":"TELNET","name":"LITPARTEX"}`)
-				postOrFail(t, app, "/api/examples",
-					`{"function_source":"DLL","function_name":"LITPARTEX","device_name":"","script":"DLLX|H|C=3","meaning":"0% of the DUTXload"}`)
-			},
-			partialMark: "DUTXload",
-		},
-		{
 			name: "sequences",
 			seed: func(t *testing.T, app *fiber.App) {
 				seedSequenceFunctions(t, app)
@@ -135,42 +111,6 @@ func TestListSearchMatchesPercentAndUnderscoreLiterally(t *testing.T) {
 				postOrFail(t, app, "/api/troubleshooting", `{"title":"LITPARTIAL %X guide","category":"measurement","severity":"critical","device_name":"wifi_test","function_name":"MAINFLOW","error_code":"ERRCODE:912","symptom":"plain text","root_cause":"plain text","steps":[{"title":"s","instruction":"i","script_snippet":"","verification":"v"}]}`)
 			},
 			partialMark: "LITPARTIAL",
-		},
-		{
-			name: "parameter-definitions",
-			seed: func(t *testing.T, app *fiber.App) {
-				postOrFail(t, app, "/api/parameter-definitions",
-					`{"name":"LITNEEDLE P","description":"rate is 100% of the DUT_load","type":"int","cardinality":"SINGLE"}`)
-				postOrFail(t, app, "/api/parameter-definitions",
-					`{"name":"LITDECOY P","description":"plain text here","type":"int","cardinality":"SINGLE"}`)
-			},
-			listPath:   "/api/parameter-definitions",
-			needleMark: "LITNEEDLE",
-			decoyMark:  "LITDECOY",
-			mixedTerm:  "0%25%20of%20the%20DUT_load",
-			partialSeed: func(t *testing.T, app *fiber.App) {
-				postOrFail(t, app, "/api/parameter-definitions",
-					`{"name":"LITPARTIAL P","description":"0% of the DUTXload","type":"int","cardinality":"SINGLE"}`)
-			},
-			partialMark: "DUTXload",
-		},
-		{
-			name: "criteria-definitions",
-			seed: func(t *testing.T, app *fiber.App) {
-				postOrFail(t, app, "/api/criteria-definitions",
-					`{"name":"LITNEEDLE C","description":"rate is 100% of the DUT_load","type":"int","cardinality":"SINGLE"}`)
-				postOrFail(t, app, "/api/criteria-definitions",
-					`{"name":"LITDECOY C","description":"plain text here","type":"int","cardinality":"SINGLE"}`)
-			},
-			listPath:   "/api/criteria-definitions",
-			needleMark: "LITNEEDLE",
-			decoyMark:  "LITDECOY",
-			mixedTerm:  "0%25%20of%20the%20DUT_load",
-			partialSeed: func(t *testing.T, app *fiber.App) {
-				postOrFail(t, app, "/api/criteria-definitions",
-					`{"name":"LITPARTIAL C","description":"0% of the DUTXload","type":"int","cardinality":"SINGLE"}`)
-			},
-			partialMark: "DUTXload",
 		},
 	}
 

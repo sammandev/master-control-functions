@@ -92,10 +92,9 @@
 		scope: string
 	): Promise<DeviceDefinitionsResult> {
 		// No stale check: the load is aborted only by the caller discarding it.
-		const result = (await fetchAllPages(
-			(page) => listDeviceDefinitions(kind, scope, page, 100),
-			{ changedMessage: 'The definition list changed. Please retry.' }
-		))!;
+		const result = (await fetchAllPages((page) => listDeviceDefinitions(kind, scope, page, 100), {
+			changedMessage: 'The definition list changed. Please retry.'
+		}))!;
 		return { ...result.first, items: result.items };
 	}
 
@@ -212,16 +211,17 @@
 		<div class="function-meta">
 			<span>{fn.category || 'Uncategorized'}</span><a
 				href={resolve('/functions/[id]', { id: String(fn.id) })}
-				><ExternalLink size={14} /> Manage function</a
 			>
+				<ExternalLink size={14} /> Manage function
+			</a>
 		</div>
 		<div class="function-actions">
-			<Button variant="outline" onclick={() => (dialogMode = 'edit')}
-				><Pencil size={16} /> Edit function</Button
-			>
-			<Button variant="outline" onclick={() => (dialogMode = 'delete')}
-				><Trash2 size={16} /> Delete function</Button
-			>
+			<Button variant="outline" onclick={() => (dialogMode = 'edit')}>
+				<Pencil size={16} /> Edit function
+			</Button>
+			<Button variant="outline" onclick={() => (dialogMode = 'delete')}>
+				<Trash2 size={16} /> Delete function
+			</Button>
 			<Button onclick={() => (composeOpen = true)}><Code size={16} /> Compose script</Button>
 		</div>
 	</header>
@@ -273,9 +273,9 @@
 		<section class="detail-section" aria-label="Function examples">
 			<div class="examples-section-heading">
 				<h3><Code size={16} /> Examples</h3>
-				<Button size="sm" variant="outline" onclick={openCreateExample}
-					><Plus size={16} /> New example</Button
-				>
+				<Button size="sm" variant="outline" onclick={openCreateExample}>
+					<Plus size={16} /> New example
+				</Button>
 			</div>
 			{@render exampleGroup(device || 'Global', data.examples, parameterNames, criteriaNames)}
 			{#if data.examples.total > examplePageSize}<Pagination
@@ -302,8 +302,10 @@
 			{error instanceof Error ? error.message : String(error)}<Button
 				variant="outline"
 				size="sm"
-				onclick={() => retry++}><RefreshCw size={16} /> Retry details</Button
+				onclick={() => retry++}
 			>
+				<RefreshCw size={16} /> Retry details
+			</Button>
 		</div>
 	{/await}
 	<p role="status" class="copy-status">{copyStatus}</p>
@@ -355,20 +357,20 @@
 		<h4><span class="scope-badge" class:shared>{title}</span> <span>{fields.length}</span></h4>
 		<div class="table-scroll">
 			<table>
-				<thead
-					><tr
-						>{#each fieldColumns as column (column.key)}<SortHead
+				<thead>
+					<tr>
+						{#each fieldColumns as column (column.key)}<SortHead
 								label={column.label}
 								col={column.key}
 								active={sorting.key}
 								dir={sorting.dir}
 								onclick={() => sortFields(kind, column.key)}
-							/>{/each}</tr
-					></thead
-				><tbody>
-					{#each rows as field (field.link.id)}<tr
-							><td
-								>{#if field.definition}<a
+							/>{/each}
+					</tr>
+				</thead><tbody>
+					{#each rows as field (field.link.id)}<tr>
+							<td>
+								{#if field.definition}<a
 										href={resolve(
 											`/devices/[name]?tab=${kind}&definition=${field.definition.id}&function=${fn.id}`,
 											{ name: devicePath(device) }
@@ -385,16 +387,20 @@
 												event.preventDefault();
 												void onInspectDefinition(kind, field.definition!.id);
 											}
-										}}><code>{field.link.name}</code></a
-									>{:else}<code>{field.link.name}</code>{/if}{#if !field.definition}<span
-										class="unresolved">Unresolved</span
-									>{/if}</td
-							><td>{field.definition?.type || '-'} {field.definition?.unit || ''}</td><td
-								><code>{field.definition?.default_value ?? '-'}</code></td
-							><td>{field.definition?.allowed_values || '-'}</td><td
-								>{field.link.required ? 'Yes' : 'No'}</td
-							></tr
-						>{/each}
+										}}
+									>
+										<code>{field.link.name}</code>
+									</a>{:else}<code>{field.link.name}</code>{/if}{#if !field.definition}<span
+										class="unresolved"
+									>
+										Unresolved
+									</span>{/if}
+							</td><td>{field.definition?.type || '-'} {field.definition?.unit || ''}</td><td>
+								<code>{field.definition?.default_value ?? '-'}</code>
+							</td><td>{field.definition?.allowed_values || '-'}</td><td>
+								{field.link.required ? 'Yes' : 'No'}
+							</td>
+						</tr>{/each}
 				</tbody>
 			</table>
 		</div>
@@ -419,23 +425,28 @@
 							aria-label={`Copy example ${example.id}`}
 							title="Copy script"
 							onclick={() => copy(example.script, example.id)}
-							>{#if copied === example.id}<Check size={16} />{:else}<Copy size={16} />{/if}</Button
 						>
+							{#if copied === example.id}<Check size={16} />{:else}<Copy size={16} />{/if}
+						</Button>
 						<Button
 							variant="ghost"
 							size="icon"
 							aria-label={`${example.device_name ? 'Edit' : 'Edit Global'} example ${example.id}`}
 							title={example.device_name ? 'Edit example' : 'Edit Global example'}
-							onclick={() => openEditExample(example)}><Pencil size={16} /></Button
+							onclick={() => openEditExample(example)}
 						>
+							<Pencil size={16} />
+						</Button>
 						<Button
 							variant="ghost"
 							size="icon"
 							aria-label={`${example.device_name ? 'Delete' : 'Delete Global'} example ${example.id}`}
 							title={example.device_name ? 'Delete example' : 'Delete Global example'}
 							disabled={deletingExample}
-							onclick={() => (exampleConfirmRow = example)}><Trash2 size={16} /></Button
+							onclick={() => (exampleConfirmRow = example)}
 						>
+							<Trash2 size={16} />
+						</Button>
 					</div>
 				</div>
 				<ExampleFieldUsage

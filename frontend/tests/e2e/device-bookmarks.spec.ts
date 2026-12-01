@@ -3,7 +3,10 @@ import { test, expect } from '@playwright/test';
 
 test.beforeAll(async ({ request }) => {
 	const workbook = readFileSync(
-		new URL('../../../.dev-reference/Master_Control_V2_Script_Definition_Knowledge.xlsx', import.meta.url)
+		new URL(
+			'../../../.dev-reference/Master_Control_V2_Script_Definition_Knowledge.xlsx',
+			import.meta.url
+		)
 	);
 	const response = await request.post('/api/import/reset', {
 		multipart: {

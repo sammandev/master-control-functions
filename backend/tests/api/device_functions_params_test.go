@@ -174,22 +174,17 @@ func TestDeviceFunctionsSearchAndFilters(t *testing.T) {
 		// Padded stored values filter verbatim, as the old client did.
 		{"WIFI_TEST", "PAD_FN", "DLL", " radio ", "off", "sleep", "pad"},
 	})
-	// A linked row from another interface joins the scope and must obey the
-	// same filters as interface rows.
-	resp, body := postJSON(t, app, "/api/parameter-definitions", `{"name":"GLOBAL_P2","type":"string","cardinality":"SINGLE"}`)
-	if resp.StatusCode != 201 {
-		t.Fatalf("seed param def: %s", body)
-	}
-	resp, body = postJSON(t, app, "/api/functions", `{"source":"BUILT-IN","interface":"OSP","name":"LINKED_FN","category":"radio","execution_role":"on","execution_phase":"wakeup","description":"linked"}`)
-	var linked struct {
+	// Another Device's Function with owned rows stays out of scope.
+	resp, body := postJSON(t, app, "/api/functions", `{"source":"BUILT-IN","interface":"OSP","name":"OTHER_FN","category":"radio","execution_role":"on","execution_phase":"wakeup","description":"other"}`)
+	var other struct {
 		ID int64 `json:"id"`
 	}
-	if resp.StatusCode != 201 || json.Unmarshal([]byte(body), &linked) != nil {
-		t.Fatalf("seed linked: %d %s", resp.StatusCode, body)
+	if resp.StatusCode != 201 || json.Unmarshal([]byte(body), &other) != nil {
+		t.Fatalf("seed other: %d %s", resp.StatusCode, body)
 	}
-	resp, body = postJSON(t, app, fmt.Sprintf("/api/functions/%d/parameter-links", linked.ID), `{"name":"GLOBAL_P2","device_name":"WIFI_TEST","position":1}`)
+	resp, body = postJSON(t, app, fmt.Sprintf("/api/functions/%d/parameters", other.ID), `{"name":"OTHER_P","type":"string","cardinality":"SINGLE","position":1}`)
 	if resp.StatusCode != 201 {
-		t.Fatalf("seed link: %s", body)
+		t.Fatalf("seed owned parameter: %s", body)
 	}
 
 	cases := []struct {
@@ -200,11 +195,11 @@ func TestDeviceFunctionsSearchAndFilters(t *testing.T) {
 		{"search=SIGNAL", []string{"TX_POWER"}}, // description, case-insensitive
 		{"search=antenna", []string{"RX_GAIN"}},
 		{"search=radio", []string{}}, // narrow search skips category
-		{"search_all=radio", []string{"CAL_TONE", "LINKED_FN", "PAD_FN", "TX_POWER"}},
-		{"search_all=built-in", []string{"LINKED_FN", "RX_GAIN"}}, // source/interface text
-		{"category=radio", []string{"CAL_TONE", "LINKED_FN", "TX_POWER"}},
+		{"search_all=radio", []string{"CAL_TONE", "PAD_FN", "TX_POWER"}},
+		{"search_all=built-in", []string{"RX_GAIN"}}, // source/interface text
+		{"category=radio", []string{"CAL_TONE", "TX_POWER"}},
 		{"category=+radio+", []string{"PAD_FN"}},
-		{"source=BUILT-IN", []string{"LINKED_FN", "RX_GAIN"}},
+		{"source=BUILT-IN", []string{"RX_GAIN"}},
 		{"execution_role=off", []string{"PAD_FN", "RX_GAIN"}},
 		{"execution_phase=sleep", []string{"PAD_FN", "RX_GAIN"}},
 		{"interface=WIFI_TEST", []string{"CAL_TONE", "PAD_FN", "RX_GAIN", "TX_POWER"}},

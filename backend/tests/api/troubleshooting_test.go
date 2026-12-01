@@ -7,26 +7,23 @@ import (
 	"testing"
 )
 
-func TestTroubleshootingCRUDAndMultiSolutionPerErrorCode(t *testing.T) {
+func TestTroubleshootingCRUDAndMultiSolutionPerGroup(t *testing.T) {
 	app, _ := newLinksTestApp(t)
 
-	// Seeded guides from 0009_troubleshooting.sql should be present, including 2 guides for ERRCODE:104.
-	resp, body := doRequest(t, app, "GET", "/api/troubleshooting?error_code=ERRCODE:104")
+	resp, body := doRequest(t, app, "GET", "/api/troubleshooting?search=TX_MULTI_VERIFICATION")
 	if resp.StatusCode != 200 {
-		t.Fatalf("list by error_code: %d (%s)", resp.StatusCode, body)
+		t.Fatalf("list by function: %d (%s)", resp.StatusCode, body)
 	}
 	if !strings.Contains(body, `"total":2`) {
-		t.Fatalf("expected 2 seeded guides for ERRCODE:104, got: %s", body)
+		t.Fatalf("expected 2 seeded guides for TX_MULTI_VERIFICATION, got: %s", body)
 	}
 
-	// Create a 3rd guide for the same ERRCODE:104 (different manifestation/root cause).
 	payload1 := `{
 		"title": "TX_MULTI_VERIFICATION Fails on 6GHz Due to Regulatory Country Code",
 		"category": "measurement",
-		"severity": "critical",
+		"project_keys": [],
 		"device_name": "wifi_test",
 		"function_name": "TX_MULTI_VERIFICATION",
-		"error_code": "ERRCODE:104",
 		"symptom": "6GHz channels return -40 dBm while 2.4GHz and 5GHz pass.",
 		"root_cause": "DUT country code in nvram locks 6GHz band transmit chains.",
 		"steps": [
@@ -46,14 +43,10 @@ func TestTroubleshootingCRUDAndMultiSolutionPerErrorCode(t *testing.T) {
 		t.Fatalf("expected normalized WIFI_TEST device_name: %s", createdBody)
 	}
 
-	// Now ERRCODE:104 should return 3 guides with related_count >= 2.
-	resp, listBody := doRequest(t, app, "GET", "/api/troubleshooting?error_code=ERRCODE:104")
+	resp, listBody := doRequest(t, app, "GET", "/api/troubleshooting?search=TX_MULTI_VERIFICATION")
 	if resp.StatusCode != 200 || !strings.Contains(listBody, `"total":3`) {
-		t.Fatalf("expected 3 guides for ERRCODE:104, got %d (%s)", resp.StatusCode, listBody)
+		t.Fatalf("expected 3 guides for TX_MULTI_VERIFICATION, got %d (%s)", resp.StatusCode, listBody)
 	}
-	// The new guide shares both the error code and the function name with the two
-	// seeded siblings; a guide matching both keys counts once, so each item
-	// reports exactly 2 related guides.
 	var list struct {
 		Items []struct {
 			RelatedCount int `json:"related_count"`
@@ -80,10 +73,9 @@ func TestTroubleshootingCRUDAndMultiSolutionPerErrorCode(t *testing.T) {
 	updatePayload := `{
 		"title":"Updated 6GHz troubleshooting guide",
 		"category":"measurement",
-		"severity":"warning",
+		"project_keys":[],
 		"device_name":"WIFI_TEST",
 		"function_name":"TX_MULTI_VERIFICATION",
-		"error_code":"ERRCODE:104",
 		"symptom":"Updated symptom",
 		"root_cause":"Updated root cause",
 		"steps":[{"title":"Replacement step","instruction":"Run the replacement procedure","script_snippet":"[WIFI]\nCOUNTRY=US","verification":"Country includes 6GHz"}]
@@ -92,7 +84,7 @@ func TestTroubleshootingCRUDAndMultiSolutionPerErrorCode(t *testing.T) {
 	if resp.StatusCode != 200 {
 		t.Fatalf("update guide: %d (%s)", resp.StatusCode, updatedBody)
 	}
-	for _, want := range []string{`"title":"Updated 6GHz troubleshooting guide"`, `"severity":"warning"`, `"Replacement step"`} {
+	for _, want := range []string{`"title":"Updated 6GHz troubleshooting guide"`, `"project_keys":[]`, `"Replacement step"`} {
 		if !strings.Contains(updatedBody, want) {
 			t.Fatalf("updated guide missing %s: %s", want, updatedBody)
 		}
@@ -117,8 +109,8 @@ func TestTroubleshootingRelatedEndpointReturnsMoreThanOneHundredSiblings(t *test
 	const insertedGuides = 102
 	for i := 0; i < insertedGuides; i++ {
 		_, err := d.Exec(`INSERT INTO troubleshooting_guides
-			(title, category, severity, device_name, function_name, error_code, symptom, root_cause, created_at, updated_at)
-			VALUES ($1, 'measurement', 'warning', '', 'BULK_RELATED', 'ERRCODE:BULK', $2, '', '2026-11-19T00:00:00Z', '2026-11-19T00:00:00Z')`,
+			(title, category, device_name, function_name, symptom, root_cause, created_at, updated_at)
+			VALUES ($1, 'measurement', '', 'BULK_RELATED', $2, '', '2026-11-19T00:00:00Z', '2026-11-19T00:00:00Z')`,
 			fmt.Sprintf("Bulk sibling %03d", i), fmt.Sprintf("Symptom %03d", i))
 		if err != nil {
 			t.Fatalf("seed sibling %d: %v", i, err)
@@ -126,7 +118,7 @@ func TestTroubleshootingRelatedEndpointReturnsMoreThanOneHundredSiblings(t *test
 	}
 
 	var sourceID int64
-	if err := d.QueryRow(`SELECT id FROM troubleshooting_guides WHERE error_code = 'ERRCODE:BULK' ORDER BY id LIMIT 1`).Scan(&sourceID); err != nil {
+	if err := d.QueryRow(`SELECT id FROM troubleshooting_guides WHERE function_name = 'BULK_RELATED' ORDER BY id LIMIT 1`).Scan(&sourceID); err != nil {
 		t.Fatalf("find source guide: %v", err)
 	}
 	resp, body := doRequest(t, app, "GET", fmt.Sprintf("/api/troubleshooting/%d/related", sourceID))
@@ -148,7 +140,7 @@ func TestTroubleshootingRelatedEndpointReturnsMoreThanOneHundredSiblings(t *test
 
 func TestTroubleshootingDevicesIncludeImportedDeviceNames(t *testing.T) {
 	app, _ := newLinksTestApp(t)
-	guide := `{"guides":[{"title":"Bench guide","category":"connection","severity":"high","device_name":"imported_bench","symptom":"Signal lost","steps":[{"title":"Reset","instruction":"Restart"}]}]}`
+	guide := `{"guides":[{"title":"Bench guide","category":"connection","project_keys":[],"device_name":"imported_bench","symptom":"Signal lost","steps":[{"title":"Reset","instruction":"Restart"}]}]}`
 	if status, body := uploadGuideTransferBytes(t, app, "commit", "guides.json", []byte(guide)); status != 200 {
 		t.Fatalf("import guide: %d %s", status, body)
 	}

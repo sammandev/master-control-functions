@@ -10,12 +10,11 @@ import (
 )
 
 // seedComposeFunction creates function id 1 (DLL/WIFI_TEST/COMPOSE_FN)
-// with five parameter definitions and links in position order plus one
-// criteria definition and link. All rows go through the API except the
-// FREQ definition: the workbook imports range-form allowed_values
-// ("[0..7500]") which the definitions API deliberately refuses to create,
-// so that one is seeded raw to mirror importer output. Function id 2
-// (DLL/TELNET/COMPOSE_PLAIN) has no links at all.
+// with five owned parameters in position order plus one owned criterion.
+// All rows go through the API except FREQ: the workbook imports range-form
+// allowed_values ("[0..7500]") which the field API deliberately refuses to
+// create, so that one is seeded raw to mirror importer output. Function
+// id 2 (DLL/TELNET/COMPOSE_PLAIN) has no fields at all.
 func seedComposeFunction(t *testing.T, app *fiber.App, d *sql.DB) {
 	post := func(target, body string, want int) {
 		if resp, b := postJSON(t, app, target, body); resp.StatusCode != want {
@@ -23,22 +22,16 @@ func seedComposeFunction(t *testing.T, app *fiber.App, d *sql.DB) {
 		}
 	}
 	post("/api/functions", `{"source":"DLL","interface":"WIFI_TEST","name":"COMPOSE_FN"}`, 201)
-	post("/api/parameter-definitions", `{"name":"ANT","type":"int","allowed_values":"{1,2,3,4,7,8,15}","cardinality":"MULTIPLE","default_value":"1"}`, 201)
-	post("/api/parameter-definitions", `{"name":"BW","type":"int","allowed_values":"{20,40,80}","cardinality":"SINGLE","default_value":"20"}`, 201)
-	post("/api/parameter-definitions", `{"name":"STANDARD","type":"string","cardinality":"SINGLE","default_value":"11AC"}`, 201)
-	post("/api/parameter-definitions", `{"name":"TX_TARGET_POWER","type":"int","unit":"dBm","allowed_values":"{0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24}","cardinality":"SINGLE"}`, 201)
-	if _, err := d.Exec(`INSERT INTO parameter_definitions
-		(name, type, unit, default_value, allowed_values, cardinality, value_pattern, required, created_at, updated_at)
-		VALUES ('FREQ', 'int', 'MHz', '2412', '[0..7500]', 'MULTIPLE', '<freq1>,<freq2>…', 0, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`); err != nil {
-		t.Fatalf("seed FREQ definition: %v", err)
+	post("/api/functions/1/parameters", `{"name":"ANT","type":"int","allowed_values":"{1,2,3,4,7,8,15}","cardinality":"MULTIPLE","default_value":"1","position":1,"required":true}`, 201)
+	post("/api/functions/1/parameters", `{"name":"STANDARD","type":"string","cardinality":"SINGLE","default_value":"11AC","position":2,"required":true}`, 201)
+	if _, err := d.Exec(`INSERT INTO function_parameters
+		(function_id, name, position, type, unit, default_value, allowed_values, cardinality, value_pattern, required, created_at, updated_at)
+		VALUES (1, 'FREQ', 3, 'int', 'MHz', '2412', '[0..7500]', 'MULTIPLE', '<freq1>,<freq2>…', 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`); err != nil {
+		t.Fatalf("seed FREQ parameter: %v", err)
 	}
-	post("/api/functions/1/parameter-links", `{"name":"ANT","position":1,"required":true,"device_name":"WIFI_TEST"}`, 201)
-	post("/api/functions/1/parameter-links", `{"name":"STANDARD","position":2,"required":true}`, 201)
-	post("/api/functions/1/parameter-links", `{"name":"FREQ","position":3,"required":true}`, 201)
-	post("/api/functions/1/parameter-links", `{"name":"BW","position":4,"required":true}`, 201)
-	post("/api/functions/1/parameter-links", `{"name":"TX_TARGET_POWER","position":5,"required":false}`, 201)
-	post("/api/criteria-definitions", `{"name":"POWER","type":"string","cardinality":"SINGLE"}`, 201)
-	post("/api/functions/1/criteria-links", `{"name":"POWER","required":false}`, 201)
+	post("/api/functions/1/parameters", `{"name":"BW","type":"int","allowed_values":"{20,40,80}","cardinality":"SINGLE","default_value":"20","position":4,"required":true}`, 201)
+	post("/api/functions/1/parameters", `{"name":"TX_TARGET_POWER","type":"int","unit":"dBm","allowed_values":"{0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24}","cardinality":"SINGLE","position":5,"required":false}`, 201)
+	post("/api/functions/1/criteria", `{"name":"POWER","type":"string","cardinality":"SINGLE","required":false}`, 201)
 	post("/api/functions", `{"source":"DLL","interface":"TELNET","name":"COMPOSE_PLAIN"}`, 201)
 }
 
@@ -135,8 +128,8 @@ func TestComposeValidationRejections(t *testing.T) {
 	}
 
 	// Required criteria missing → criteria.<name> field key.
-	if resp, b := postJSON(t, app, "/api/functions/1/criteria-links",
-		`{"definition":{"name":"LIMIT","type":"string","cardinality":"SINGLE"},"required":true}`); resp.StatusCode != 201 {
+	if resp, b := postJSON(t, app, "/api/functions/1/criteria",
+		`{"name":"LIMIT","type":"string","cardinality":"SINGLE","required":true}`); resp.StatusCode != 201 {
 		t.Fatalf("seed required criteria: %d (body: %s)", resp.StatusCode, b)
 	}
 	status, body := compose1(t, app, `{"parameters":{"ANT":"15","STANDARD":"X","FREQ":"1","BW":"20"},"criteria":{},"timeout_ms":"1","flow":"NEXT","on_fail":"FAIL"}`)
@@ -145,7 +138,7 @@ func TestComposeValidationRejections(t *testing.T) {
 	}
 }
 
-// TestComposeNoLinksFunction: a function without links composes with an
+// TestComposeNoLinksFunction: a function without fields composes with an
 // empty parameter segment and the literal NULL criteria segment.
 func TestComposeNoLinksFunction(t *testing.T) {
 	app, d := newLinksTestApp(t)
@@ -162,7 +155,7 @@ func TestComposeNoLinksFunction(t *testing.T) {
 }
 
 // TestComposeFieldsEndpoint: field metadata in position order with
-// definition constraints attached.
+// owned constraints attached.
 func TestComposeFieldsEndpoint(t *testing.T) {
 	app, d := newLinksTestApp(t)
 	seedComposeFunction(t, app, d)
@@ -236,7 +229,7 @@ func TestComposeFieldsEndpoint(t *testing.T) {
 }
 
 // TestComposeSaveAsExample: the emitted script is a valid Example payload;
-// saving through POST /api/examples and reading it back must match the
+// saving through POST /api/functions/:id/examples and reading it back must match the
 // composed string exactly.
 func TestComposeSaveAsExample(t *testing.T) {
 	app, d := newLinksTestApp(t)
@@ -256,32 +249,31 @@ func TestComposeSaveAsExample(t *testing.T) {
 	}
 
 	// The save-as-example flow posts the composed script (editable in the
-	// UI before save) to the existing examples endpoint.
+	// UI before save) to the composing Function's examples endpoint.
 	saveBody, err := json.Marshal(map[string]string{
-		"function_source": "DLL",
-		"function_name":   "COMPOSE_FN",
-		"device_name":     "WIFI_TEST",
-		"script":          script,
-		"meaning":         "composed from the form",
+		"script":  script,
+		"meaning": "composed from the form",
 	})
 	if err != nil {
 		t.Fatalf("marshal: %v", err)
 	}
-	resp, sbody := postJSON(t, app, "/api/examples", string(saveBody))
+	resp, sbody := postJSON(t, app, "/api/functions/1/examples", string(saveBody))
 	if resp.StatusCode != 201 {
 		t.Fatalf("save as example: %d (body: %s)", resp.StatusCode, sbody)
 	}
-	resp, sbody = doRequest(t, app, "GET", "/api/examples/1")
+	resp, sbody = doRequest(t, app, "GET", "/api/functions/1/examples")
 	if resp.StatusCode != 200 {
-		t.Fatalf("read example: %d (body: %s)", resp.StatusCode, sbody)
+		t.Fatalf("read examples: %d (body: %s)", resp.StatusCode, sbody)
 	}
 	var saved struct {
-		Script string `json:"script"`
+		Items []struct {
+			Script string `json:"script"`
+		} `json:"items"`
 	}
 	if err := json.Unmarshal([]byte(sbody), &saved); err != nil {
 		t.Fatalf("decode saved: %v (body: %s)", err, sbody)
 	}
-	if saved.Script != script {
-		t.Fatalf("saved example script mismatch:\n got: %s\nwant: %s", saved.Script, script)
+	if len(saved.Items) != 1 || saved.Items[0].Script != script {
+		t.Fatalf("saved example script mismatch:\n got: %+v\nwant: %s", saved.Items, script)
 	}
 }

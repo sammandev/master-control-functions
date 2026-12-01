@@ -24,11 +24,10 @@ func TestDeviceFunctionsReadsOnlyRequestedPage(t *testing.T) {
 		}
 		ids[fn.name] = created.ID
 	}
+	// Owned rows on another Device's Functions must not pull them into scope.
 	for _, seed := range []struct{ path, body string }{
-		{"/api/parameter-definitions", `{"name":"GLOBAL_P","type":"string","cardinality":"SINGLE"}`},
-		{"/api/criteria-definitions", `{"name":"GLOBAL_C","type":"string","cardinality":"SINGLE"}`},
-		{fmt.Sprintf("/api/functions/%d/parameter-links", ids["B_FN"]), `{"name":"GLOBAL_P","device_name":"WIFI_TEST","position":1}`},
-		{fmt.Sprintf("/api/functions/%d/criteria-links", ids["D_FN"]), `{"name":"GLOBAL_C","device_name":"WIFI_TEST"}`},
+		{fmt.Sprintf("/api/functions/%d/parameters", ids["B_FN"]), `{"name":"OSP_P","type":"string","cardinality":"SINGLE","position":1}`},
+		{fmt.Sprintf("/api/functions/%d/criteria", ids["D_FN"]), `{"name":"OSP_C","type":"string","cardinality":"SINGLE"}`},
 	} {
 		if resp, body := postJSON(t, app, seed.path, seed.body); resp.StatusCode != 201 {
 			t.Fatalf("seed %s: %d %s", seed.path, resp.StatusCode, body)
@@ -36,10 +35,9 @@ func TestDeviceFunctionsReadsOnlyRequestedPage(t *testing.T) {
 	}
 
 	for page, want := range map[string][]string{
-		"1":                     {"A_FN", "B_FN"},
-		"2":                     {"C_FN", "D_FN"},
-		"3":                     {"E_FN"},
-		"4":                     {},
+		"1":                     {"A_FN", "C_FN"},
+		"2":                     {"E_FN"},
+		"3":                     {},
 		"999999999999999999999": {},
 	} {
 		before := counter.rows.Load()
@@ -59,8 +57,8 @@ func TestDeviceFunctionsReadsOnlyRequestedPage(t *testing.T) {
 		for _, item := range got.Items {
 			names = append(names, item.Name)
 		}
-		if got.Total != 5 || !slices.Equal(names, want) {
-			t.Errorf("page %s: total %d, names %v; want 5, %v", page, got.Total, names, want)
+		if got.Total != 3 || !slices.Equal(names, want) {
+			t.Errorf("page %s: total %d, names %v; want 3, %v", page, got.Total, names, want)
 		}
 		// One count row plus the page's own rows.
 		if wantRows := int64(len(want) + 1); rows != wantRows {

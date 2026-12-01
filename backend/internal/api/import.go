@@ -13,15 +13,15 @@ import (
 // registerImportRoutes wires workbook import, reset, and the change-log
 // views. All of ticket 03's maintainer surface lives here.
 func registerImportRoutes(app *fiber.App, q *store.Queries, d *sql.DB) {
-	app.Post("/api/import", importHandler(q, d, false))
-	app.Post("/api/import/reset", importHandler(q, d, true))
+	app.Post("/api/import", importHandler(d, false))
+	app.Post("/api/import/reset", importHandler(d, true))
 	app.Get("/api/import/runs", listImportRuns(q))
 	app.Get("/api/import/runs/:id", getImportRun(q))
 }
 
 // importHandler accepts a multipart xlsx upload and runs the importer.
 // With reset=true the six entity tables are emptied first (same tx).
-func importHandler(q *store.Queries, d *sql.DB, reset bool) fiber.Handler {
+func importHandler(d *sql.DB, reset bool) fiber.Handler {
 	return func(c fiber.Ctx) error {
 		file, err := c.FormFile("file")
 		if err != nil {

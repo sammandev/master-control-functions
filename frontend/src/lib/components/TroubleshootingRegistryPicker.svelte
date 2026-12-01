@@ -23,7 +23,7 @@
 	}: {
 		items: RegistryItem[];
 		value?: string;
-		kind: 'category' | 'severity';
+		kind: 'category' | 'project';
 		id?: string;
 		invalid?: boolean;
 		describedBy?: string;
@@ -37,7 +37,7 @@
 	let createdItem = $state<RegistryItem | null>(null);
 	let input = $state<HTMLInputElement | null>(null);
 
-	const kindLabel = $derived(kind === 'category' ? 'Category' : 'Severity');
+	const kindLabel = $derived(kind === 'category' ? 'Category' : 'Project');
 	const selectedLabel = $derived(
 		items.find((item) => item.key === value)?.label ??
 			(createdItem?.key === value ? createdItem.label : undefined) ??
@@ -136,8 +136,8 @@
 					<Search class="text-muted-foreground absolute top-2.5 left-2.5" />
 					<Combobox.Input
 						bind:ref={input}
-						aria-label={`Search ${kind === 'category' ? 'categories' : 'severities'}`}
-						placeholder={`Search ${kind === 'category' ? 'categories' : 'severities'}`}
+						aria-label={`Search ${kind === 'category' ? 'categories' : 'projects'}`}
+						placeholder={`Search ${kind === 'category' ? 'categories' : 'projects'}`}
 						autocomplete="off"
 						class="border-border bg-background placeholder:text-muted-foreground focus-visible:outline-ring h-10 w-full rounded-[4px] border pr-3 pl-9 text-sm focus-visible:outline-2"
 						oninput={(event) => {
@@ -181,7 +181,7 @@
 					</button>
 				{:else if filteredItems.length === 0}
 					<p role="status" class="text-muted-foreground px-2 py-3 text-sm">
-						No matching {kind === 'category' ? 'categories' : 'severities'}.
+						No matching {kind === 'category' ? 'categories' : 'projects'}.
 					</p>
 				{/if}
 

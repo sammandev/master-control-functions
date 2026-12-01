@@ -34,9 +34,8 @@ func (e *DeviceInUseError) Error() string {
 	return e.Device + " is used by " + strings.Join(uses, "; ") + ". " + remedy
 }
 
-// DeleteDevice removes a device's structured content in one transaction.
-// Shared (source, name) links have no interface: keep other scopes when
-// another Function still owns that pair, rather than deleting shared data.
+// DeleteDevice removes a device and its Functions in one transaction. Owned
+// parameters, criteria and examples go with each Function via FK cascade.
 func DeleteDevice(ctx context.Context, db *sql.DB, name string) error {
 	if name == "" {
 		return ErrDeviceNotFound
@@ -76,21 +75,7 @@ func DeleteDevice(ctx context.Context, db *sql.DB, name string) error {
 		return &DeviceInUseError{Device: name, Sequences: sequences, Guides: guides}
 	}
 
-	for _, table := range []string{"parameter_links", "criteria_links", "examples"} {
-		_, err := tx.ExecContext(ctx, `DELETE FROM `+table+` AS content
-			WHERE device_name = $1 OR (
-				EXISTS (SELECT 1 FROM functions f WHERE f.interface = $1
-					AND f.source = content.function_source AND f.name = content.function_name)
-				AND NOT EXISTS (SELECT 1 FROM functions f WHERE f.interface <> $1
-					AND f.source = content.function_source AND f.name = content.function_name)
-			)`, name)
-		if err != nil {
-			return err
-		}
-	}
 	for _, statement := range []string{
-		`DELETE FROM parameter_definitions WHERE device_name = $1`,
-		`DELETE FROM criteria_definitions WHERE device_name = $1`,
 		`DELETE FROM function_grammars WHERE function_interface = $1`,
 		`DELETE FROM script_key_audits WHERE function_interface = $1`,
 	} {

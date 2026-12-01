@@ -1,6 +1,7 @@
 package api_test
 
 import (
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -91,96 +92,124 @@ func TestCreateFunctionRoundTrip(t *testing.T) {
 	}
 }
 
-func TestFunctionRenameCarriesLinksAndExamples(t *testing.T) {
-	for _, mode := range []string{"move", "copy", "merge"} {
-		t.Run(mode, func(t *testing.T) {
-			app := newFunctionsTestApp(t)
-			request := func(method, path, body string, status int) string {
-				t.Helper()
-				resp, out := doJSON(t, app, method, path, body)
-				if resp.StatusCode != status {
-					t.Fatalf("%s %s: got %d, want %d: %s", method, path, resp.StatusCode, status, out)
-				}
-				return out
-			}
-			create := func(path, body string) { request("POST", path, body, 201) }
-			create("/api/functions", `{"source":"DLL","interface":"WIFI_TEST","name":"RENAME_ME"}`)
-			create("/api/parameter-definitions", `{"name":"ANT","type":"int"}`)
-			create("/api/criteria-definitions", `{"name":"POWER","type":"double"}`)
+// countRows runs a COUNT(*) query and returns its result.
+func countRows(t *testing.T, d *sql.DB, query string, args ...any) int {
+	t.Helper()
+	var n int
+	if err := d.QueryRow(query, args...).Scan(&n); err != nil {
+		t.Fatalf("%s: %v", query, err)
+	}
+	return n
+}
 
-			const (
-				parameters = "/parameter-links"
-				criteria   = "/criteria-links"
-				examples   = "/api/examples?function_source=DLL&function_name="
-			)
-			addAssociations := func(path, name, position, meaning string) {
-				create(path+parameters, fmt.Sprintf(`{"name":"ANT","position":%s,"required":true}`, position))
-				create(path+criteria, fmt.Sprintf(`{"name":"POWER","position":%s,"required":true}`, position))
-				create("/api/examples", fmt.Sprintf(`{"function_source":"DLL","function_name":%q,"script":"DLLWIFI_TEST|RENAME_ME|ANT=1|NULL|1000|NEXT|FAIL","meaning":%q}`, name, meaning))
-			}
-			addAssociations("/api/functions/1", "RENAME_ME", "4", "original example")
+func seedGrammar(t *testing.T, d *sql.DB, iface, name string) {
+	t.Helper()
+	if _, err := d.Exec(`INSERT INTO function_grammars
+		(function_source, function_interface, function_name, encoding, scope, audited_by, audited_at, created_at, updated_at)
+		VALUES ('DLL', $1, $2, 'named', 'line', 'test', 'old', 'old', 'old')`, iface, name); err != nil {
+		t.Fatalf("seed grammar: %v", err)
+	}
+}
 
-			if mode == "copy" {
-				create("/api/functions", `{"source":"DLL","interface":"TELNET","name":"RENAME_ME"}`)
-			}
-			if mode == "merge" {
-				create("/api/functions", `{"source":"DLL","interface":"TELNET","name":"RENAMED"}`)
-				addAssociations("/api/functions/2", "RENAMED", "7", "destination example")
-			}
-			checkItems := func(path, key string, expected ...string) {
-				t.Helper()
-				out := request("GET", path, "", 200)
-				var page struct {
-					Items []json.RawMessage `json:"items"`
-				}
-				if err := json.Unmarshal([]byte(out), &page); err != nil {
-					t.Fatalf("decode %s: %v", path, err)
-				}
-				want := 1
-				if key == "" {
-					want = 0
-				}
-				if len(page.Items) != want {
-					t.Errorf("%s: got %d items, want %d: %s", path, len(page.Items), want, out)
-					return
-				}
-				if want == 0 {
-					return
-				}
-				for _, field := range append(expected, fmt.Sprintf(`"function_name":%q`, key)) {
-					if !strings.Contains(string(page.Items[0]), field) {
-						t.Errorf("%s: missing %s: %s", path, field, out)
-					}
-				}
-			}
-			checkOrphans := func(stage string) {
-				t.Helper()
-				out := request("GET", "/api/orphans", "", 200)
-				if !strings.Contains(out, `"total":0`) {
-					t.Errorf("%s rename: expected zero orphans: %s", stage, out)
-				}
-			}
-			checkOrphans("before")
-			request("PUT", "/api/functions/1", `{"source":"DLL","interface":"WIFI_TEST","name":"RENAMED"}`, 200)
-			checkOrphans("after")
+// Owned parameters, criteria and examples belong to the Function by id, so a
+// key change (rename or move to another Device) keeps them in place.
+func TestFunctionKeyChangeKeepsOwnedRows(t *testing.T) {
+	app, d := newDictionaryTestApp(t)
+	request := func(method, path, body string, status int) string {
+		t.Helper()
+		resp, out := doJSON(t, app, method, path, body)
+		if resp.StatusCode != status {
+			t.Fatalf("%s %s: got %d, want %d: %s", method, path, resp.StatusCode, status, out)
+		}
+		return out
+	}
+	request("POST", "/api/functions", `{"source":"DLL","interface":"WIFI_TEST","name":"RENAME_ME"}`, 201)
+	request("POST", "/api/functions/1/parameters", `{"name":"ANT","type":"int","position":4,"required":true}`, 201)
+	request("POST", "/api/functions/1/criteria", `{"name":"POWER","type":"double","position":4,"required":true}`, 201)
+	request("POST", "/api/functions/1/examples", `{"script":"DLLWIFI_TEST|RENAME_ME|ANT=1|NULL|1000|NEXT|FAIL","meaning":"original example"}`, 201)
+	request("POST", "/api/functions", `{"source":"DLL","interface":"TELNET","name":"OTHER"}`, 201)
+	request("POST", "/api/functions/2/parameters", `{"name":"OTHER_P","type":"int"}`, 201)
+	seedGrammar(t, d, "WIFI_TEST", "RENAME_ME")
 
-			id, position, meaning := `"id":1`, `"position":4`, `"meaning":"original example"`
-			switch mode {
-			case "copy":
-				id = `"id":2`
-				checkItems("/api/functions/2"+parameters, "RENAME_ME", `"id":1`, position)
-				checkItems("/api/functions/2"+criteria, "RENAME_ME", `"id":1`, position)
-				checkItems(examples+"RENAME_ME", "RENAME_ME", `"id":1`, meaning)
-			case "merge":
-				id, position, meaning = `"id":2`, `"position":7`, `"meaning":"destination example"`
-				fallthrough
-			default:
-				checkItems(examples+"RENAME_ME", "")
+	request("PUT", "/api/functions/1", `{"source":"DLL","interface":"TELNET","name":"RENAMED"}`, 200)
+
+	for path, want := range map[string][]string{
+		"/api/functions/1/parameters": {`"name":"ANT"`, `"position":4`, `"required":true`},
+		"/api/functions/1/criteria":   {`"name":"POWER"`, `"position":4`, `"required":true`},
+		"/api/functions/1/examples":   {`"meaning":"original example"`, "DLLWIFI_TEST|RENAME_ME|ANT=1|NULL|1000|NEXT|FAIL"},
+		"/api/functions/2/parameters": {`"name":"OTHER_P"`},
+	} {
+		out := request("GET", path, "", 200)
+		for _, field := range append(want, `"total":1`) {
+			if !strings.Contains(out, field) {
+				t.Errorf("%s: missing %s: %s", path, field, out)
 			}
-			checkItems("/api/functions/1"+parameters, "RENAMED", id, `"name":"ANT"`, position, `"required":true`, `"resolved":true`)
-			checkItems("/api/functions/1"+criteria, "RENAMED", id, `"name":"POWER"`, position, `"required":true`, `"resolved":true`)
-			checkItems(examples+"RENAMED", "RENAMED", id, meaning, `"function_exists":true`)
-		})
+		}
+	}
+	if n := countRows(t, d, `SELECT COUNT(*) FROM function_grammars WHERE function_interface = 'TELNET' AND function_name = 'RENAMED'`); n != 1 {
+		t.Fatalf("grammar not rekeyed: %d", n)
+	}
+}
+
+// A pending Global Function (blank interface, from older data) can still be
+// edited in place and moved onto a Device, but nothing can move back to blank.
+func TestMoveGlobalFunctionToDevice(t *testing.T) {
+	app, d := newDictionaryTestApp(t)
+	if _, err := d.Exec(`INSERT INTO functions (source, interface, name, created_at, updated_at)
+		VALUES ('DLL', '', 'GLOBAL_FN', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`); err != nil {
+		t.Fatalf("seed Global Function: %v", err)
+	}
+	var id int64
+	if err := d.QueryRow(`SELECT id FROM functions WHERE name = 'GLOBAL_FN'`).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	path := fmt.Sprintf("/api/functions/%d", id)
+	for _, seed := range []struct{ path, body string }{
+		{path + "/parameters", `{"name":"ANT","type":"int","position":1}`},
+		{path + "/examples", `{"script":"DLL|GLOBAL_FN|ANT=1|NULL|1000|NEXT|FAIL","meaning":"global example"}`},
+		{"/api/functions", `{"source":"DLL","interface":"WIFI_TEST","name":"TAKEN"}`},
+	} {
+		if resp, body := postJSON(t, app, seed.path, seed.body); resp.StatusCode != 201 {
+			t.Fatalf("seed %s: %d %s", seed.path, resp.StatusCode, body)
+		}
+	}
+	seedGrammar(t, d, "", "GLOBAL_FN")
+
+	resp, body := doJSON(t, app, "PUT", path, `{"source":"DLL","interface":"","name":"GLOBAL_FN","description":"still pending"}`)
+	if resp.StatusCode != 200 || !strings.Contains(body, `"interface":""`) || !strings.Contains(body, `"description":"still pending"`) {
+		t.Fatalf("edit Global Function in place: %d %s", resp.StatusCode, body)
+	}
+	if resp, body = doJSON(t, app, "PUT", path, `{"source":"DLL","interface":"WIFI_TEST","name":"TAKEN"}`); resp.StatusCode != 409 {
+		t.Fatalf("move onto taken key: %d %s", resp.StatusCode, body)
+	}
+	resp, body = doJSON(t, app, "PUT", path, `{"source":"DLL","interface":" wifi_test ","name":"GLOBAL_FN"}`)
+	if resp.StatusCode != 200 || !strings.Contains(body, `"interface":"WIFI_TEST"`) {
+		t.Fatalf("move to Device: %d %s", resp.StatusCode, body)
+	}
+	for sub, want := range map[string]string{"/parameters": `"name":"ANT"`, "/examples": `"meaning":"global example"`} {
+		if resp, body := doRequest(t, app, "GET", path+sub); resp.StatusCode != 200 || !strings.Contains(body, want) {
+			t.Fatalf("owned rows after move %s: %d %s", sub, resp.StatusCode, body)
+		}
+	}
+	if n := countRows(t, d, `SELECT COUNT(*) FROM function_grammars WHERE function_interface = 'WIFI_TEST' AND function_name = 'GLOBAL_FN'`); n != 1 {
+		t.Fatalf("grammar not rekeyed: %d", n)
+	}
+	resp, body = doJSON(t, app, "PUT", path, `{"source":"DLL","interface":"","name":"GLOBAL_FN"}`)
+	if resp.StatusCode != 422 || !strings.Contains(body, `"interface":"is required"`) {
+		t.Fatalf("move back to blank: %d %s", resp.StatusCode, body)
+	}
+	if resp, body = doRequest(t, app, "GET", "/api/devices"); strings.Contains(body, `"device_name":""`) {
+		t.Fatalf("blank device still listed with no Global Functions: %d %s", resp.StatusCode, body)
+	}
+}
+
+func TestCreateFunctionRequiresDevice(t *testing.T) {
+	app := newFunctionsTestApp(t)
+	for _, iface := range []string{"", "   "} {
+		resp, body := postJSON(t, app, "/api/functions", fmt.Sprintf(`{"source":"DLL","interface":%q,"name":"NO_DEVICE"}`, iface))
+		if resp.StatusCode != 422 || !strings.Contains(body, `"interface":"is required"`) {
+			t.Fatalf("interface %q: %d %s", iface, resp.StatusCode, body)
+		}
 	}
 }
 

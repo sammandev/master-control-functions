@@ -10,14 +10,12 @@
 		type TroubleshootingCategory,
 		type TroubleshootingGuideDetail,
 		type TroubleshootingGuideInput,
-		type TroubleshootingSeverity,
 		type TroubleshootingDraftStep
 	} from '#lib/troubleshooting.ts';
 	import {
 		createTroubleshootingCategory,
-		createTroubleshootingSeverity,
 		type TroubleshootingCategory as RegistryCategory,
-		type TroubleshootingSeverity as RegistrySeverity
+		type TroubleshootingProject
 	} from '#lib/troubleshooting-registry.ts';
 	import type { DeviceSummary } from '#lib/devices.ts';
 	import { trimEmptyListItems } from '#lib/structured-text.ts';
@@ -43,7 +41,7 @@
 		initialGuide = null,
 		deviceSummaries = [],
 		categories = [],
-		severities = [],
+		projects = [],
 		onOpenChange,
 		onSaved,
 		onRegistryChanged
@@ -53,7 +51,7 @@
 		initialGuide: TroubleshootingGuideDetail | null;
 		deviceSummaries?: DeviceSummary[];
 		categories?: RegistryCategory[];
-		severities?: RegistrySeverity[];
+		projects?: TroubleshootingProject[];
 		onOpenChange: (open: boolean) => void;
 		onSaved: (saved: TroubleshootingGuideDetail) => void;
 		onRegistryChanged: () => void | Promise<void>;
@@ -76,14 +74,18 @@
 	let category = $state<TroubleshootingCategory>(
 		untrack(() => initialGuide?.category ?? 'connection')
 	);
-	let severity = $state<TroubleshootingSeverity>(
-		untrack(() => initialGuide?.severity ?? 'critical')
-	);
+	let projectKeys = $state<string[]>(untrack(() => [...(initialGuide?.project_keys ?? [])]));
 	let deviceName = $state(untrack(() => initialGuide?.device_name ?? ''));
 	let functionName = $state(untrack(() => initialGuide?.function_name ?? ''));
-	let errorCode = $state(untrack(() => initialGuide?.error_code ?? ''));
 	let symptom = $state(untrack(() => (mode === 'edit' ? (initialGuide?.symptom ?? '') : '')));
 	let rootCause = $state(untrack(() => (mode === 'edit' ? (initialGuide?.root_cause ?? '') : '')));
+	let testLogNormal = $state(
+		untrack(() => (mode === 'edit' ? (initialGuide?.test_log_normal ?? '') : ''))
+	);
+	let testLogDebug = $state(
+		untrack(() => (mode === 'edit' ? (initialGuide?.test_log_debug ?? '') : ''))
+	);
+	let notes = $state(untrack(() => (mode === 'edit' ? (initialGuide?.notes ?? '') : '')));
 	let steps = $state<TroubleshootingDraftStep[]>(
 		untrack(() =>
 			mode === 'edit' && initialGuide?.steps.length
@@ -97,15 +99,6 @@
 	let importMessage = $state('');
 	let generalError = $state('');
 	let fieldErrors = $state<Record<string, string>>({});
-	const matchingErrorCode = $derived(
-		mode === 'alternate' ? matchingProblemTag(errorCode, initialGuide?.error_code) : ''
-	);
-	const matchingFunctionName = $derived(
-		mode === 'alternate' ? matchingProblemTag(functionName, initialGuide?.function_name) : ''
-	);
-	const alternateLinkMissing = $derived(
-		mode === 'alternate' && !matchingErrorCode && !matchingFunctionName
-	);
 	const firstStepError = $derived(
 		fieldErrors.steps ??
 			Object.entries(fieldErrors).find(([key]) => /^steps\.\d+\./.test(key))?.[1] ??
@@ -116,7 +109,7 @@
 		mode === 'edit'
 			? 'Edit Troubleshooting Guide'
 			: mode === 'alternate'
-				? 'Add Alternate Solution for Existing Problem / Error Code'
+				? 'Add Guide to Group'
 				: 'New Troubleshooting Guide'
 	);
 
@@ -125,11 +118,6 @@
 			? 'Document another cause and solution for the same problem.'
 			: 'Document the symptom, root cause, and step-by-step verification guides.'
 	);
-
-	function matchingProblemTag(draft: string, source = ''): string {
-		// Send the original spelling so a match doesn't depend on the database's case folding.
-		return draft.trim().toLowerCase() === source.toLowerCase() ? source : '';
-	}
 
 	function addStep() {
 		steps = [...steps, makeDraftStep()];
@@ -163,13 +151,6 @@
 		return created;
 	}
 
-	async function createSeverity(label: string) {
-		const created = await createTroubleshootingSeverity({ label, tone: 'outline' });
-		await onRegistryChanged();
-		severity = created.key;
-		return created;
-	}
-
 	async function importGuide(event: Event & { currentTarget: HTMLInputElement }) {
 		const file = event.currentTarget.files?.[0];
 		event.currentTarget.value = '';
@@ -181,12 +162,14 @@
 			const draft = await getTroubleshootingImportDraft(file);
 			title = draft.title;
 			category = draft.category;
-			severity = draft.severity;
+			projectKeys = [...draft.project_keys];
 			deviceName = draft.device_name;
 			functionName = draft.function_name;
-			errorCode = draft.error_code;
 			symptom = draft.symptom;
 			rootCause = draft.root_cause;
+			testLogNormal = draft.test_log_normal;
+			testLogDebug = draft.test_log_debug;
+			notes = draft.notes;
 			steps = draft.steps?.length ? draft.steps.map(makeDraftStep) : [makeDraftStep()];
 			fieldErrors = {};
 			importMessage = 'Guide loaded. Review it before saving.';
@@ -199,7 +182,7 @@
 
 	async function handleSubmit(event: SubmitEvent) {
 		event.preventDefault();
-		if (busy || importing || alternateLinkMissing) return;
+		if (busy || importing) return;
 		generalError = '';
 		const normalizedSymptom = trimEmptyListItems(symptom);
 		const normalizedSteps = steps.map((s) => ({
@@ -217,12 +200,14 @@
 		const payload: TroubleshootingGuideInput = {
 			title: title.trim(),
 			category,
-			severity,
+			project_keys: projectKeys,
 			device_name: deviceName,
-			function_name: matchingFunctionName || functionName.trim(),
-			error_code: matchingErrorCode || errorCode.trim().toUpperCase(),
+			function_name: functionName.trim(),
 			symptom: normalizedSymptom,
 			root_cause: trimEmptyListItems(rootCause),
+			test_log_normal: testLogNormal,
+			test_log_debug: testLogDebug,
+			notes,
 			steps: normalizedSteps.map((s) => ({
 				title: s.title.trim(),
 				instruction: s.instruction,
@@ -282,15 +267,12 @@
 			>
 				<GitBranchPlus size={15} class="text-primary mt-0.5 shrink-0" />
 				<div>
-					<span class="font-semibold">Original problem tags:</span>
+					<span class="font-semibold">Original group:</span>
 					<span class="text-muted-foreground ml-1">
-						{#if initialGuide.error_code}<Badge variant="default" class="mx-0.5 font-mono">
-								{initialGuide.error_code}
-							</Badge>{/if}
 						{#if initialGuide.function_name}<Badge variant="outline" class="mx-0.5 font-mono">
 								{initialGuide.function_name}
 							</Badge>{/if}
-						Keep at least one of these tags to link to <strong>"{initialGuide.title}"</strong>.
+						{initialGuide.device_name || 'Global'} / {initialGuide.category}
 					</span>
 				</div>
 			</div>
@@ -320,21 +302,6 @@
 					{#if fieldErrors.title}
 						<span id="guide-title-error" class="text-destructive text-xs">{fieldErrors.title}</span>
 					{/if}
-				</div>
-
-				<div class="grid gap-1.5 sm:col-span-2">
-					<label for="guide-error-code" class="text-foreground text-xs font-semibold">
-						Error Code / Problem Tag
-					</label>
-					<Input
-						id="guide-error-code"
-						bind:value={errorCode}
-						class="font-mono"
-						placeholder="e.g. E00WI005638 or IoT_TX1_FIXTURE_OR_DUT_PROBLEM_POW"
-					/>
-					<span class="text-muted-foreground text-[11px]">
-						Multiple guides can share the same Error Code to document different causes.
-					</span>
 				</div>
 
 				<div class="grid gap-1.5">
@@ -395,25 +362,30 @@
 					{/if}
 				</div>
 
-				<div class="grid gap-1.5">
-					<label for="guide-severity" class="text-foreground text-xs font-semibold">Severity</label>
-					<div class="registry-field">
-						<TroubleshootingRegistryPicker
-							id="guide-severity"
-							items={severities}
-							kind="severity"
-							bind:value={severity}
-							invalid={Boolean(fieldErrors.severity)}
-							describedBy={fieldErrors.severity ? 'guide-severity-error' : undefined}
-							onCreate={createSeverity}
-						/>
-					</div>
-					{#if fieldErrors.severity}
-						<span id="guide-severity-error" class="text-destructive text-xs">
-							{fieldErrors.severity}
-						</span>
-					{/if}
-				</div>
+				<fieldset
+					class="grid gap-1.5"
+					aria-describedby={fieldErrors.project_keys ? 'guide-projects-error' : undefined}
+				>
+					<legend class="text-foreground text-xs font-semibold">Projects</legend>
+					{#each projects as project (project.key)}
+						<label class="flex items-center gap-2 text-sm">
+							<input
+								type="checkbox"
+								value={project.key}
+								bind:group={projectKeys}
+								aria-invalid={fieldErrors.project_keys ? 'true' : undefined}
+								aria-describedby={fieldErrors.project_keys ? 'guide-projects-error' : undefined}
+							/>
+							{project.label}
+						</label>
+					{/each}
+					{#if fieldErrors.project_keys}<span
+							id="guide-projects-error"
+							class="text-destructive text-xs"
+						>
+							{fieldErrors.project_keys}
+						</span>{/if}
+				</fieldset>
 			</div>
 		</section>
 
@@ -457,6 +429,21 @@
 						aria-describedby="guide-list-hint"
 						placeholder="Why does this happen in the MCV2 script, INI configuration, DUT firmware, or RF station?"
 					/>
+				</div>
+				<div class="grid gap-1.5">
+					<label for="guide-log-normal">Normal Log</label><Textarea
+						id="guide-log-normal"
+						bind:value={testLogNormal}
+					/>
+				</div>
+				<div class="grid gap-1.5">
+					<label for="guide-log-debug">Debug Log</label><Textarea
+						id="guide-log-debug"
+						bind:value={testLogDebug}
+					/>
+				</div>
+				<div class="grid gap-1.5">
+					<label for="guide-notes">Notes</label><Textarea id="guide-notes" bind:value={notes} />
 				</div>
 			</div>
 		</section>
@@ -604,17 +591,8 @@
 		</section>
 
 		<div class="dialog-actions flex-wrap">
-			{#if alternateLinkMissing}
-				<p class="text-destructive w-full text-xs" id="alternate-link-hint">
-					Keep at least one Error Code or Related Function Name from the original guide.
-				</p>
-			{/if}
 			<Button type="button" variant="secondary" onclick={() => onOpenChange(false)}>Cancel</Button>
-			<Button
-				type="submit"
-				disabled={busy || importing || alternateLinkMissing}
-				aria-describedby={alternateLinkMissing ? 'alternate-link-hint' : undefined}
-			>
+			<Button type="submit" disabled={busy || importing}>
 				{busy
 					? 'Saving…'
 					: mode === 'edit'

@@ -12,13 +12,7 @@ import (
 
 const countFunctionsByDeviceScope = `-- name: CountFunctionsByDeviceScope :one
 SELECT COUNT(*) FROM functions f
-WHERE (f.interface = $1
-  OR EXISTS (SELECT 1 FROM parameter_links pl
-              WHERE pl.function_source = f.source AND pl.function_name = f.name
-                AND pl.device_name = $1)
-   OR EXISTS (SELECT 1 FROM criteria_links cl
-              WHERE cl.function_source = f.source AND cl.function_name = f.name
-                AND cl.device_name = $1))
+WHERE f.interface = $1
   AND ($2::text IS NULL
        OR strpos(lower(f.name || ' ' || f.description), lower($2::text)) > 0)
   AND ($3::text IS NULL
@@ -41,10 +35,10 @@ type CountFunctionsByDeviceScopeParams struct {
 	ExecutionPhase  sql.NullString
 }
 
-// Device-scoped Function list. The scope predicate (the device's own
-// interface plus Functions its parameter/criteria links resolve to) is
-// shared by the count, page and selected-row lookups, each adding the
-// list filters: `search` matches name + description like the catalog,
+// Device-scoped Function list. The scope predicate (a Function belongs to
+// the Device its interface names) is shared by the count, page and
+// selected-row lookups, each adding the list filters: `search` matches
+// name + description like the catalog,
 // `search_all` adds source, interface and category like the device
 // tab's client-side filter did.
 func (q *Queries) CountFunctionsByDeviceScope(ctx context.Context, arg CountFunctionsByDeviceScopeParams) (int64, error) {
@@ -67,13 +61,7 @@ const deviceFunctionInScope = `-- name: DeviceFunctionInScope :one
 SELECT f.id, f.source, f.interface, f.name, f.description, f.convention, f.category, f.execution_role, f.execution_phase, f.created_at, f.updated_at
 FROM functions f
 WHERE f.id = $1
-  AND (f.interface = $2
-    OR EXISTS (SELECT 1 FROM parameter_links pl
-                WHERE pl.function_source = f.source AND pl.function_name = f.name
-                  AND pl.device_name = $2)
-     OR EXISTS (SELECT 1 FROM criteria_links cl
-                WHERE cl.function_source = f.source AND cl.function_name = f.name
-                  AND cl.device_name = $2))
+  AND f.interface = $2
   AND ($3::text IS NULL
        OR strpos(lower(f.name || ' ' || f.description), lower($3::text)) > 0)
   AND ($4::text IS NULL
@@ -132,13 +120,7 @@ func (q *Queries) DeviceFunctionInScope(ctx context.Context, arg DeviceFunctionI
 const listFunctionsByDeviceScope = `-- name: ListFunctionsByDeviceScope :many
 SELECT f.id, f.source, f.interface, f.name, f.description, f.convention, f.category, f.execution_role, f.execution_phase, f.created_at, f.updated_at
 FROM functions f
-WHERE (f.interface = $1
-  OR EXISTS (SELECT 1 FROM parameter_links pl
-              WHERE pl.function_source = f.source AND pl.function_name = f.name
-                AND pl.device_name = $1)
-   OR EXISTS (SELECT 1 FROM criteria_links cl
-              WHERE cl.function_source = f.source AND cl.function_name = f.name
-                AND cl.device_name = $1))
+WHERE f.interface = $1
   AND ($2::text IS NULL
        OR strpos(lower(f.name || ' ' || f.description), lower($2::text)) > 0)
   AND ($3::text IS NULL

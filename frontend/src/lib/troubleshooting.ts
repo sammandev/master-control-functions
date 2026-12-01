@@ -1,18 +1,13 @@
 // Typed client and AI-context formatter for the Troubleshooting Guides & AI Knowledge Base.
-// Multiple guides can share the same error_code, function_name, or device_name because one
-// error code or symptom can manifest in multiple ways with distinct step-by-step solutions.
+// Guides are grouped by their device, function name, and category.
 import { ApiError, request } from './client';
-import type {
-	TroubleshootingCategory as RegistryCategory,
-	TroubleshootingSeverity as RegistrySeverity
-} from './troubleshooting-registry';
+import type { TroubleshootingCategory as RegistryCategory } from './troubleshooting-registry';
 
 export { ApiError };
 
 // Guide payloads retain stable string keys. Registry item models are exported by
 // troubleshooting-registry.ts; these aliases keep existing form imports compatible.
 export type TroubleshootingCategory = string;
-export type TroubleshootingSeverity = string;
 
 export interface TroubleshootingStep {
 	id: number;
@@ -27,12 +22,14 @@ export interface TroubleshootingGuideDetail {
 	id: number;
 	title: string;
 	category: TroubleshootingCategory;
-	severity: TroubleshootingSeverity;
+	project_keys: string[];
 	device_name: string;
 	function_name: string;
-	error_code: string;
 	symptom: string;
 	root_cause: string;
+	test_log_normal: string;
+	test_log_debug: string;
+	notes: string;
 	steps: TroubleshootingStep[];
 	created_at: string;
 	updated_at: string;
@@ -42,12 +39,14 @@ export interface TroubleshootingGuideListItem {
 	id: number;
 	title: string;
 	category: TroubleshootingCategory;
-	severity: TroubleshootingSeverity;
+	project_keys: string[];
 	device_name: string;
 	function_name: string;
-	error_code: string;
 	symptom: string;
 	root_cause: string;
+	test_log_normal: string;
+	test_log_debug: string;
+	notes: string;
 	step_count: number;
 	related_count: number;
 	created_at: string;
@@ -61,6 +60,21 @@ export interface TroubleshootingListResult {
 	page_size: number;
 }
 
+export interface TroubleshootingGroupKey {
+	device_name: string;
+	function_name: string;
+	category: string;
+}
+
+export interface TroubleshootingGroup extends TroubleshootingGroupKey {
+	project_keys: string[];
+	guide_count: number;
+}
+
+export function troubleshootingGroupKey(group: TroubleshootingGroupKey): string {
+	return JSON.stringify([group.device_name, group.function_name, group.category]);
+}
+
 export interface TroubleshootingStepInput {
 	title: string;
 	instruction: string;
@@ -71,12 +85,14 @@ export interface TroubleshootingStepInput {
 export interface TroubleshootingGuideInput {
 	title: string;
 	category: TroubleshootingCategory;
-	severity: TroubleshootingSeverity;
+	project_keys: string[];
 	device_name: string;
 	function_name: string;
-	error_code: string;
 	symptom: string;
 	root_cause: string;
+	test_log_normal: string;
+	test_log_debug: string;
+	notes: string;
 	steps: TroubleshootingStepInput[];
 }
 
@@ -137,15 +153,6 @@ export const TROUBLESHOOTING_CATEGORIES: {
 	}
 ];
 
-export const TROUBLESHOOTING_SEVERITIES: {
-	value: TroubleshootingSeverity;
-	label: string;
-}[] = [
-	{ value: 'critical', label: 'Critical (Blocks Flow)' },
-	{ value: 'warning', label: 'Warning (Intermittent / Margin)' },
-	{ value: 'info', label: 'Info (Best Practice)' }
-];
-
 function humanizeRegistryKey(key: string): string {
 	if (!key) return '';
 	return key
@@ -164,31 +171,10 @@ export function categoryLabel(category: string, categories: RegistryCategory[] =
 	);
 }
 
-export function severityLabel(severity: string, severities: RegistrySeverity[] = []): string {
-	const metadata = severities.find((item) => item.key === severity);
-	if (metadata) return metadata.label;
-
-	switch (severity) {
-		case 'critical':
-			return 'Critical';
-		case 'warning':
-			return 'Warning';
-		case 'info':
-			return 'Info';
-		default:
-			return humanizeRegistryKey(severity);
-	}
-}
-
-export function severityTone(severity: string, severities: RegistrySeverity[] = []): string {
-	return severities.find((item) => item.key === severity)?.tone || 'outline';
-}
-
 export interface TroubleshootingFilters {
 	search?: string;
 	category?: string;
 	device?: string;
-	error_code?: string;
 }
 
 export interface ListTroubleshootingQuery extends TroubleshootingFilters {
@@ -201,7 +187,6 @@ export function troubleshootingFilterParams(q: TroubleshootingFilters): URLSearc
 	if (q.search) params.set('search', q.search);
 	if (q.category && q.category !== '_all') params.set('category', q.category);
 	if (q.device !== undefined && q.device !== '_all') params.set('device', q.device);
-	if (q.error_code) params.set('error_code', q.error_code);
 	return params;
 }
 
@@ -217,6 +202,30 @@ export async function listTroubleshootingGuides(
 
 export async function listTroubleshootingDevices(): Promise<{ items: string[] }> {
 	return request<{ items: string[] }>('/api/troubleshooting/devices');
+}
+
+export async function listTroubleshootingGroups(q: ListTroubleshootingQuery = {}): Promise<{
+	items: TroubleshootingGroup[];
+	total: number;
+	page: number;
+	page_size: number;
+}> {
+	const params = troubleshootingFilterParams(q);
+	if (q.page) params.set('page', String(q.page));
+	if (q.page_size) params.set('page_size', String(q.page_size));
+	const query = params.toString();
+	return request(`/api/troubleshooting/groups${query ? `?${query}` : ''}`);
+}
+
+export async function listTroubleshootingGroupGuides(group: TroubleshootingGroupKey): Promise<{
+	items: TroubleshootingGuideListItem[];
+}> {
+	const params = new URLSearchParams({
+		device: group.device_name,
+		function_name: group.function_name,
+		category: group.category
+	});
+	return request(`/api/troubleshooting/groups/guides?${params}`);
 }
 
 export async function getTroubleshootingGuide(id: number): Promise<TroubleshootingGuideDetail> {
@@ -259,36 +268,23 @@ export async function deleteTroubleshootingGuide(id: number): Promise<void> {
 	await request<null>(`/api/troubleshooting/${id}`, { method: 'DELETE' });
 }
 
-/**
- * Finds sibling/alternative solutions for the same problem: guides that share the same
- * non-empty `error_code` or the same non-empty `function_name` (excluding `current.id`).
- * Guides matching the exact `error_code` are ranked first.
- */
 export function findRelatedGuides(
-	current: Pick<TroubleshootingGuideDetail, 'id' | 'error_code' | 'function_name'>,
+	current: Pick<TroubleshootingGuideDetail, 'id' | 'device_name' | 'function_name' | 'category'>,
 	allItems: TroubleshootingGuideListItem[]
 ): TroubleshootingGuideListItem[] {
-	const errorCode = current.error_code.trim().toUpperCase();
-	const fnName = current.function_name.trim().toUpperCase();
-	if (!errorCode && !fnName) return [];
-
 	return allItems
-		.filter((item) => {
-			if (item.id === current.id) return false;
-			const itemErr = item.error_code.trim().toUpperCase();
-			const itemFn = item.function_name.trim().toUpperCase();
-			return (errorCode !== '' && itemErr === errorCode) || (fnName !== '' && itemFn === fnName);
-		})
-		.sort((a, b) => {
-			const aExactErr = errorCode !== '' && a.error_code.trim().toUpperCase() === errorCode ? 0 : 1;
-			const bExactErr = errorCode !== '' && b.error_code.trim().toUpperCase() === errorCode ? 0 : 1;
-			if (aExactErr !== bExactErr) return aExactErr - bExactErr;
-			return a.id - b.id;
-		});
+		.filter(
+			(item) =>
+				item.id !== current.id &&
+				item.device_name === current.device_name &&
+				item.function_name === current.function_name &&
+				item.category === current.category
+		)
+		.sort((a, b) => a.id - b.id);
 }
 
 /**
- * Formats a troubleshooting guide and any sibling solutions for the same problem/error_code
+ * Formats a troubleshooting guide and any sibling solutions for the same group
  * into a structured Markdown + JSON block ready to paste into an AI assistant or MCP prompt.
  */
 export function formatTroubleshootingAiContext(
@@ -299,9 +295,8 @@ export function formatTroubleshootingAiContext(
 		`# MCV2 Troubleshooting Guide: ${guide.title}`,
 		'',
 		`- **Category**: ${categoryLabel(guide.category)} (\`${guide.category}\`)`,
-		`- **Severity**: ${severityLabel(guide.severity)} (\`${guide.severity}\`)`,
+		`- **Projects**: ${guide.project_keys.join(', ') || 'None'}`,
 		`- **Device Scope**: ${guide.device_name || 'Global'}`,
-		`- **Error Code / Tag**: ${guide.error_code || 'N/A'}`,
 		`- **Function / Flow**: ${guide.function_name || 'N/A'}`,
 		'',
 		'## Observed Symptom / Log Signature',
@@ -309,6 +304,15 @@ export function formatTroubleshootingAiContext(
 		'',
 		'## Root Cause',
 		guide.root_cause || 'Not specified.',
+		'',
+		'## Normal Test Log',
+		guide.test_log_normal || 'Not specified.',
+		'',
+		'## Debug Test Log',
+		guide.test_log_debug || 'Not specified.',
+		'',
+		'## Notes',
+		guide.notes || 'Not specified.',
 		'',
 		'## Step-by-Step Resolution'
 	];
@@ -329,12 +333,10 @@ export function formatTroubleshootingAiContext(
 
 	if (relatedGuides.length > 0) {
 		lines.push(`## Alternative Solutions (${relatedGuides.length})`);
-		lines.push(
-			'> Note: This error code or function can manifest in multiple ways. If the steps above do not resolve the issue, inspect these alternative guides:'
-		);
+		lines.push('> If the steps above do not resolve the issue, inspect these alternative guides:');
 		for (const sibling of relatedGuides) {
 			lines.push(
-				`- **[Guide #${sibling.id}] ${sibling.title}** (${sibling.error_code || sibling.function_name}, Device: ${sibling.device_name || 'Global'}): Symptom: ${sibling.symptom} | Root Cause: ${sibling.root_cause}`
+				`- **[Guide #${sibling.id}] ${sibling.title}** (${sibling.function_name || 'Unassigned'}, Device: ${sibling.device_name || 'Global'}): Symptom: ${sibling.symptom} | Root Cause: ${sibling.root_cause}`
 			);
 		}
 		lines.push('');

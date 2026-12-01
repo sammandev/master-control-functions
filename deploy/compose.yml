@@ -51,7 +51,7 @@ services:
       retries: 6
 
   edge:
-    image: nginx:1.30-alpine
+    image: nginx:alpine
     container_name: webprogfndb-edge
     labels:
       com.master-control-functions.project: master-control-functions

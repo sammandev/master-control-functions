@@ -87,9 +87,9 @@ func TestTroubleshootingGuideImportRequestOrigin(t *testing.T) {
 func TestTroubleshootingGuideTransferImport(t *testing.T) {
 	app, db := newLinksTestApp(t)
 	const snippet = `"script_snippet":"    first line\n\tsecond line"`
-	create := `{"title":"Transfer create","category":"connection","severity":"high","symptom":"- first\n- second","steps":[{"title":"First","instruction":"Run",` + snippet + `}]}`
+	create := `{"title":"Transfer create","category":"connection","project_keys":[],"symptom":"- first\n- second","steps":[{"title":"First","instruction":"Run",` + snippet + `}]}`
 	single := `{"guides":[` + create + `]}`
-	bad := `{"guides":[` + create + `,{"id":999999,"category":"unknown","severity":"unknown","steps":[{}]}]}`
+	bad := `{"guides":[` + create + `,{"id":999999,"category":"unknown","project_keys":["unknown"],"steps":[{}]}]}`
 	assertUpload := func(operation, payload string, want int, fragments ...string) {
 		t.Helper()
 		status, body := uploadGuideTransferBytes(t, app, operation, "guides.json", []byte(payload))
@@ -104,7 +104,7 @@ func TestTroubleshootingGuideTransferImport(t *testing.T) {
 	}
 	assertUpload("single", single, 200, `"title":"Transfer create"`, snippet)
 	assertUpload("single", bad, 422, "bulk import")
-	assertUpload("preview", bad, 200, `"action":"create"`, `"action":"error"`, "unknown category", "unknown severity", "id not found", "title is required", "instruction is required")
+	assertUpload("preview", bad, 200, `"action":"create"`, `"action":"error"`, "unknown category", "unknown project key", "id not found", "title is required", "instruction is required")
 	assertUpload("commit", bad, 422, "id not found")
 	assertUpload("preview", single, 200, `"action":"create"`)
 	_, body := doRequest(t, app, "GET", "/api/troubleshooting?search=Transfer+create")
@@ -141,7 +141,7 @@ func TestTroubleshootingGuideTransferImport(t *testing.T) {
 func TestTroubleshootingGuideTransferDownloads(t *testing.T) {
 	app, db := newLinksTestApp(t)
 	var id int64
-	if err := db.QueryRow(`SELECT MIN(id) FROM troubleshooting_guides WHERE error_code = 'ERRCODE:104'`).Scan(&id); err != nil {
+	if err := db.QueryRow(`SELECT MIN(id) FROM troubleshooting_guides WHERE function_name = 'TX_MULTI_VERIFICATION'`).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
 	request := func(method, url, in string) (*http.Response, []byte) {
@@ -195,7 +195,7 @@ func TestTroubleshootingGuideTransferDownloads(t *testing.T) {
 			t.Fatalf("round trip %s: %d %s", file.Name, status, body)
 		}
 	}
-	_, matching := request("POST", "/api/troubleshooting/export?error_code=ERRCODE:104", `{"format":"json","scope":"matching"}`)
+	_, matching := request("POST", "/api/troubleshooting/export?search=TX_MULTI_VERIFICATION", `{"format":"json","scope":"matching"}`)
 	if status, body := uploadGuideTransferBytes(t, app, "preview", "matching.json", matching); status != 200 || strings.Count(body, `"action":"update"`) != 2 {
 		t.Fatalf("filtered export: %d %s", status, body)
 	}
@@ -208,8 +208,8 @@ func TestTroubleshootingGuideExportCellLimit(t *testing.T) {
 	atLimit := strings.Repeat("🙂", 16383) + "x"
 	oversized := atLimit + "x"
 	var id int64
-	if err := db.QueryRow(`INSERT INTO troubleshooting_guides (title, category, severity, created_at, updated_at)
-		VALUES ($1, 'execution', 'high', '', '') RETURNING id`, title).Scan(&id); err != nil {
+	if err := db.QueryRow(`INSERT INTO troubleshooting_guides (title, category, created_at, updated_at)
+		VALUES ($1, 'execution', '', '') RETURNING id`, title).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.Exec(`INSERT INTO troubleshooting_steps (guide_id, position, title, instruction, script_snippet)
@@ -271,14 +271,13 @@ func TestTroubleshootingGuideAllExportOrder(t *testing.T) {
 	// Exercise registry order independently of either key or title order.
 	for _, stmt := range []string{
 		`DELETE FROM troubleshooting_guides`,
-		`UPDATE troubleshooting_severities SET sort_order = 10 WHERE key = 'critical'`,
 		`UPDATE troubleshooting_categories SET sort_order = 20 WHERE key = 'connection'`,
-		`INSERT INTO troubleshooting_guides (id, title, category, severity, symptom, created_at, updated_at) VALUES
-			(101, 'Zebra', 'execution', 'high', 'Symptom', '', ''),
-			(102, 'Alpha', 'connection', 'high', 'Symptom', '', ''),
-			(103, 'Aardvark', 'execution', 'critical', 'Symptom', '', ''),
-			(104, 'apple', 'execution', 'high', 'Symptom', '', ''),
-			(105, 'APPLE', 'execution', 'high', 'Symptom', '', '')`,
+		`INSERT INTO troubleshooting_guides (id, title, category, symptom, created_at, updated_at) VALUES
+			(101, 'Zebra', 'execution', 'Symptom', '', ''),
+			(102, 'Alpha', 'connection', 'Symptom', '', ''),
+			(103, 'Aardvark', 'execution', 'Symptom', '', ''),
+			(104, 'apple', 'execution', 'Symptom', '', ''),
+			(105, 'APPLE', 'execution', 'Symptom', '', '')`,
 		`INSERT INTO troubleshooting_steps (id, guide_id, position, title, instruction, script_snippet, verification) VALUES
 			(101, 104, 2, 'Third', 'Instruction 3', '', 'Verified'),
 			(103, 104, 1, 'Second', 'Instruction 2', '', ''),
@@ -293,7 +292,7 @@ func TestTroubleshootingGuideAllExportOrder(t *testing.T) {
 	if res.StatusCode != http.StatusOK {
 		t.Fatalf("all export: %d: %s", res.StatusCode, all)
 	}
-	res, selected := postJSON(t, app, "/api/troubleshooting/export", `{"format":"json","scope":"selected","ids":[104,105,101,102,103]}`)
+	res, selected := postJSON(t, app, "/api/troubleshooting/export", `{"format":"json","scope":"selected","ids":[103,104,105,101,102]}`)
 	if res.StatusCode != http.StatusOK || all != selected {
 		t.Fatalf("all export differs from ordered selection (%d):\nall: %s\nselected: %s", res.StatusCode, all, selected)
 	}
@@ -306,15 +305,14 @@ func TestTroubleshootingGuideMatchingExportOrder(t *testing.T) {
 	app, db := newLinksTestApp(t)
 	for _, stmt := range []string{
 		`DELETE FROM troubleshooting_guides`,
-		`UPDATE troubleshooting_severities SET sort_order = 10 WHERE key = 'critical'`,
-		`INSERT INTO troubleshooting_guides (id, title, category, severity, error_code, symptom, created_at, updated_at) VALUES
-			(201, 'Zebra', 'execution', 'high', 'ERR:7', 'Symptom', '', ''),
-			(202, 'Alpha', 'connection', 'high', 'ERR:8', 'Symptom', '', ''),
-			(203, 'Aardvark', 'execution', 'critical', 'err:7', 'Symptom', '', ''),
-			(204, 'apple', 'execution', 'high', 'ERR:7', 'Symptom', '', ''),
-			(205, 'APPLE', 'execution', 'high', 'ERR:7', 'Symptom', '', ''),
-			(206, 'Other category', 'connection', 'high', 'ERR:7', 'Symptom', '', ''),
-			(207, 'Other error code', 'execution', 'high', 'ERR:9', 'Symptom', '', '')`,
+		`INSERT INTO troubleshooting_guides (id, title, category, symptom, created_at, updated_at) VALUES
+			(201, 'Zebra', 'execution', 'Symptom', '', ''),
+			(202, 'Alpha', 'connection', 'Symptom', '', ''),
+			(203, 'Aardvark', 'execution', 'Symptom', '', ''),
+			(204, 'apple', 'execution', 'Symptom', '', ''),
+			(205, 'APPLE', 'execution', 'Symptom', '', ''),
+			(206, 'Other category', 'connection', 'Symptom', '', ''),
+			(207, 'Other guide', 'execution', 'Symptom', '', '')`,
 		`INSERT INTO troubleshooting_steps (id, guide_id, position, title, instruction, script_snippet, verification) VALUES
 			(201, 204, 2, 'Third', 'Instruction 3', '', 'Verified'),
 			(203, 204, 1, 'Second', 'Instruction 2', '', ''),
@@ -328,26 +326,25 @@ func TestTroubleshootingGuideMatchingExportOrder(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	res, matching := postJSON(t, app, "/api/troubleshooting/export?error_code=ERR:7&category=execution", `{"format":"json","scope":"matching"}`)
+	res, matching := postJSON(t, app, "/api/troubleshooting/export?category=execution", `{"format":"json","scope":"matching"}`)
 	if res.StatusCode != http.StatusOK {
 		t.Fatalf("matching export: %d: %s", res.StatusCode, matching)
 	}
-	res, selected := postJSON(t, app, "/api/troubleshooting/export", `{"format":"json","scope":"selected","ids":[204,205,201,203]}`)
+	res, selected := postJSON(t, app, "/api/troubleshooting/export", `{"format":"json","scope":"selected","ids":[203,204,205,207,201]}`)
 	if res.StatusCode != http.StatusOK || matching != selected {
 		t.Fatalf("matching export differs from ordered selection (%d):\nmatching: %s\nselected: %s", res.StatusCode, matching, selected)
 	}
 	steps, err := store.New(db).ListTroubleshootingExportSteps(context.Background(), store.ListTroubleshootingExportStepsParams{
-		Category:  sql.NullString{String: "execution", Valid: true},
-		ErrorCode: sql.NullString{String: "ERR:7", Valid: true},
+		Category: sql.NullString{String: "execution", Valid: true},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(steps) != 4 {
-		t.Fatalf("matching step read returned %d steps, want the 4 steps of matched guides: %+v", len(steps), steps)
+	if len(steps) != 5 {
+		t.Fatalf("matching step read returned %d steps, want the 5 steps of matched guides: %+v", len(steps), steps)
 	}
 	for _, step := range steps {
-		if step.GuideID != 203 && step.GuideID != 204 {
+		if step.GuideID != 203 && step.GuideID != 204 && step.GuideID != 207 {
 			t.Fatalf("matching step read returned a step of guide %d outside the filters", step.GuideID)
 		}
 	}

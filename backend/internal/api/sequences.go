@@ -9,12 +9,9 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/gofiber/fiber/v3"
-	"golang.org/x/text/collate"
-	"golang.org/x/text/language"
 
 	"webprogfndb/internal/store"
 )
@@ -252,18 +249,10 @@ var sequenceSortColumns = map[string]func(a, b store.ListSequencesRow) int{
 	"updated_at":  func(a, b store.ListSequencesRow) int { return strings.Compare(a.UpdatedAt, b.UpdatedAt) },
 }
 
-// naturalCompare orders text the way the pages' former client-side
-// sortRows did: String.localeCompare(s, undefined, {numeric:true,
-// sensitivity:'base'}) — digit runs compare by value, everything else by
-// base-strength collation (case and accents ignored, punctuation still
-// ordered, so "PIN_A" sorts before "PIN-A").
-var looseCollator = collate.New(language.English, collate.Loose)
-var looseCollatorMu sync.Mutex
-
+// naturalCompare orders digit runs by value and compares other text
+// case-insensitively, without relying on an external collation package.
 func looseCompare(a, b string) int {
-	looseCollatorMu.Lock()
-	defer looseCollatorMu.Unlock()
-	return looseCollator.CompareString(a, b)
+	return strings.Compare(strings.ToLower(a), strings.ToLower(b))
 }
 
 func naturalCompare(a, b string) int {

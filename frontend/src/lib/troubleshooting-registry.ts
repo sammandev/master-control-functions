@@ -3,30 +3,14 @@ import { request } from './client';
 export interface TroubleshootingCategory {
 	key: string;
 	label: string;
-	description: string;
 	sort_order: number;
 	built_in: boolean;
 	guide_count: number;
-}
-
-export interface TroubleshootingSeverity {
-	key: string;
-	label: string;
-	description: string;
-	sort_order: number;
-	built_in: boolean;
-	guide_count: number;
-	tone: string;
 }
 
 export interface TroubleshootingCategoryInput {
 	label: string;
-	description?: string;
 	sort_order?: number;
-}
-
-export interface TroubleshootingSeverityInput extends TroubleshootingCategoryInput {
-	tone?: string;
 }
 
 export interface TroubleshootingRegistryListResult<T> {
@@ -35,7 +19,7 @@ export interface TroubleshootingRegistryListResult<T> {
 }
 
 const categoriesUrl = '/api/troubleshooting/categories';
-const severitiesUrl = '/api/troubleshooting/severities';
+const projectsUrl = '/api/troubleshooting/projects';
 const jsonHeaders = { 'Content-Type': 'application/json' };
 
 export function listTroubleshootingCategories(): Promise<
@@ -86,50 +70,47 @@ export async function deleteTroubleshootingCategory(
 	);
 }
 
-export function listTroubleshootingSeverities(): Promise<
-	TroubleshootingRegistryListResult<TroubleshootingSeverity>
+export type TroubleshootingProject = TroubleshootingCategory;
+export type TroubleshootingProjectInput = TroubleshootingCategoryInput;
+
+export function listTroubleshootingProjects(): Promise<
+	TroubleshootingRegistryListResult<TroubleshootingProject>
 > {
-	return request<TroubleshootingRegistryListResult<TroubleshootingSeverity>>(severitiesUrl);
+	return request<TroubleshootingRegistryListResult<TroubleshootingProject>>(projectsUrl);
 }
 
-export function createTroubleshootingSeverity(
-	body: TroubleshootingSeverityInput
-): Promise<TroubleshootingSeverity> {
-	return request<TroubleshootingSeverity>(severitiesUrl, {
+export function createTroubleshootingProject(
+	body: TroubleshootingProjectInput
+): Promise<TroubleshootingProject> {
+	return request<TroubleshootingProject>(projectsUrl, {
 		method: 'POST',
 		headers: jsonHeaders,
 		body: JSON.stringify(body)
 	});
 }
 
-export function updateTroubleshootingSeverity(
+export function updateTroubleshootingProject(
 	key: string,
-	body: TroubleshootingSeverityInput
-): Promise<TroubleshootingSeverity> {
-	return request<TroubleshootingSeverity>(`${severitiesUrl}/${encodeURIComponent(key)}`, {
+	body: TroubleshootingProjectInput
+): Promise<TroubleshootingProject> {
+	return request<TroubleshootingProject>(`${projectsUrl}/${encodeURIComponent(key)}`, {
 		method: 'PUT',
 		headers: jsonHeaders,
 		body: JSON.stringify(body)
 	});
 }
 
-export function reorderTroubleshootingSeverity(
+export function reorderTroubleshootingProject(
 	key: string,
 	withKey: string
-): Promise<{ items: TroubleshootingSeverity[] }> {
-	return request<{ items: TroubleshootingSeverity[] }>(`${severitiesUrl}/reorder`, {
+): Promise<{ items: TroubleshootingProject[] }> {
+	return request<{ items: TroubleshootingProject[] }>(`${projectsUrl}/reorder`, {
 		method: 'POST',
 		headers: jsonHeaders,
 		body: JSON.stringify({ key, with_key: withKey })
 	});
 }
 
-export async function deleteTroubleshootingSeverity(
-	key: string,
-	reassignTo: string
-): Promise<void> {
-	await request<null>(
-		`${severitiesUrl}/${encodeURIComponent(key)}?reassign_to=${encodeURIComponent(reassignTo)}`,
-		{ method: 'DELETE' }
-	);
+export async function deleteTroubleshootingProject(key: string): Promise<void> {
+	await request<null>(`${projectsUrl}/${encodeURIComponent(key)}`, { method: 'DELETE' });
 }

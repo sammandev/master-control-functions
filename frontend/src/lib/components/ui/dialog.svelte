@@ -37,15 +37,16 @@
 		>
 			<div class="dialog-heading">
 				<Dialog.Title class="pr-10 text-base font-semibold">{dialogTitleCase(title)}</Dialog.Title>
-				{#if description}<Dialog.Description class="text-muted-foreground mt-1 text-[13px]"
-						>{description}</Dialog.Description
-					>{/if}
+				{#if description}<Dialog.Description class="text-muted-foreground mt-1 text-[13px]">
+						{description}
+					</Dialog.Description>{/if}
 				<Dialog.Close
 					aria-label="Close dialog"
 					title="Close dialog"
 					class="hover:bg-accent focus-visible:outline-ring absolute top-0 right-0 inline-grid size-8 place-items-center rounded-[4px] focus-visible:outline-2"
-					><X size={16} /></Dialog.Close
 				>
+					<X size={16} />
+				</Dialog.Close>
 			</div>
 			<div class="dialog-body min-h-0 flex-1 overflow-y-auto overscroll-contain">
 				{@render children?.()}

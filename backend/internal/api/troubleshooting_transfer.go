@@ -37,7 +37,7 @@ type troubleshootingPreview struct {
 
 type troubleshootingTransferLookups interface {
 	GetTroubleshootingCategory(context.Context, string) (store.TroubleshootingCategory, error)
-	GetTroubleshootingSeverity(context.Context, string) (store.TroubleshootingSeverity, error)
+	GetTroubleshootingProject(context.Context, string) (store.TroubleshootingProject, error)
 	GetTroubleshootingGuide(context.Context, int64) (store.TroubleshootingGuide, error)
 }
 
@@ -122,9 +122,9 @@ func previewTroubleshootingTransfer(ctx context.Context, q troubleshootingTransf
 				return out, err
 			}
 		}
-		if g.Severity != "" {
-			if _, err := q.GetTroubleshootingSeverity(ctx, g.Severity); errors.Is(err, sql.ErrNoRows) {
-				fields["severity"] = fmt.Sprintf("unknown severity %q", g.Severity)
+		for _, key := range g.ProjectKeys {
+			if _, err := q.GetTroubleshootingProject(ctx, key); errors.Is(err, sql.ErrNoRows) {
+				fields["project_keys"] = fmt.Sprintf("unknown project key %q", key)
 			} else if err != nil {
 				return out, err
 			}
@@ -212,8 +212,9 @@ func writeTroubleshootingTransferGuide(c fiber.Ctx, q *store.Queries, guide trou
 	var id int64
 	if guide.ID == nil {
 		g, err := q.InsertTroubleshootingGuide(c.Context(), store.InsertTroubleshootingGuideParams{
-			Title: b.Title, Category: b.Category, Severity: b.Severity, DeviceName: b.DeviceName,
-			FunctionName: b.FunctionName, ErrorCode: b.ErrorCode, Symptom: b.Symptom, RootCause: b.RootCause,
+			Title: b.Title, Category: b.Category, DeviceName: b.DeviceName,
+			FunctionName: b.FunctionName, Symptom: b.Symptom, RootCause: b.RootCause,
+			TestLogNormal: b.TestLogNormal, TestLogDebug: b.TestLogDebug, Notes: b.Notes,
 			CreatedAt: now, UpdatedAt: now,
 		})
 		if err != nil {
@@ -223,12 +224,16 @@ func writeTroubleshootingTransferGuide(c fiber.Ctx, q *store.Queries, guide trou
 	} else {
 		id = *guide.ID
 		if err := q.UpdateTroubleshootingGuideMeta(c.Context(), store.UpdateTroubleshootingGuideMetaParams{
-			ID: id, Title: b.Title, Category: b.Category, Severity: b.Severity, DeviceName: b.DeviceName,
-			FunctionName: b.FunctionName, ErrorCode: b.ErrorCode, Symptom: b.Symptom, RootCause: b.RootCause,
+			ID: id, Title: b.Title, Category: b.Category, DeviceName: b.DeviceName,
+			FunctionName: b.FunctionName, Symptom: b.Symptom, RootCause: b.RootCause,
+			TestLogNormal: b.TestLogNormal, TestLogDebug: b.TestLogDebug, Notes: b.Notes,
 			UpdatedAt: now,
 		}); err != nil {
 			return err
 		}
+	}
+	if err := writeTroubleshootingProjects(c, q, id, b.ProjectKeys); err != nil {
+		return err
 	}
 	return writeTroubleshootingSteps(c, q, id, b.Steps)
 }
@@ -247,15 +252,15 @@ func troubleshootingTemplate(q *store.Queries) fiber.Handler {
 		if err != nil {
 			return serverError(c, "read template categories", err)
 		}
-		sevs, err := q.ListTroubleshootingSeverities(c.Context())
+		projects, err := q.ListTroubleshootingProjects(c.Context())
 		if err != nil {
-			return serverError(c, "read template severities", err)
+			return serverError(c, "read template projects", err)
 		}
-		if len(cats) == 0 || len(sevs) == 0 {
-			return troubleshootingTransferError(c, fiber.StatusUnprocessableEntity, "Configure at least one category and severity before downloading a template.")
+		if len(cats) == 0 {
+			return troubleshootingTransferError(c, fiber.StatusUnprocessableEntity, "Configure at least one category before downloading a template.")
 		}
 		doc := troubleshootingTransfer{Guides: []troubleshootingTransferGuide{{troubleshootingBody: troubleshootingBody{
-			Title: "Example troubleshooting guide", Category: cats[0].Key, Severity: sevs[0].Key,
+			Title: "Example troubleshooting guide", Category: cats[0].Key, ProjectKeys: []string{},
 			Symptom: "- Describe the symptom\n- Include a log signature if useful",
 			Steps:   []troubleshootingStepBody{{Title: "Example resolution step", Instruction: "Describe what to do."}},
 		}}}}
@@ -269,8 +274,8 @@ func troubleshootingTemplate(q *store.Queries) fiber.Handler {
 		for _, cat := range cats {
 			instructions = append(instructions, []string{"Category", cat.Key, cat.Label})
 		}
-		for _, sev := range sevs {
-			instructions = append(instructions, []string{"Severity", sev.Key, sev.Label})
+		for _, project := range projects {
+			instructions = append(instructions, []string{"Project", project.Key, project.Label})
 		}
 		raw, err := writeTroubleshootingTransfer(doc, format, instructions)
 		if err != nil {
@@ -347,7 +352,7 @@ func loadTroubleshootingExport(c fiber.Ctx, q *store.Queries, d *sql.DB, in trou
 	if in.Scope == "matching" || in.Scope == "all" {
 		var filters store.ListTroubleshootingExportGuidesParams
 		if in.Scope == "matching" {
-			filters.Search, filters.Category, filters.DeviceName, filters.ErrorCode = troubleshootingFilters(c)
+			filters.Search, filters.Category, filters.DeviceName = troubleshootingFilters(c)
 		}
 		doc.Guides, err = loadTroubleshootingExportGuides(c.Context(), q, filters)
 		if err != nil {
@@ -366,8 +371,9 @@ func loadTroubleshootingExport(c fiber.Ctx, q *store.Queries, d *sql.DB, in trou
 			return doc, err
 		}
 		b := troubleshootingBody{
-			Title: g.Title, Category: g.Category, Severity: g.Severity, DeviceName: g.DeviceName,
-			FunctionName: g.FunctionName, ErrorCode: g.ErrorCode, Symptom: g.Symptom, RootCause: g.RootCause,
+			Title: g.Title, Category: g.Category, ProjectKeys: g.ProjectKeys, DeviceName: g.DeviceName,
+			FunctionName: g.FunctionName, Symptom: g.Symptom, RootCause: g.RootCause,
+			TestLogNormal: g.TestLogNormal, TestLogDebug: g.TestLogDebug, Notes: g.Notes,
 			Steps: make([]troubleshootingStepBody, 0, len(g.Steps)),
 		}
 		for _, step := range g.Steps {
@@ -391,11 +397,16 @@ func loadTroubleshootingExportGuides(ctx context.Context, q *store.Queries, filt
 	}
 	indexByID := make(map[int64]int, len(rows))
 	for i, row := range rows {
+		projects, err := decodeTroubleshootingProjects(row.ProjectKeysJson)
+		if err != nil {
+			return nil, err
+		}
 		guides[i] = troubleshootingTransferGuide{
 			ID: &row.ID,
 			troubleshootingBody: troubleshootingBody{
-				Title: row.Title, Category: row.Category, Severity: row.Severity, DeviceName: row.DeviceName,
-				FunctionName: row.FunctionName, ErrorCode: row.ErrorCode, Symptom: row.Symptom, RootCause: row.RootCause,
+				Title: row.Title, Category: row.Category, ProjectKeys: projects, DeviceName: row.DeviceName,
+				FunctionName: row.FunctionName, Symptom: row.Symptom, RootCause: row.RootCause,
+				TestLogNormal: row.TestLogNormal, TestLogDebug: row.TestLogDebug, Notes: row.Notes,
 				Steps: []troubleshootingStepBody{},
 			},
 		}

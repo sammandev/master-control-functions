@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import {
 		AlertTriangle,
 		CheckCircle2,
@@ -15,15 +16,12 @@
 	import {
 		categoryLabel,
 		formatTroubleshootingAiContext,
-		severityLabel,
-		severityTone,
 		type TroubleshootingGuideDetail,
-		type TroubleshootingGuideListItem,
-		type TroubleshootingSeverity
+		type TroubleshootingGuideListItem
 	} from '#lib/troubleshooting.ts';
 	import type {
 		TroubleshootingCategory,
-		TroubleshootingSeverity as RegistrySeverity
+		TroubleshootingProject
 	} from '#lib/troubleshooting-registry.ts';
 	import StructuredText from '#lib/components/StructuredText.svelte';
 	import Badge from '#lib/components/ui/badge.svelte';
@@ -34,9 +32,8 @@
 		relatedGuides = [],
 		loadingRelated = false,
 		categories = [],
-		severities = [],
+		projects = [],
 		onSelectGuide,
-		onFilterErrorCode,
 		onAddAlternate,
 		onEdit,
 		onExport,
@@ -46,24 +43,18 @@
 		relatedGuides?: TroubleshootingGuideListItem[];
 		loadingRelated?: boolean;
 		categories?: TroubleshootingCategory[];
-		severities?: RegistrySeverity[];
+		projects?: TroubleshootingProject[];
 		onSelectGuide: (id: number) => void;
-		onFilterErrorCode?: (errorCode: string) => void;
 		onAddAlternate: (guide: TroubleshootingGuideDetail) => void;
 		onEdit: (guide: TroubleshootingGuideDetail) => void;
 		onExport: (guide: TroubleshootingGuideDetail) => void;
 		onDelete: (guide: TroubleshootingGuideDetail) => void;
 	} = $props();
 
-	const canAddAlternate = $derived(Boolean(guide.error_code || guide.function_name));
-
-	function severityOutlineClass(severity: TroubleshootingSeverity): string {
-		const tone = severityTone(severity, severities);
-		if (tone === 'destructive') return 'severity-badge border-destructive text-destructive';
-		if (tone === 'warn') return 'severity-badge border-warn text-warn';
-		if (tone === 'default') return 'severity-badge border-primary text-primary';
-		return 'severity-badge border-border text-muted-foreground';
-	}
+	let logTab = $state<'normal' | 'debug'>(
+		untrack(() => (!guide.test_log_normal && guide.test_log_debug ? 'debug' : 'normal'))
+	);
+	const activeLog = $derived(logTab === 'normal' ? guide.test_log_normal : guide.test_log_debug);
 
 	async function copyAiContext() {
 		const text = formatTroubleshootingAiContext(guide, relatedGuides);
@@ -75,25 +66,13 @@
 	<header class="detail-head border-border bg-card rounded-lg border p-4">
 		<div class="detail-head-top">
 			<div class="badge-row">
-				<Badge variant="outline" class={severityOutlineClass(guide.severity)}>
-					{severityLabel(guide.severity, severities)}
-				</Badge>
 				<Badge variant="outline">{categoryLabel(guide.category, categories)}</Badge>
 				<Badge variant="default">{guide.device_name || 'Global'}</Badge>
-				{#if guide.error_code}
-					{#if onFilterErrorCode}
-						<button
-							type="button"
-							class="error-code-pill border-primary/30 bg-primary/10 text-primary hover:bg-primary/15 focus-visible:ring-ring rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-semibold transition-colors focus-visible:ring-2 focus-visible:outline-none"
-							title="Filter Guides by {guide.error_code}"
-							onclick={() => onFilterErrorCode(guide.error_code)}
-						>
-							{guide.error_code}
-						</button>
-					{:else}
-						<Badge variant="default"><span class="font-mono">{guide.error_code}</span></Badge>
-					{/if}
-				{/if}
+				{#each guide.project_keys as key (key)}
+					<Badge variant="outline">
+						{projects.find((project) => project.key === key)?.label ?? key}
+					</Badge>
+				{/each}
 				{#if guide.function_name}
 					<Badge variant="outline"><span class="font-mono">{guide.function_name}</span></Badge>
 				{/if}
@@ -113,11 +92,7 @@
 				<Button
 					variant="secondary"
 					size="sm"
-					disabled={!canAddAlternate}
-					aria-describedby={canAddAlternate ? undefined : 'alternate-tag-hint'}
-					title={canAddAlternate
-						? 'Document another root cause or solution for this same problem / error code'
-						: undefined}
+					title="Document another solution in this group"
 					onclick={() => onAddAlternate(guide)}
 				>
 					<GitBranchPlus size={14} />
@@ -139,12 +114,6 @@
 		</div>
 
 		<h2 class="text-foreground mt-2.5 text-lg leading-snug font-semibold">{guide.title}</h2>
-		{#if !canAddAlternate}
-			<p id="alternate-tag-hint" class="text-muted-foreground mt-1 text-xs">
-				Edit this guide to add an Error Code or Related Function Name before adding an alternate
-				solution.
-			</p>
-		{/if}
 	</header>
 
 	{#if loadingRelated}
@@ -169,8 +138,7 @@
 					</h3>
 				</div>
 				<p class="text-muted-foreground text-xs">
-					One error code or symptom can have multiple causes. Choose another solution below if
-					needed.
+					Choose another solution in this group if needed.
 				</p>
 			</div>
 			<div class="mt-2.5 grid gap-2 sm:grid-cols-2">
@@ -184,15 +152,9 @@
 							<span class="text-foreground line-clamp-1 text-xs font-semibold">
 								{sibling.title}
 							</span>
-							<Badge variant="outline" class={severityOutlineClass(sibling.severity)}>
-								{severityLabel(sibling.severity, severities)}
-							</Badge>
 						</div>
 						<p class="text-muted-foreground line-clamp-1 text-xs">{sibling.symptom}</p>
 						<div class="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px]">
-							{#if sibling.error_code}
-								<span class="text-primary font-mono font-semibold">{sibling.error_code}</span>
-							{/if}
 							{#if sibling.function_name}
 								<span class="text-muted-foreground font-mono">{sibling.function_name}</span>
 							{/if}
@@ -228,6 +190,31 @@
 			<StructuredText text={guide.root_cause || 'No root cause recorded yet.'} class="mt-2" />
 		</section>
 	</div>
+
+	{#if guide.test_log_normal || guide.test_log_debug}
+		<section aria-label="Test Log Indication" class="border-border bg-card rounded-lg border p-4">
+			<h3>Test Log Indication</h3>
+			<div role="radiogroup" aria-label="Test log">
+				<label>
+					<input type="radio" name="test-log-{guide.id}" value="normal" bind:group={logTab} /> Normal
+					Log
+				</label>
+				<label>
+					<input type="radio" name="test-log-{guide.id}" value="debug" bind:group={logTab} /> Debug Log
+				</label>
+			</div>
+			<pre class="overflow-auto whitespace-pre-wrap">{activeLog}</pre>
+			<Button variant="ghost" size="sm" disabled={!activeLog} onclick={() => copyText(activeLog)}>
+				Copy log
+			</Button>
+		</section>
+	{/if}
+	{#if guide.notes}
+		<section class="border-border bg-card rounded-lg border p-4">
+			<h3>Notes</h3>
+			<StructuredText text={guide.notes} />
+		</section>
+	{/if}
 
 	<section class="border-border bg-card rounded-lg border p-4" aria-labelledby="resolution-heading">
 		<div class="flex flex-wrap items-center justify-between gap-2">
@@ -323,8 +310,5 @@
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
 		gap: 12px;
-	}
-	.error-code-pill {
-		cursor: pointer;
 	}
 </style>

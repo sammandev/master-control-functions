@@ -10,41 +10,59 @@ import (
 	"database/sql"
 )
 
-const countTroubleshootingGuides = `-- name: CountTroubleshootingGuides :one
-SELECT COUNT(*)
-FROM troubleshooting_guides g
+const countTroubleshootingGroups = `-- name: CountTroubleshootingGroups :one
+SELECT count(*) FROM (
+SELECT g.device_name,g.function_name,g.category FROM troubleshooting_guides g
 WHERE ($1::text IS NULL
-       OR lower(g.title) LIKE lower($1::text)
-       OR lower(g.symptom) LIKE lower($1::text)
-       OR lower(g.root_cause) LIKE lower($1::text)
-       OR lower(g.error_code) LIKE lower($1::text)
-       OR lower(g.function_name) LIKE lower($1::text))
-  AND ($2::text IS NULL OR g.category = $2::text)
-  AND ($3::text IS NULL OR g.device_name = $3::text)
-  AND ($4::text IS NULL OR lower(g.error_code) = lower($4::text))
+ OR lower(g.title) LIKE lower($1::text)
+ OR lower(g.symptom) LIKE lower($1::text)
+ OR lower(g.root_cause) LIKE lower($1::text)
+ OR lower(g.function_name) LIKE lower($1::text))
+AND ($2::text IS NULL OR g.category=$2::text)
+AND ($3::text IS NULL OR g.device_name=$3::text)
+GROUP BY g.device_name,g.function_name,g.category
+) matched
+`
+
+type CountTroubleshootingGroupsParams struct {
+	Search     sql.NullString
+	Category   sql.NullString
+	DeviceName sql.NullString
+}
+
+func (q *Queries) CountTroubleshootingGroups(ctx context.Context, arg CountTroubleshootingGroupsParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countTroubleshootingGroups, arg.Search, arg.Category, arg.DeviceName)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const countTroubleshootingGuides = `-- name: CountTroubleshootingGuides :one
+SELECT count(*) FROM troubleshooting_guides g
+WHERE ($1::text IS NULL
+ OR lower(g.title) LIKE lower($1::text)
+ OR lower(g.symptom) LIKE lower($1::text)
+ OR lower(g.root_cause) LIKE lower($1::text)
+ OR lower(g.function_name) LIKE lower($1::text))
+AND ($2::text IS NULL OR g.category=$2::text)
+AND ($3::text IS NULL OR g.device_name=$3::text)
 `
 
 type CountTroubleshootingGuidesParams struct {
 	Search     sql.NullString
 	Category   sql.NullString
 	DeviceName sql.NullString
-	ErrorCode  sql.NullString
 }
 
 func (q *Queries) CountTroubleshootingGuides(ctx context.Context, arg CountTroubleshootingGuidesParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countTroubleshootingGuides,
-		arg.Search,
-		arg.Category,
-		arg.DeviceName,
-		arg.ErrorCode,
-	)
+	row := q.db.QueryRowContext(ctx, countTroubleshootingGuides, arg.Search, arg.Category, arg.DeviceName)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
 }
 
 const deleteTroubleshootingGuide = `-- name: DeleteTroubleshootingGuide :execrows
-DELETE FROM troubleshooting_guides WHERE id = $1
+DELETE FROM troubleshooting_guides WHERE id=$1
 `
 
 func (q *Queries) DeleteTroubleshootingGuide(ctx context.Context, id int64) (int64, error) {
@@ -55,8 +73,17 @@ func (q *Queries) DeleteTroubleshootingGuide(ctx context.Context, id int64) (int
 	return result.RowsAffected()
 }
 
+const deleteTroubleshootingGuideProjects = `-- name: DeleteTroubleshootingGuideProjects :exec
+DELETE FROM troubleshooting_guide_projects WHERE guide_id=$1
+`
+
+func (q *Queries) DeleteTroubleshootingGuideProjects(ctx context.Context, guideID int64) error {
+	_, err := q.db.ExecContext(ctx, deleteTroubleshootingGuideProjects, guideID)
+	return err
+}
+
 const deleteTroubleshootingSteps = `-- name: DeleteTroubleshootingSteps :exec
-DELETE FROM troubleshooting_steps WHERE guide_id = $1
+DELETE FROM troubleshooting_steps WHERE guide_id=$1
 `
 
 func (q *Queries) DeleteTroubleshootingSteps(ctx context.Context, guideID int64) error {
@@ -65,10 +92,7 @@ func (q *Queries) DeleteTroubleshootingSteps(ctx context.Context, guideID int64)
 }
 
 const getTroubleshootingGuide = `-- name: GetTroubleshootingGuide :one
-SELECT id, title, category, severity, device_name, function_name, error_code,
-       symptom, root_cause, created_at, updated_at
-FROM troubleshooting_guides
-WHERE id = $1
+SELECT id, title, category, device_name, function_name, symptom, root_cause, created_at, updated_at, test_log_normal, notes, test_log_debug FROM troubleshooting_guides WHERE id=$1
 `
 
 func (q *Queries) GetTroubleshootingGuide(ctx context.Context, id int64) (TroubleshootingGuide, error) {
@@ -78,51 +102,45 @@ func (q *Queries) GetTroubleshootingGuide(ctx context.Context, id int64) (Troubl
 		&i.ID,
 		&i.Title,
 		&i.Category,
-		&i.Severity,
 		&i.DeviceName,
 		&i.FunctionName,
-		&i.ErrorCode,
 		&i.Symptom,
 		&i.RootCause,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.TestLogNormal,
+		&i.Notes,
+		&i.TestLogDebug,
 	)
 	return i, err
 }
 
 const getTroubleshootingRelatedGuides = `-- name: GetTroubleshootingRelatedGuides :many
-SELECT related.id, related.title, related.category, related.severity,
-       related.device_name, related.function_name, related.error_code,
-       related.symptom, related.root_cause, related.created_at, related.updated_at,
-       (SELECT count(*) FROM troubleshooting_steps steps WHERE steps.guide_id = related.id) AS step_count
-FROM troubleshooting_guides source
-JOIN troubleshooting_guides related
-  ON related.id <> source.id
- AND ((source.error_code <> '' AND lower(related.error_code) = lower(source.error_code))
-      OR (source.function_name <> '' AND lower(related.function_name) = lower(source.function_name)))
-WHERE source.id = $1
-ORDER BY CASE
-             WHEN source.error_code <> ''
-              AND lower(related.error_code) = lower(source.error_code) THEN 0
-             ELSE 1
-         END,
-         lower(related.title),
-         related.id
+SELECT g.id, g.title, g.category, g.device_name, g.function_name, g.symptom, g.root_cause, g.created_at, g.updated_at, g.test_log_normal, g.notes, g.test_log_debug,
+(SELECT count(*) FROM troubleshooting_steps s WHERE s.guide_id=g.id) AS step_count,
+(SELECT (count(*)-1)::bigint FROM troubleshooting_guides r WHERE r.device_name=g.device_name AND r.function_name=g.function_name AND r.category=g.category) AS related_count,
+COALESCE((SELECT json_agg(gp.project_key ORDER BY gp.project_key)::text FROM troubleshooting_guide_projects gp WHERE gp.guide_id=g.id),'[]')::text AS project_keys_json
+FROM troubleshooting_guides source JOIN troubleshooting_guides g
+ON g.id<>source.id AND g.device_name=source.device_name AND g.function_name=source.function_name AND g.category=source.category
+WHERE source.id=$1 ORDER BY lower(g.title),g.id
 `
 
 type GetTroubleshootingRelatedGuidesRow struct {
-	ID           int64
-	Title        string
-	Category     string
-	Severity     string
-	DeviceName   string
-	FunctionName string
-	ErrorCode    string
-	Symptom      string
-	RootCause    string
-	CreatedAt    string
-	UpdatedAt    string
-	StepCount    int64
+	ID              int64
+	Title           string
+	Category        string
+	DeviceName      string
+	FunctionName    string
+	Symptom         string
+	RootCause       string
+	CreatedAt       string
+	UpdatedAt       string
+	TestLogNormal   string
+	Notes           string
+	TestLogDebug    string
+	StepCount       int64
+	RelatedCount    int64
+	ProjectKeysJson string
 }
 
 func (q *Queries) GetTroubleshootingRelatedGuides(ctx context.Context, id int64) ([]GetTroubleshootingRelatedGuidesRow, error) {
@@ -138,15 +156,18 @@ func (q *Queries) GetTroubleshootingRelatedGuides(ctx context.Context, id int64)
 			&i.ID,
 			&i.Title,
 			&i.Category,
-			&i.Severity,
 			&i.DeviceName,
 			&i.FunctionName,
-			&i.ErrorCode,
 			&i.Symptom,
 			&i.RootCause,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.TestLogNormal,
+			&i.Notes,
+			&i.TestLogDebug,
 			&i.StepCount,
+			&i.RelatedCount,
+			&i.ProjectKeysJson,
 		); err != nil {
 			return nil, err
 		}
@@ -162,42 +183,36 @@ func (q *Queries) GetTroubleshootingRelatedGuides(ctx context.Context, id int64)
 }
 
 const insertTroubleshootingGuide = `-- name: InsertTroubleshootingGuide :one
-
-INSERT INTO troubleshooting_guides (
-    title, category, severity, device_name, function_name, error_code,
-    symptom, root_cause, created_at, updated_at
-)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-RETURNING id, title, category, severity, device_name, function_name, error_code,
-          symptom, root_cause, created_at, updated_at
+INSERT INTO troubleshooting_guides (title, category, device_name, function_name, symptom, root_cause, test_log_normal, test_log_debug, notes, created_at, updated_at)
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+RETURNING id, title, category, device_name, function_name, symptom, root_cause, created_at, updated_at, test_log_normal, notes, test_log_debug
 `
 
 type InsertTroubleshootingGuideParams struct {
-	Title        string
-	Category     string
-	Severity     string
-	DeviceName   string
-	FunctionName string
-	ErrorCode    string
-	Symptom      string
-	RootCause    string
-	CreatedAt    string
-	UpdatedAt    string
+	Title         string
+	Category      string
+	DeviceName    string
+	FunctionName  string
+	Symptom       string
+	RootCause     string
+	TestLogNormal string
+	TestLogDebug  string
+	Notes         string
+	CreatedAt     string
+	UpdatedAt     string
 }
 
-// Troubleshooting Playbook & AI Knowledge Base queries.
-// Multiple guides can share the same error_code or function_name to represent different
-// manifestations/solutions for the same problem.
 func (q *Queries) InsertTroubleshootingGuide(ctx context.Context, arg InsertTroubleshootingGuideParams) (TroubleshootingGuide, error) {
 	row := q.db.QueryRowContext(ctx, insertTroubleshootingGuide,
 		arg.Title,
 		arg.Category,
-		arg.Severity,
 		arg.DeviceName,
 		arg.FunctionName,
-		arg.ErrorCode,
 		arg.Symptom,
 		arg.RootCause,
+		arg.TestLogNormal,
+		arg.TestLogDebug,
+		arg.Notes,
 		arg.CreatedAt,
 		arg.UpdatedAt,
 	)
@@ -206,24 +221,36 @@ func (q *Queries) InsertTroubleshootingGuide(ctx context.Context, arg InsertTrou
 		&i.ID,
 		&i.Title,
 		&i.Category,
-		&i.Severity,
 		&i.DeviceName,
 		&i.FunctionName,
-		&i.ErrorCode,
 		&i.Symptom,
 		&i.RootCause,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.TestLogNormal,
+		&i.Notes,
+		&i.TestLogDebug,
 	)
 	return i, err
 }
 
+const insertTroubleshootingGuideProject = `-- name: InsertTroubleshootingGuideProject :exec
+INSERT INTO troubleshooting_guide_projects(guide_id,project_key) VALUES($1,$2)
+`
+
+type InsertTroubleshootingGuideProjectParams struct {
+	GuideID    int64
+	ProjectKey string
+}
+
+func (q *Queries) InsertTroubleshootingGuideProject(ctx context.Context, arg InsertTroubleshootingGuideProjectParams) error {
+	_, err := q.db.ExecContext(ctx, insertTroubleshootingGuideProject, arg.GuideID, arg.ProjectKey)
+	return err
+}
+
 const insertTroubleshootingStep = `-- name: InsertTroubleshootingStep :one
-INSERT INTO troubleshooting_steps (
-    guide_id, position, title, instruction, script_snippet, verification
-)
-VALUES ($1, $2, $3, $4, $5, $6)
-RETURNING id
+INSERT INTO troubleshooting_steps(guide_id,position,title,instruction,script_snippet,verification)
+VALUES($1,$2,$3,$4,$5,$6) RETURNING id
 `
 
 type InsertTroubleshootingStepParams struct {
@@ -250,10 +277,7 @@ func (q *Queries) InsertTroubleshootingStep(ctx context.Context, arg InsertTroub
 }
 
 const listTroubleshootingDeviceNames = `-- name: ListTroubleshootingDeviceNames :many
-SELECT DISTINCT device_name
-FROM troubleshooting_guides
-WHERE device_name <> ''
-ORDER BY device_name
+SELECT DISTINCT device_name FROM troubleshooting_guides WHERE device_name <> '' ORDER BY device_name
 `
 
 func (q *Queries) ListTroubleshootingDeviceNames(ctx context.Context) ([]string, error) {
@@ -280,52 +304,43 @@ func (q *Queries) ListTroubleshootingDeviceNames(ctx context.Context) ([]string,
 }
 
 const listTroubleshootingExportGuides = `-- name: ListTroubleshootingExportGuides :many
-SELECT g.id, g.title, g.category, g.severity, g.device_name, g.function_name,
-       g.error_code, g.symptom, g.root_cause
-FROM troubleshooting_guides g
-JOIN troubleshooting_severities taxonomy_severity ON taxonomy_severity.key = g.severity
-JOIN troubleshooting_categories taxonomy_category ON taxonomy_category.key = g.category
+SELECT g.id, g.title, g.category, g.device_name, g.function_name, g.symptom, g.root_cause, g.created_at, g.updated_at, g.test_log_normal, g.notes, g.test_log_debug,
+COALESCE((SELECT json_agg(gp.project_key ORDER BY gp.project_key)::text FROM troubleshooting_guide_projects gp WHERE gp.guide_id=g.id),'[]')::text AS project_keys_json
+FROM troubleshooting_guides g JOIN troubleshooting_categories c ON c.key=g.category
 WHERE ($1::text IS NULL
-       OR lower(g.title) LIKE lower($1::text)
-       OR lower(g.symptom) LIKE lower($1::text)
-       OR lower(g.root_cause) LIKE lower($1::text)
-       OR lower(g.error_code) LIKE lower($1::text)
-       OR lower(g.function_name) LIKE lower($1::text))
-  AND ($2::text IS NULL OR g.category = $2::text)
-  AND ($3::text IS NULL OR g.device_name = $3::text)
-  AND ($4::text IS NULL OR lower(g.error_code) = lower($4::text))
-ORDER BY taxonomy_severity.sort_order,
-         taxonomy_category.sort_order,
-         lower(g.title),
-         g.id
+ OR lower(g.title) LIKE lower($1::text)
+ OR lower(g.symptom) LIKE lower($1::text)
+ OR lower(g.root_cause) LIKE lower($1::text)
+ OR lower(g.function_name) LIKE lower($1::text))
+AND ($2::text IS NULL OR g.category=$2::text)
+AND ($3::text IS NULL OR g.device_name=$3::text)
+ORDER BY c.sort_order, lower(g.title), g.id
 `
 
 type ListTroubleshootingExportGuidesParams struct {
 	Search     sql.NullString
 	Category   sql.NullString
 	DeviceName sql.NullString
-	ErrorCode  sql.NullString
 }
 
 type ListTroubleshootingExportGuidesRow struct {
-	ID           int64
-	Title        string
-	Category     string
-	Severity     string
-	DeviceName   string
-	FunctionName string
-	ErrorCode    string
-	Symptom      string
-	RootCause    string
+	ID              int64
+	Title           string
+	Category        string
+	DeviceName      string
+	FunctionName    string
+	Symptom         string
+	RootCause       string
+	CreatedAt       string
+	UpdatedAt       string
+	TestLogNormal   string
+	Notes           string
+	TestLogDebug    string
+	ProjectKeysJson string
 }
 
 func (q *Queries) ListTroubleshootingExportGuides(ctx context.Context, arg ListTroubleshootingExportGuidesParams) ([]ListTroubleshootingExportGuidesRow, error) {
-	rows, err := q.db.QueryContext(ctx, listTroubleshootingExportGuides,
-		arg.Search,
-		arg.Category,
-		arg.DeviceName,
-		arg.ErrorCode,
-	)
+	rows, err := q.db.QueryContext(ctx, listTroubleshootingExportGuides, arg.Search, arg.Category, arg.DeviceName)
 	if err != nil {
 		return nil, err
 	}
@@ -337,12 +352,16 @@ func (q *Queries) ListTroubleshootingExportGuides(ctx context.Context, arg ListT
 			&i.ID,
 			&i.Title,
 			&i.Category,
-			&i.Severity,
 			&i.DeviceName,
 			&i.FunctionName,
-			&i.ErrorCode,
 			&i.Symptom,
 			&i.RootCause,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.TestLogNormal,
+			&i.Notes,
+			&i.TestLogDebug,
+			&i.ProjectKeysJson,
 		); err != nil {
 			return nil, err
 		}
@@ -358,26 +377,22 @@ func (q *Queries) ListTroubleshootingExportGuides(ctx context.Context, arg ListT
 }
 
 const listTroubleshootingExportSteps = `-- name: ListTroubleshootingExportSteps :many
-SELECT s.guide_id, s.title, s.instruction, s.script_snippet, s.verification
-FROM troubleshooting_steps s
-JOIN troubleshooting_guides g ON g.id = s.guide_id
+SELECT s.guide_id,s.title,s.instruction,s.script_snippet,s.verification
+FROM troubleshooting_steps s JOIN troubleshooting_guides g ON g.id=s.guide_id
 WHERE ($1::text IS NULL
-       OR lower(g.title) LIKE lower($1::text)
-       OR lower(g.symptom) LIKE lower($1::text)
-       OR lower(g.root_cause) LIKE lower($1::text)
-       OR lower(g.error_code) LIKE lower($1::text)
-       OR lower(g.function_name) LIKE lower($1::text))
-  AND ($2::text IS NULL OR g.category = $2::text)
-  AND ($3::text IS NULL OR g.device_name = $3::text)
-  AND ($4::text IS NULL OR lower(g.error_code) = lower($4::text))
-ORDER BY s.guide_id, s.position, s.id
+ OR lower(g.title) LIKE lower($1::text)
+ OR lower(g.symptom) LIKE lower($1::text)
+ OR lower(g.root_cause) LIKE lower($1::text)
+ OR lower(g.function_name) LIKE lower($1::text))
+AND ($2::text IS NULL OR g.category=$2::text)
+AND ($3::text IS NULL OR g.device_name=$3::text)
+ORDER BY s.guide_id,s.position,s.id
 `
 
 type ListTroubleshootingExportStepsParams struct {
 	Search     sql.NullString
 	Category   sql.NullString
 	DeviceName sql.NullString
-	ErrorCode  sql.NullString
 }
 
 type ListTroubleshootingExportStepsRow struct {
@@ -389,12 +404,7 @@ type ListTroubleshootingExportStepsRow struct {
 }
 
 func (q *Queries) ListTroubleshootingExportSteps(ctx context.Context, arg ListTroubleshootingExportStepsParams) ([]ListTroubleshootingExportStepsRow, error) {
-	rows, err := q.db.QueryContext(ctx, listTroubleshootingExportSteps,
-		arg.Search,
-		arg.Category,
-		arg.DeviceName,
-		arg.ErrorCode,
-	)
+	rows, err := q.db.QueryContext(ctx, listTroubleshootingExportSteps, arg.Search, arg.Category, arg.DeviceName)
 	if err != nil {
 		return nil, err
 	}
@@ -422,77 +432,234 @@ func (q *Queries) ListTroubleshootingExportSteps(ctx context.Context, arg ListTr
 	return items, nil
 }
 
+const listTroubleshootingGroupGuides = `-- name: ListTroubleshootingGroupGuides :many
+SELECT g.id, g.title, g.category, g.device_name, g.function_name, g.symptom, g.root_cause, g.created_at, g.updated_at, g.test_log_normal, g.notes, g.test_log_debug,
+(SELECT count(*) FROM troubleshooting_steps s WHERE s.guide_id=g.id) AS step_count,
+(SELECT (count(*)-1)::bigint FROM troubleshooting_guides r WHERE r.device_name=g.device_name AND r.function_name=g.function_name AND r.category=g.category) AS related_count,
+COALESCE((SELECT json_agg(gp.project_key ORDER BY gp.project_key)::text FROM troubleshooting_guide_projects gp WHERE gp.guide_id=g.id),'[]')::text AS project_keys_json
+FROM troubleshooting_guides g WHERE g.device_name=$1 AND g.function_name=$2 AND g.category=$3
+ORDER BY lower(g.title),g.id
+`
+
+type ListTroubleshootingGroupGuidesParams struct {
+	DeviceName   string
+	FunctionName string
+	Category     string
+}
+
+type ListTroubleshootingGroupGuidesRow struct {
+	ID              int64
+	Title           string
+	Category        string
+	DeviceName      string
+	FunctionName    string
+	Symptom         string
+	RootCause       string
+	CreatedAt       string
+	UpdatedAt       string
+	TestLogNormal   string
+	Notes           string
+	TestLogDebug    string
+	StepCount       int64
+	RelatedCount    int64
+	ProjectKeysJson string
+}
+
+func (q *Queries) ListTroubleshootingGroupGuides(ctx context.Context, arg ListTroubleshootingGroupGuidesParams) ([]ListTroubleshootingGroupGuidesRow, error) {
+	rows, err := q.db.QueryContext(ctx, listTroubleshootingGroupGuides, arg.DeviceName, arg.FunctionName, arg.Category)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListTroubleshootingGroupGuidesRow
+	for rows.Next() {
+		var i ListTroubleshootingGroupGuidesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Title,
+			&i.Category,
+			&i.DeviceName,
+			&i.FunctionName,
+			&i.Symptom,
+			&i.RootCause,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.TestLogNormal,
+			&i.Notes,
+			&i.TestLogDebug,
+			&i.StepCount,
+			&i.RelatedCount,
+			&i.ProjectKeysJson,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTroubleshootingGroups = `-- name: ListTroubleshootingGroups :many
+WITH matched AS (
+SELECT DISTINCT g.device_name,g.function_name,g.category FROM troubleshooting_guides g
+WHERE ($3::text IS NULL
+ OR lower(g.title) LIKE lower($3::text)
+ OR lower(g.symptom) LIKE lower($3::text)
+ OR lower(g.root_cause) LIKE lower($3::text)
+ OR lower(g.function_name) LIKE lower($3::text))
+AND ($4::text IS NULL OR g.category=$4::text)
+AND ($5::text IS NULL OR g.device_name=$5::text)
+)
+SELECT g.device_name,g.function_name,g.category,count(*) AS guide_count,
+COALESCE((SELECT json_agg(p.project_key ORDER BY p.project_key)::text FROM (
+ SELECT DISTINCT gp.project_key FROM troubleshooting_guide_projects gp
+ JOIN troubleshooting_guides member ON member.id=gp.guide_id
+ WHERE member.device_name=g.device_name AND member.function_name=g.function_name AND member.category=g.category
+) p),'[]')::text AS project_keys_json
+FROM troubleshooting_guides g JOIN matched m
+ON m.device_name=g.device_name AND m.function_name=g.function_name AND m.category=g.category
+GROUP BY g.device_name,g.function_name,g.category
+ORDER BY g.device_name,g.function_name,g.category
+LIMIT $2::bigint OFFSET $1::bigint
+`
+
+type ListTroubleshootingGroupsParams struct {
+	Offset     int64
+	Limit      int64
+	Search     sql.NullString
+	Category   sql.NullString
+	DeviceName sql.NullString
+}
+
+type ListTroubleshootingGroupsRow struct {
+	DeviceName      string
+	FunctionName    string
+	Category        string
+	GuideCount      int64
+	ProjectKeysJson string
+}
+
+func (q *Queries) ListTroubleshootingGroups(ctx context.Context, arg ListTroubleshootingGroupsParams) ([]ListTroubleshootingGroupsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listTroubleshootingGroups,
+		arg.Offset,
+		arg.Limit,
+		arg.Search,
+		arg.Category,
+		arg.DeviceName,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListTroubleshootingGroupsRow
+	for rows.Next() {
+		var i ListTroubleshootingGroupsRow
+		if err := rows.Scan(
+			&i.DeviceName,
+			&i.FunctionName,
+			&i.Category,
+			&i.GuideCount,
+			&i.ProjectKeysJson,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTroubleshootingGuideProjects = `-- name: ListTroubleshootingGuideProjects :many
+SELECT project_key FROM troubleshooting_guide_projects WHERE guide_id=$1 ORDER BY project_key
+`
+
+func (q *Queries) ListTroubleshootingGuideProjects(ctx context.Context, guideID int64) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listTroubleshootingGuideProjects, guideID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var project_key string
+		if err := rows.Scan(&project_key); err != nil {
+			return nil, err
+		}
+		items = append(items, project_key)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listTroubleshootingGuides = `-- name: ListTroubleshootingGuides :many
-SELECT b.id, b.title, b.category, b.severity, b.device_name, b.function_name,
-       b.error_code, b.symptom, b.root_cause, b.created_at, b.updated_at,
-       (SELECT COUNT(*) FROM troubleshooting_steps s WHERE s.guide_id = b.id) AS step_count,
-       b.related_count
-FROM (
-    SELECT g.id, g.title, g.category, g.severity, g.device_name, g.function_name,
-           g.error_code, g.symptom, g.root_cause, g.created_at, g.updated_at,
-           (CASE WHEN g.error_code <> ''
-                THEN COUNT(*) OVER (PARTITION BY lower(g.error_code)) - 1
-                ELSE 0 END
-         + CASE WHEN g.function_name <> ''
-                THEN COUNT(*) OVER (PARTITION BY lower(g.function_name)) - 1
-                ELSE 0 END
-         - CASE WHEN g.error_code <> '' AND g.function_name <> ''
-                THEN COUNT(*) OVER (PARTITION BY lower(g.error_code), lower(g.function_name)) - 1
-                ELSE 0 END)::bigint AS related_count
-    FROM troubleshooting_guides g
-) b
-JOIN troubleshooting_severities taxonomy_severity ON taxonomy_severity.key = b.severity
-JOIN troubleshooting_categories taxonomy_category ON taxonomy_category.key = b.category
+WITH guide_counts AS (
+ SELECT g.id, g.title, g.category, g.device_name, g.function_name, g.symptom, g.root_cause, g.created_at, g.updated_at, g.test_log_normal, g.notes, g.test_log_debug, (count(*) OVER (PARTITION BY g.device_name, g.function_name, g.category) - 1)::bigint AS related_count
+ FROM troubleshooting_guides g
+), step_counts AS (
+ SELECT guide_id, count(*)::bigint AS step_count FROM troubleshooting_steps GROUP BY guide_id
+)
+SELECT g.id, g.title, g.category, g.device_name, g.function_name, g.symptom, g.root_cause, g.created_at, g.updated_at, g.test_log_normal, g.notes, g.test_log_debug, g.related_count, COALESCE(s.step_count, 0)::bigint AS step_count,
+COALESCE((SELECT json_agg(gp.project_key ORDER BY gp.project_key)::text FROM troubleshooting_guide_projects gp WHERE gp.guide_id=g.id),'[]')::text AS project_keys_json
+FROM guide_counts g
+JOIN troubleshooting_categories c ON c.key=g.category
+LEFT JOIN step_counts s ON s.guide_id=g.id
 WHERE ($1::text IS NULL
-       OR lower(b.title) LIKE lower($1::text)
-       OR lower(b.symptom) LIKE lower($1::text)
-       OR lower(b.root_cause) LIKE lower($1::text)
-       OR lower(b.error_code) LIKE lower($1::text)
-       OR lower(b.function_name) LIKE lower($1::text))
-  AND ($2::text IS NULL OR b.category = $2::text)
-  AND ($3::text IS NULL OR b.device_name = $3::text)
-  AND ($4::text IS NULL OR lower(b.error_code) = lower($4::text))
-ORDER BY taxonomy_severity.sort_order,
-         taxonomy_category.sort_order,
-         lower(b.title),
-         b.id
-LIMIT $6::bigint OFFSET $5::bigint
+ OR lower(g.title) LIKE lower($1::text)
+ OR lower(g.symptom) LIKE lower($1::text)
+ OR lower(g.root_cause) LIKE lower($1::text)
+ OR lower(g.function_name) LIKE lower($1::text))
+AND ($2::text IS NULL OR g.category=$2::text)
+AND ($3::text IS NULL OR g.device_name=$3::text)
+ORDER BY c.sort_order, lower(g.title), g.id
+LIMIT $5::bigint OFFSET $4::bigint
 `
 
 type ListTroubleshootingGuidesParams struct {
 	Search     sql.NullString
 	Category   sql.NullString
 	DeviceName sql.NullString
-	ErrorCode  sql.NullString
 	Offset     int64
 	Limit      int64
 }
 
 type ListTroubleshootingGuidesRow struct {
-	ID           int64
-	Title        string
-	Category     string
-	Severity     string
-	DeviceName   string
-	FunctionName string
-	ErrorCode    string
-	Symptom      string
-	RootCause    string
-	CreatedAt    string
-	UpdatedAt    string
-	StepCount    int64
-	RelatedCount int64
+	ID              int64
+	Title           string
+	Category        string
+	DeviceName      string
+	FunctionName    string
+	Symptom         string
+	RootCause       string
+	CreatedAt       string
+	UpdatedAt       string
+	TestLogNormal   string
+	Notes           string
+	TestLogDebug    string
+	RelatedCount    int64
+	StepCount       int64
+	ProjectKeysJson string
 }
 
-// related_count is pre-aggregated with window functions: guides sharing the same
-// non-empty lower(error_code) or lower(function_name), deduplicated by subtracting
-// the overlap, replaces a per-row correlated subquery that rescanned the table.
 func (q *Queries) ListTroubleshootingGuides(ctx context.Context, arg ListTroubleshootingGuidesParams) ([]ListTroubleshootingGuidesRow, error) {
 	rows, err := q.db.QueryContext(ctx, listTroubleshootingGuides,
 		arg.Search,
 		arg.Category,
 		arg.DeviceName,
-		arg.ErrorCode,
 		arg.Offset,
 		arg.Limit,
 	)
@@ -507,16 +674,18 @@ func (q *Queries) ListTroubleshootingGuides(ctx context.Context, arg ListTrouble
 			&i.ID,
 			&i.Title,
 			&i.Category,
-			&i.Severity,
 			&i.DeviceName,
 			&i.FunctionName,
-			&i.ErrorCode,
 			&i.Symptom,
 			&i.RootCause,
 			&i.CreatedAt,
 			&i.UpdatedAt,
-			&i.StepCount,
+			&i.TestLogNormal,
+			&i.Notes,
+			&i.TestLogDebug,
 			&i.RelatedCount,
+			&i.StepCount,
+			&i.ProjectKeysJson,
 		); err != nil {
 			return nil, err
 		}
@@ -532,10 +701,7 @@ func (q *Queries) ListTroubleshootingGuides(ctx context.Context, arg ListTrouble
 }
 
 const listTroubleshootingSteps = `-- name: ListTroubleshootingSteps :many
-SELECT id, guide_id, position, title, instruction, script_snippet, verification
-FROM troubleshooting_steps
-WHERE guide_id = $1
-ORDER BY position, id
+SELECT id, guide_id, position, title, instruction, script_snippet, verification FROM troubleshooting_steps WHERE guide_id=$1 ORDER BY position,id
 `
 
 func (q *Queries) ListTroubleshootingSteps(ctx context.Context, guideID int64) ([]TroubleshootingStep, error) {
@@ -570,42 +736,35 @@ func (q *Queries) ListTroubleshootingSteps(ctx context.Context, guideID int64) (
 }
 
 const updateTroubleshootingGuideMeta = `-- name: UpdateTroubleshootingGuideMeta :exec
-UPDATE troubleshooting_guides
-SET title = $1,
-    category = $2,
-    severity = $3,
-    device_name = $4,
-    function_name = $5,
-    error_code = $6,
-    symptom = $7,
-    root_cause = $8,
-    updated_at = $9
-WHERE id = $10
+UPDATE troubleshooting_guides SET title=$1, category=$2, device_name=$3, function_name=$4,
+symptom=$5, root_cause=$6, test_log_normal=$7, test_log_debug=$8, notes=$9, updated_at=$10 WHERE id=$11
 `
 
 type UpdateTroubleshootingGuideMetaParams struct {
-	Title        string
-	Category     string
-	Severity     string
-	DeviceName   string
-	FunctionName string
-	ErrorCode    string
-	Symptom      string
-	RootCause    string
-	UpdatedAt    string
-	ID           int64
+	Title         string
+	Category      string
+	DeviceName    string
+	FunctionName  string
+	Symptom       string
+	RootCause     string
+	TestLogNormal string
+	TestLogDebug  string
+	Notes         string
+	UpdatedAt     string
+	ID            int64
 }
 
 func (q *Queries) UpdateTroubleshootingGuideMeta(ctx context.Context, arg UpdateTroubleshootingGuideMetaParams) error {
 	_, err := q.db.ExecContext(ctx, updateTroubleshootingGuideMeta,
 		arg.Title,
 		arg.Category,
-		arg.Severity,
 		arg.DeviceName,
 		arg.FunctionName,
-		arg.ErrorCode,
 		arg.Symptom,
 		arg.RootCause,
+		arg.TestLogNormal,
+		arg.TestLogDebug,
+		arg.Notes,
 		arg.UpdatedAt,
 		arg.ID,
 	)

@@ -1,0 +1,100 @@
+import { page } from 'vitest/browser';
+import { describe, expect, it, vi } from 'vitest';
+import { render } from 'vitest-browser-svelte';
+import TroubleshootingDetail from '../../src/lib/components/TroubleshootingDetail.svelte';
+import type {
+	TroubleshootingGuideDetail,
+	TroubleshootingGuideListItem
+} from '../../src/lib/troubleshooting.ts';
+
+function guide(overrides: Partial<TroubleshootingGuideDetail> = {}): TroubleshootingGuideDetail {
+	return {
+		id: 7,
+		title: 'RX timeout',
+		category: 'connection',
+		project_keys: ['alpha'],
+		device_name: 'WIFI_TEST',
+		function_name: 'RX_VERIFY_PER',
+		symptom: 'RX check times out.',
+		root_cause: 'Prompt mismatch.',
+		test_log_normal: 'Normal log',
+		test_log_debug: 'Debug log',
+		notes: 'Check the fixture.',
+		steps: [
+			{
+				id: 1,
+				position: 1,
+				title: 'Inspect',
+				instruction: 'Inspect the prompt.',
+				script_snippet: '',
+				verification: ''
+			}
+		],
+		created_at: '2026-11-19T08:00:00Z',
+		updated_at: '2026-11-24T09:30:00Z',
+		...overrides
+	};
+}
+
+const alternateGuide: TroubleshootingGuideListItem = {
+	id: 8,
+	title: 'Alternate network cause',
+	category: 'connection',
+	project_keys: ['alpha'],
+	device_name: 'WIFI_TEST',
+	function_name: 'RX_VERIFY_PER',
+	symptom: 'The alternate receive path times out.',
+	root_cause: 'The retry window is too short.',
+	test_log_normal: '',
+	test_log_debug: '',
+	notes: '',
+	step_count: 2,
+	related_count: 1,
+	created_at: '2026-11-20T08:00:00Z',
+	updated_at: '2026-11-25T09:30:00Z'
+};
+
+function renderDetail(
+	value: TroubleshootingGuideDetail,
+	relatedGuides: TroubleshootingGuideListItem[] = [],
+	onSelectGuide: (id: number) => void = vi.fn()
+) {
+	render(TroubleshootingDetail, {
+		guide: value,
+		relatedGuides,
+		onSelectGuide,
+		onAddAlternate: vi.fn(),
+		onEdit: vi.fn(),
+		onExport: vi.fn(),
+		onDelete: vi.fn()
+	});
+	return onSelectGuide;
+}
+
+describe('TroubleshootingDetail', () => {
+	it('renders the current guide details and resolution steps', async () => {
+		renderDetail(guide());
+
+		await expect.element(page.getByRole('heading', { name: 'RX timeout' })).toBeVisible();
+		await expect.element(page.getByText('RX check times out.')).toBeVisible();
+		await expect.element(page.getByText('Prompt mismatch.')).toBeVisible();
+		await expect.element(page.getByText('Inspect the prompt.')).toBeVisible();
+	});
+
+	it('selects an alternate guide', async () => {
+		const onSelectGuide = vi.fn();
+		renderDetail(guide(), [alternateGuide], onSelectGuide);
+
+		await page.getByRole('button', { name: /Alternate network cause/ }).click();
+		expect(onSelectGuide).toHaveBeenCalledWith(8);
+	});
+
+	it('shows the debug log when no normal log is recorded', async () => {
+		renderDetail(guide({ test_log_normal: '', test_log_debug: 'Debug detail' }));
+		await expect.element(page.getByRole('radio', { name: 'Debug Log' })).toBeChecked();
+		await expect
+			.element(page.getByRole('region', { name: 'Test Log Indication' }))
+			.toMatchTextContent('Debug detail');
+		await expect.element(page.getByText('Check the fixture.')).toBeVisible();
+	});
+});

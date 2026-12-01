@@ -90,6 +90,32 @@ func TestTroubleshootingRegistryMigrationDefinition(t *testing.T) {
 	}
 }
 
+func TestFunctionOwnershipMigrationDefinition(t *testing.T) {
+	migrations, err := loadMigrationsFrom("postgres_migrations")
+	if err != nil {
+		t.Fatalf("loadPostgresMigrations: %v", err)
+	}
+	migration := findMigration(t, migrations, 15, "0015_function_ownership.sql")
+
+	for _, snippet := range []string{
+		"CREATE TABLE function_parameters",
+		"CREATE TABLE function_criteria",
+		"CREATE TABLE function_examples",
+		"CREATE TABLE catalog_review_items",
+		"ON DELETE CASCADE",
+		"CREATE OR REPLACE VIEW mcp_v1_parameter_links",
+		"CREATE OR REPLACE VIEW mcp_v1_examples",
+		"CREATE VIEW mcp_v2_function_parameters",
+	} {
+		if !strings.Contains(migration.SQL, snippet) {
+			t.Fatalf("0015_function_ownership.sql missing %q", snippet)
+		}
+	}
+	if strings.Contains(migration.SQL, "DROP TABLE") {
+		t.Fatalf("0015_function_ownership.sql must not drop tables")
+	}
+}
+
 func TestTroubleshootingSeedNewlineRepairMigration(t *testing.T) {
 	migrations, err := loadMigrationsFrom("postgres_migrations")
 	if err != nil {

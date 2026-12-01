@@ -47,9 +47,9 @@ func TestSequenceEmitQueryBudget(t *testing.T) {
 	for request := 1; request <= 2; request++ {
 		expectedText := wantText
 		if request == 2 {
-			if resp, body := doJSON(t, app, "PUT", "/api/parameter-definitions/1",
-				`{"name":"FREQ","type":"int","allowed_values":"{20,30}","cardinality":"SINGLE"}`); resp.StatusCode != 200 {
-				t.Fatalf("update FREQ definition: %d (body: %s)", resp.StatusCode, body)
+			if resp, body := doJSON(t, app, "PUT", "/api/functions/1/parameters/1",
+				`{"name":"FREQ","type":"int","allowed_values":"{20,30}","cardinality":"SINGLE","required":true,"position":1}`); resp.StatusCode != 200 {
+				t.Fatalf("update FREQ parameter: %d (body: %s)", resp.StatusCode, body)
 			}
 			expectedText = `"text":"DLLTELNET|FN_A|FREQ=20|NULL|1000|NEXT|FAIL"`
 		}

@@ -60,21 +60,18 @@ func TestMCPReadinessIgnoresUnrelatedCatalogRows(t *testing.T) {
 	if _, err := d.Exec(`
 		INSERT INTO functions (source, interface, name, created_at, updated_at)
 		VALUES ('DLL', 'IOT', 'SCOPED_READINESS', '', '');
-		INSERT INTO parameter_links (function_source, function_name, name, device_name, required, created_at, updated_at)
-		VALUES ('DLL', 'SCOPED_READINESS', 'ANT', '', 0, '', ''),
-		       ('DLL', 'SCOPED_READINESS', 'ANT', 'KIT', 1, '', '');
-		INSERT INTO parameter_definitions (name, device_name, created_at, updated_at)
-		VALUES ('ANT', 'kit', '', '');
-		INSERT INTO criteria_links (function_source, function_name, name, device_name, created_at, updated_at)
-		VALUES ('DLL', 'SCOPED_READINESS', 'LIMIT', 'KIT', '', '');
-		INSERT INTO criteria_definitions (name, created_at, updated_at)
-		VALUES ('LIMIT', '', '');
-		INSERT INTO examples (function_source, function_name, device_name, script, created_at, updated_at)
-		VALUES ('DLL', 'SCOPED_READINESS', 'KIT', 'bad example', '', '');
+		INSERT INTO function_parameters (function_id, name, required, created_at, updated_at)
+		VALUES (` + id + `, 'ANT', 1, '', '');
+		INSERT INTO function_criteria (function_id, name, created_at, updated_at)
+		VALUES (` + id + `, 'LIMIT', '', '');
+		INSERT INTO function_examples (function_id, script, created_at, updated_at)
+		VALUES (` + id + `, 'bad example', '', '');
+		INSERT INTO function_parameters (function_id, name, created_at, updated_at)
+		SELECT id, 'OTHER_DEVICE', '', '' FROM functions WHERE interface = 'IOT';
 	`); err != nil {
 		t.Fatal(err)
 	}
-	path := "/api/functions/" + id + "/mcp-readiness?device=%20kit%20"
+	path := "/api/functions/" + id + "/mcp-readiness"
 	check := func() (string, int64) {
 		t.Helper()
 		before := counter.rows.Load()
@@ -86,10 +83,9 @@ func TestMCPReadinessIgnoresUnrelatedCatalogRows(t *testing.T) {
 	}
 	want, baseline := check()
 	for _, fragment := range []string{
-		`"device":"KIT"`,
-		`"name":"ANT","device_name":"KIT","required":true,"has_definition":true`,
-		`"name":"LIMIT","device_name":"KIT","required":false,"has_definition":true`,
-		`"code":"ambiguous_function_key"`,
+		`"device":"WIFI_TEST"`,
+		`"name":"ANT","device_name":"WIFI_TEST","required":true,"has_definition":true`,
+		`"name":"LIMIT","device_name":"WIFI_TEST","required":false,"has_definition":true`,
 		`"field":"examples.`,
 	} {
 		if !strings.Contains(want, fragment) {
@@ -101,14 +97,12 @@ func TestMCPReadinessIgnoresUnrelatedCatalogRows(t *testing.T) {
 		SELECT 'DLL', 'WIFI_TEST', 'UNRELATED_' || n, '', '' FROM generate_series(1, 200) AS n;
 		INSERT INTO functions (source, interface, name, created_at, updated_at)
 		VALUES ('BUILT-IN', 'WIFI_TEST', 'SCOPED_READINESS', '', '');
-		INSERT INTO parameter_links (function_source, function_name, name, created_at, updated_at)
-		VALUES ('DLL', 'UNRELATED_1', 'NOISE', '', ''), ('BUILT-IN', 'SCOPED_READINESS', 'NOISE', '', '');
-		INSERT INTO criteria_links (function_source, function_name, name, created_at, updated_at)
-		VALUES ('DLL', 'UNRELATED_1', 'NOISE', '', ''), ('BUILT-IN', 'SCOPED_READINESS', 'NOISE', '', '');
-		INSERT INTO parameter_definitions (name, created_at, updated_at) VALUES ('NOISE', '', '');
-		INSERT INTO criteria_definitions (name, created_at, updated_at) VALUES ('NOISE', '', '');
-		INSERT INTO examples (function_source, function_name, script, created_at, updated_at)
-		VALUES ('DLL', 'UNRELATED_1', 'bad example', '', ''), ('BUILT-IN', 'SCOPED_READINESS', 'bad example', '', '');
+		INSERT INTO function_parameters (function_id, name, created_at, updated_at)
+		SELECT id, 'NOISE', '', '' FROM functions WHERE name IN ('UNRELATED_1', 'SCOPED_READINESS') AND id <> ` + id + `;
+		INSERT INTO function_criteria (function_id, name, created_at, updated_at)
+		SELECT id, 'NOISE', '', '' FROM functions WHERE name IN ('UNRELATED_1', 'SCOPED_READINESS') AND id <> ` + id + `;
+		INSERT INTO function_examples (function_id, script, created_at, updated_at)
+		SELECT id, 'bad example', '', '' FROM functions WHERE name IN ('UNRELATED_1', 'SCOPED_READINESS') AND id <> ` + id + `;
 	`); err != nil {
 		t.Fatal(err)
 	}
@@ -193,8 +187,8 @@ func TestMCPReadinessUsesSeededGrammar(t *testing.T) {
 	}
 
 	// An unaudited key blocks composition until its mapping is audited.
-	link := `{"definition":{"name":"MYSTERY","type":"int","value_pattern":"<v>"}}`
-	if resp, out := postJSON(t, app, "/api/functions/"+id+"/parameter-links", link); resp.StatusCode != 201 {
+	field := `{"name":"MYSTERY","type":"int","value_pattern":"<v>"}`
+	if resp, out := postJSON(t, app, "/api/functions/"+id+"/parameters", field); resp.StatusCode != 201 {
 		t.Fatalf("attach: %d %s", resp.StatusCode, out)
 	}
 	r = readiness(t, app, id)
@@ -260,28 +254,24 @@ func TestDeviceRenameCarriesGrammarAndKeyAudits(t *testing.T) {
 	}
 }
 
-func TestMCPReadinessWarnsAboutExamplesAndAmbiguousKeys(t *testing.T) {
+func TestMCPReadinessWarnsAboutExamples(t *testing.T) {
 	app, _ := newDictionaryTestApp(t)
 
 	id := createFunctionID(t, app, `{"source":"BUILT-IN","interface":"SSH","name":"OPEN","convention":1}`)
-	example := `{"function_source":"BUILT-IN","function_name":"OPEN","script":"SSH|OPEN|host"}`
-	resp, out := postJSON(t, app, "/api/examples", example)
+	resp, out := postJSON(t, app, "/api/functions/"+id+"/examples", `{"script":"SSH|OPEN|host"}`)
 	if resp.StatusCode != 201 || !strings.Contains(out, `"code":"field_count"`) {
 		t.Fatalf("example save should succeed with a field_count warning: %d %s", resp.StatusCode, out)
 	}
-	good := `{"function_source":"BUILT-IN","function_name":"OPEN","script":"SSH|OPEN|host|NULL|5"}`
-	if resp, out := postJSON(t, app, "/api/examples", good); resp.StatusCode != 201 || strings.Contains(out, "script_issues") {
+	if resp, out := postJSON(t, app, "/api/functions/"+id+"/examples", `{"script":"SSH|OPEN|host|NULL|5"}`); resp.StatusCode != 201 || !strings.Contains(out, `"script_issues":[]`) {
 		t.Fatalf("valid example flagged: %d %s", resp.StatusCode, out)
 	}
 
+	// A same-named Function on another Device no longer makes the key
+	// ambiguous: owned rows belong to exactly one Function.
 	createFunctionID(t, app, `{"source":"BUILT-IN","interface":"TELNET","name":"OPEN","convention":1}`)
 	r := readiness(t, app, id)
-	codes := map[string]bool{}
-	for _, w := range r.Warnings {
-		codes[w.Code] = true
-	}
-	if !codes["field_count"] || !codes["ambiguous_function_key"] {
-		t.Fatalf("expected example and ambiguity warnings, got %+v", r.Warnings)
+	if len(r.Warnings) != 1 || r.Warnings[0].Code != "field_count" {
+		t.Fatalf("expected one example warning, got %+v", r.Warnings)
 	}
 
 	resp, out = doRequest(t, app, "GET", "/api/mcp-readiness")
@@ -290,28 +280,38 @@ func TestMCPReadinessWarnsAboutExamplesAndAmbiguousKeys(t *testing.T) {
 	}
 }
 
-func TestMCPViewsInferInterfaceOnlyWhenUnambiguous(t *testing.T) {
+func TestMCPViewsReportOwningInterface(t *testing.T) {
 	app, d := newDictionaryTestApp(t)
 
-	a := createFunctionID(t, app, `{"source":"DLL","interface":"WIFI_TEST","name":"ONLY","convention":2}`)
-	postJSON(t, app, "/api/functions/"+a+"/parameter-links", `{"definition":{"name":"ANT","type":"int","value_pattern":"<a>"}}`)
-	b := createFunctionID(t, app, `{"source":"DLL","interface":"WIFI_TEST","name":"TWIN","convention":2}`)
-	createFunctionID(t, app, `{"source":"DLL","interface":"IOT","name":"TWIN","convention":2}`)
-	postJSON(t, app, "/api/functions/"+b+"/parameter-links", `{"name":"ANT"}`)
+	for _, fn := range []string{
+		`{"source":"DLL","interface":"WIFI_TEST","name":"ONLY","convention":2}`,
+		`{"source":"DLL","interface":"WIFI_TEST","name":"TWIN","convention":2}`,
+		`{"source":"DLL","interface":"IOT","name":"TWIN","convention":2}`,
+	} {
+		id := createFunctionID(t, app, fn)
+		if resp, out := postJSON(t, app, "/api/functions/"+id+"/parameters", `{"name":"ANT","type":"int","value_pattern":"<a>"}`); resp.StatusCode != 201 {
+			t.Fatalf("add parameter: %d %s", resp.StatusCode, out)
+		}
+	}
 
-	rows, err := d.Query(`SELECT function_name, function_interface FROM mcp_v1_parameter_links ORDER BY function_name`)
+	rows, err := d.Query(`SELECT function_name, function_interface FROM mcp_v1_parameter_links ORDER BY function_name, function_interface`)
 	if err != nil {
 		t.Fatalf("query view: %v", err)
 	}
 	defer rows.Close()
-	got := map[string]string{}
+	var got []string
 	for rows.Next() {
 		var name, iface string
-		rows.Scan(&name, &iface)
-		got[name] = iface
+		if err := rows.Scan(&name, &iface); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, name+"/"+iface)
 	}
-	if got["ONLY"] != "WIFI_TEST" || got["TWIN"] != "" {
-		t.Fatalf("inferred interfaces wrong: %v", got)
+	if err := rows.Err(); err != nil {
+		t.Fatalf("iterate view rows: %v", err)
+	}
+	if want := "ONLY/WIFI_TEST,TWIN/IOT,TWIN/WIFI_TEST"; strings.Join(got, ",") != want {
+		t.Fatalf("view interfaces = %v, want %s", got, want)
 	}
 	var encoding string
 	if err := d.QueryRow(`SELECT grammar_encoding FROM mcp_v1_functions WHERE name = 'ONLY'`).Scan(&encoding); err != nil || encoding != "" {
@@ -321,6 +321,7 @@ func TestMCPViewsInferInterfaceOnlyWhenUnambiguous(t *testing.T) {
 
 func TestDefinitionValuePatternAndConstraintRules(t *testing.T) {
 	app, _ := newDictionaryTestApp(t)
+	id := createFunctionID(t, app, `{"source":"DLL","interface":"WIFI_TEST","name":"RULES"}`)
 	for _, tc := range []struct {
 		body   string
 		status int
@@ -334,7 +335,7 @@ func TestDefinitionValuePatternAndConstraintRules(t *testing.T) {
 		{`{"name":"F","type":"string","allowed_values":"[A-Z0-9]","default_value":"AB1"}`, 201, ""},
 		{`{"name":"G","type":"string","allowed_values":"{}"}`, 201, ""},
 	} {
-		resp, out := postJSON(t, app, "/api/parameter-definitions", tc.body)
+		resp, out := postJSON(t, app, "/api/functions/"+id+"/parameters", tc.body)
 		if resp.StatusCode != tc.status || (tc.field != "" && !strings.Contains(out, `"`+tc.field+`"`)) {
 			t.Fatalf("%s: %d %s", tc.body, resp.StatusCode, out)
 		}

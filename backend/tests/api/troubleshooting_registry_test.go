@@ -52,7 +52,7 @@ func TestTroubleshootingRegistryValidationAndKeyGeneration(t *testing.T) {
 		{name: "blank category", path: "/api/troubleshooting/categories", payload: `{"label":"   "}`, field: "label"},
 		{name: "too long category", path: "/api/troubleshooting/categories", payload: fmt.Sprintf(`{"label":%q}`, strings.Repeat("x", 65)), field: "label"},
 		{name: "duplicate category", path: "/api/troubleshooting/categories", payload: `{"label":"dut connection & setup"}`, field: "label"},
-		{name: "invalid severity tone", path: "/api/troubleshooting/severities", payload: `{"label":"High Risk","tone":"urgent"}`, field: "tone"},
+		{name: "blank project", path: "/api/troubleshooting/projects", payload: `{"label":"   "}`, field: "label"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			resp, body := postJSON(t, app, tc.path, tc.payload)
@@ -70,12 +70,12 @@ func TestTroubleshootingRegistryValidationAndKeyGeneration(t *testing.T) {
 		t.Fatalf("create with optional description: %d (%s)", resp.StatusCode, emptyDescriptionBody)
 	}
 
-	resp, defaultToneBody := postJSON(t, app, "/api/troubleshooting/severities", `{"label":"Default Tone Severity"}`)
+	resp, defaultProjectBody := postJSON(t, app, "/api/troubleshooting/projects", `{"label":"Default Project"}`)
 	if resp.StatusCode != 201 {
-		t.Fatalf("create severity with default tone: %d (%s)", resp.StatusCode, defaultToneBody)
+		t.Fatalf("create project: %d (%s)", resp.StatusCode, defaultProjectBody)
 	}
-	if !strings.Contains(defaultToneBody, `"tone":"outline"`) {
-		t.Fatalf("new severity tone = %s, want outline", defaultToneBody)
+	if !strings.Contains(defaultProjectBody, `"key":"default-project"`) {
+		t.Fatalf("project key missing: %s", defaultProjectBody)
 	}
 
 	resp, firstBody := postJSON(t, app, "/api/troubleshooting/categories", `{"label":"Foo Bar"}`)
@@ -93,7 +93,7 @@ func TestTroubleshootingRegistryValidationAndKeyGeneration(t *testing.T) {
 	for _, tc := range []struct{ path, payload string }{
 		{path: "/api/troubleshooting/categories/foo-bar", payload: `{"label":"Foo Bar","sort_order":-1}`},
 		{path: "/api/troubleshooting/categories/foo-bar", payload: `{"label":"Foo Bar","sort_order":0}`},
-		{path: "/api/troubleshooting/severities/critical", payload: `{"sort_order":0}`},
+		{path: "/api/troubleshooting/projects/default-project", payload: `{"sort_order":0}`},
 	} {
 		resp, body := doJSON(t, app, "PUT", tc.path, tc.payload)
 		if resp.StatusCode != 422 || !strings.Contains(body, `"sort_order"`) {
@@ -121,23 +121,28 @@ func TestTroubleshootingRegistryListIncludesCountsAndStableUpdates(t *testing.T)
 		}
 	}
 
-	resp, severityBody := doRequest(t, app, "GET", "/api/troubleshooting/severities")
+	resp, projectBody := postJSON(t, app, "/api/troubleshooting/projects", `{"label":"API Project"}`)
+	if resp.StatusCode != 201 {
+		t.Fatalf("create project: %d (%s)", resp.StatusCode, projectBody)
+	}
+	resp, guideBody := postJSON(t, app, "/api/troubleshooting", `{"title":"Assigned guide","category":"connection","project_keys":["api-project"],"symptom":"Failure","steps":[{"title":"Check","instruction":"Inspect"}]}`)
+	if resp.StatusCode != 201 {
+		t.Fatalf("create assigned guide: %d (%s)", resp.StatusCode, guideBody)
+	}
+	resp, projectBody = doRequest(t, app, "GET", "/api/troubleshooting/projects")
 	if resp.StatusCode != 200 {
-		t.Fatalf("list severities: %d (%s)", resp.StatusCode, severityBody)
+		t.Fatalf("list projects: %d (%s)", resp.StatusCode, projectBody)
 	}
-	severities := registryItems(t, severityBody)
-	if critical := registryItemByKey(t, severities, "critical"); critical.GuideCount == nil || *critical.GuideCount != 4 {
-		t.Fatalf("critical guide_count should be 4 seeded guides: %s", severityBody)
-	}
-	if high := registryItemByKey(t, severities, "high"); high.GuideCount == nil || *high.GuideCount != 0 {
-		t.Fatalf("high guide_count should be present and equal 0: %s", severityBody)
+	projects := registryItems(t, projectBody)
+	if project := registryItemByKey(t, projects, "api-project"); project.GuideCount == nil || *project.GuideCount != 1 {
+		t.Fatalf("project guide_count should be 1: %s", projectBody)
 	}
 
-	resp, updatedBody := doJSON(t, app, "PUT", "/api/troubleshooting/severities/critical", `{"label":"Critical Priority","description":"Updated","sort_order":1,"tone":"destructive","key":"renamed","built_in":false}`)
+	resp, updatedBody := doJSON(t, app, "PUT", "/api/troubleshooting/projects/api-project", `{"label":"Renamed Project","sort_order":1,"key":"renamed","built_in":true}`)
 	if resp.StatusCode != 200 {
-		t.Fatalf("update severity: %d (%s)", resp.StatusCode, updatedBody)
+		t.Fatalf("update project: %d (%s)", resp.StatusCode, updatedBody)
 	}
-	if !strings.Contains(updatedBody, `"key":"critical"`) || !strings.Contains(updatedBody, `"built_in":true`) {
+	if !strings.Contains(updatedBody, `"key":"api-project"`) || !strings.Contains(updatedBody, `"built_in":false`) {
 		t.Fatalf("update changed stable fields: %s", updatedBody)
 	}
 }
@@ -148,13 +153,13 @@ func TestTroubleshootingRegistryDeleteValidationAndAtomicReassignment(t *testing
 	if resp.StatusCode != 201 {
 		t.Fatalf("create category: %d (%s)", resp.StatusCode, categoryBody)
 	}
-	resp, severityBody := postJSON(t, app, "/api/troubleshooting/severities", `{"label":"API Fixture Severity","tone":"warn"}`)
+	resp, projectBody := postJSON(t, app, "/api/troubleshooting/projects", `{"label":"API Fixture Project"}`)
 	if resp.StatusCode != 201 {
-		t.Fatalf("create severity: %d (%s)", resp.StatusCode, severityBody)
+		t.Fatalf("create project: %d (%s)", resp.StatusCode, projectBody)
 	}
 
 	guide := `{
-		"title":"Registry Transaction Fixture","category":"api-fixture-category","severity":"api-fixture-severity",
+		"title":"Registry Transaction Fixture","category":"api-fixture-category","project_keys":["api-fixture-project"],
 		"device_name":"WIFI_TEST","symptom":"Fixture symptom","steps":[{"title":"Inspect","instruction":"Inspect it"}]
 	}`
 	resp, guideBody := postJSON(t, app, "/api/troubleshooting", guide)
@@ -172,7 +177,7 @@ func TestTroubleshootingRegistryDeleteValidationAndAtomicReassignment(t *testing
 		{path: "/api/troubleshooting/categories/connection?reassign_to=measurement", field: "key"},
 		{path: "/api/troubleshooting/categories/api-fixture-category", field: "reassign_to"},
 		{path: "/api/troubleshooting/categories/api-fixture-category?reassign_to=api-fixture-category", field: "reassign_to"},
-		{path: "/api/troubleshooting/categories/api-fixture-category?reassign_to=critical", field: "reassign_to"},
+		{path: "/api/troubleshooting/categories/api-fixture-category?reassign_to=api-fixture-project", field: "reassign_to"},
 		{path: "/api/troubleshooting/categories/api-fixture-category?reassign_to=missing", field: "reassign_to"},
 	} {
 		resp, body := doRequest(t, app, "DELETE", tc.path)
@@ -190,30 +195,38 @@ func TestTroubleshootingRegistryDeleteValidationAndAtomicReassignment(t *testing
 		t.Fatalf("guide category not reassigned: %d (%s)", resp.StatusCode, body)
 	}
 
+	resp, body = postJSON(t, app, "/api/troubleshooting/categories", `{"label":"Rollback Category"}`)
+	if resp.StatusCode != 201 {
+		t.Fatalf("create rollback category: %d (%s)", resp.StatusCode, body)
+	}
+	resp, body = doJSON(t, app, "PUT", fmt.Sprintf("/api/troubleshooting/%d", createdGuide.ID), `{"title":"Registry Transaction Fixture","category":"rollback-category","project_keys":["api-fixture-project"],"device_name":"WIFI_TEST","symptom":"Fixture symptom","steps":[{"title":"Inspect","instruction":"Inspect it"}]}`)
+	if resp.StatusCode != 200 {
+		t.Fatalf("assign rollback category: %d (%s)", resp.StatusCode, body)
+	}
 	if _, err := d.Exec(`CREATE FUNCTION fail_troubleshooting_reassignment() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-  IF OLD.severity = 'api-fixture-severity' THEN RAISE EXCEPTION 'forced reassignment failure'; END IF;
+  IF OLD.category = 'rollback-category' THEN RAISE EXCEPTION 'forced reassignment failure'; END IF;
   RETURN NEW;
 END
 $$`); err != nil {
 		t.Fatalf("create rollback trigger function: %v", err)
 	}
 	if _, err := d.Exec(`CREATE TRIGGER fail_troubleshooting_reassignment_trigger
-BEFORE UPDATE OF severity ON troubleshooting_guides
+BEFORE UPDATE OF category ON troubleshooting_guides
 FOR EACH ROW EXECUTE FUNCTION fail_troubleshooting_reassignment()`); err != nil {
 		t.Fatalf("create rollback trigger: %v", err)
 	}
-	resp, body = doRequest(t, app, "DELETE", "/api/troubleshooting/severities/api-fixture-severity?reassign_to=warning")
+	resp, body = doRequest(t, app, "DELETE", "/api/troubleshooting/categories/rollback-category?reassign_to=measurement")
 	if resp.StatusCode != 500 {
 		t.Fatalf("forced reassignment failure: %d (%s)", resp.StatusCode, body)
 	}
-	resp, severityList := doRequest(t, app, "GET", "/api/troubleshooting/severities")
+	resp, categoryList := doRequest(t, app, "GET", "/api/troubleshooting/categories")
 	if resp.StatusCode != 200 {
-		t.Fatalf("list severities after rollback: %d (%s)", resp.StatusCode, severityList)
+		t.Fatalf("list categories after rollback: %d (%s)", resp.StatusCode, categoryList)
 	}
-	_ = registryItemByKey(t, registryItems(t, severityList), "api-fixture-severity")
+	_ = registryItemByKey(t, registryItems(t, categoryList), "rollback-category")
 	resp, body = doRequest(t, app, "GET", fmt.Sprintf("/api/troubleshooting/%d", createdGuide.ID))
-	if resp.StatusCode != 200 || !strings.Contains(body, `"severity":"api-fixture-severity"`) {
+	if resp.StatusCode != 200 || !strings.Contains(body, `"category":"rollback-category"`) || !strings.Contains(body, `"project_keys":["api-fixture-project"]`) {
 		t.Fatalf("guide changed after rollback: %d (%s)", resp.StatusCode, body)
 	}
 }
@@ -312,16 +325,16 @@ func TestTroubleshootingRegistryConcurrentSlugAllocation(t *testing.T) {
 func TestTroubleshootingGuideRegistryValidationPrecedesWrites(t *testing.T) {
 	app, _ := newLinksTestApp(t)
 	resp, body := postJSON(t, app, "/api/troubleshooting", `{
-		"title":"Unknown Registry Keys","category":"not-a-category","severity":"not-a-severity",
+		"title":"Unknown Registry Keys","category":"not-a-category","project_keys":["not-a-project"],
 		"device_name":"WIFI_TEST","symptom":"symptom",
 		"steps":[{"title":"Check","instruction":"Check it"}]
 	}`)
-	if resp.StatusCode != 400 || !strings.Contains(body, `"category"`) || !strings.Contains(body, `"severity"`) {
+	if resp.StatusCode != 400 || !strings.Contains(body, `"category"`) || !strings.Contains(body, `"project_keys"`) {
 		t.Fatalf("unknown registry validation: %d (%s)", resp.StatusCode, body)
 	}
 
 	resp, body = postJSON(t, app, "/api/troubleshooting", `{
-		"title":"Registry Preservation","category":"connection","severity":"critical",
+		"title":"Registry Preservation","category":"connection","project_keys":[],
 		"device_name":"WIFI_TEST","symptom":"known symptom",
 		"steps":[{"title":"Original Step","instruction":"Keep this step"}]
 	}`)
@@ -335,7 +348,7 @@ func TestTroubleshootingGuideRegistryValidationPrecedesWrites(t *testing.T) {
 		t.Fatalf("decode created guide: %v (%s)", err, body)
 	}
 	resp, body = doJSON(t, app, "PUT", fmt.Sprintf("/api/troubleshooting/%d", created.ID), `{
-		"title":"Should Not Persist","category":"not-a-category","severity":"not-a-severity",
+		"title":"Should Not Persist","category":"not-a-category","project_keys":["not-a-project"],
 		"device_name":"WIFI_TEST","symptom":"new symptom",
 		"steps":[{"title":"Replacement Step","instruction":"Do not write this"}]
 	}`)

@@ -300,3 +300,79 @@ func TestParseWorkbookNormalizations(t *testing.T) {
 		t.Fatalf("criteria link device not normalized: %+v", wb.CriteriaLinks)
 	}
 }
+
+var extendedLinkHeader = []string{"name", "function_source", "device_name", "function_name", "source_file", "position", "required",
+	"function_interface", "description", "type", "unit", "default_value", "allowed_values", "cardinality", "value_pattern"}
+
+func TestParseExtendedColumns(t *testing.T) {
+	wb, err := importer.ParseWorkbook(writeAndOpen(t, map[string][][]string{
+		"function_main":  {{"source", "interface", "name"}, {"BUILT-IN", "RS232", "OPEN"}},
+		"parameter_main": {{"name", "device_name"}},
+		"criteria_main":  {{"name", "device_name"}},
+		"function_parameter": {
+			extendedLinkHeader,
+			{"BAUD", "BUILT-IN", "RS232", "OPEN", "a.ini", "1", "TRUE", " rs232 ", "baud rate", "int", "bps", "9600", "{9600,115200}", "SINGLE", `\d+`},
+			{"GHOST", "DLL", "IOT", "ABSENT", "", "", "FALSE", "", "legacy", "string", "", "", "", "SINGLE", ""},
+		},
+		"function_criteria": {
+			{"name", "function_source", "device_name", "function_name", "function_interface"},
+			{"POWER", "BUILT-IN", "RS232", "OPEN", "RS232"},
+		},
+		"example": {
+			{"function_source", "device_name", "function_name", "script", "meaning", "function_interface"},
+			{"BUILT-IN", "RS232", "OPEN", "OPEN|x", "opens", "rs232"},
+		},
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !wb.Extended {
+		t.Fatal("workbook with function_interface must be extended")
+	}
+	if len(wb.ParameterLinks) != 2 {
+		t.Fatalf("parameter links = %+v", wb.ParameterLinks)
+	}
+	baud := wb.ParameterLinks[0]
+	want := importer.DefinitionRow{Name: "BAUD", DeviceName: "RS232", Description: "baud rate", Type: "int", Unit: "bps",
+		DefaultValue: "9600", AllowedValues: "{9600,115200}", Cardinality: "SINGLE", ValuePattern: `\d+`}
+	if baud.FunctionInterface != "RS232" || baud.Inline == nil || *baud.Inline != want {
+		t.Fatalf("extended row = %+v inline %+v", baud, baud.Inline)
+	}
+	ghost := wb.ParameterLinks[1]
+	if ghost.FunctionInterface != "" || ghost.Inline == nil || ghost.Inline.Description != "legacy" {
+		t.Fatalf("row without function_interface = %+v inline %+v", ghost, ghost.Inline)
+	}
+	// function_criteria has no type header: no inline values.
+	if len(wb.CriteriaLinks) != 1 || wb.CriteriaLinks[0].FunctionInterface != "RS232" || wb.CriteriaLinks[0].Inline != nil {
+		t.Fatalf("criteria links = %+v", wb.CriteriaLinks)
+	}
+	if len(wb.Examples) != 1 || wb.Examples[0].FunctionInterface != "RS232" {
+		t.Fatalf("examples = %+v", wb.Examples)
+	}
+	var normalized int
+	for _, n := range wb.Normalizations {
+		if n.Column == "function_interface" && n.Rule == "device-scope-uppercase" {
+			normalized++
+		}
+	}
+	if normalized != 2 {
+		t.Fatalf("function_interface normalizations = %+v", wb.Normalizations)
+	}
+}
+
+func TestParseLegacyWorkbookHasNoInline(t *testing.T) {
+	wb := buildSyntheticWorkbook(t)
+	if wb.Extended {
+		t.Fatal("legacy workbook reported as extended")
+	}
+	for _, l := range append(append([]importer.LinkRow{}, wb.ParameterLinks...), wb.CriteriaLinks...) {
+		if l.Inline != nil || l.FunctionInterface != "" {
+			t.Fatalf("legacy link carries extended values: %+v", l)
+		}
+	}
+	for _, e := range wb.Examples {
+		if e.FunctionInterface != "" {
+			t.Fatalf("legacy example carries function_interface: %+v", e)
+		}
+	}
+}

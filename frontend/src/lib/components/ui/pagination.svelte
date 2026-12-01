@@ -75,9 +75,9 @@
 				/>
 			</span>
 			<span class="sr-only">Page {currentPage} of {totalPages}</span>
-			<span class="shrink-0 whitespace-nowrap tabular-nums" aria-hidden="true"
-				>{currentPage} / {totalPages}</span
-			>
+			<span class="shrink-0 whitespace-nowrap tabular-nums" aria-hidden="true">
+				{currentPage} / {totalPages}
+			</span>
 			<Pagination.PrevButton class={railBtnBase} disabled={page <= 1} aria-label="Previous page">
 				<ChevronLeft size={16} aria-hidden="true" />
 			</Pagination.PrevButton>

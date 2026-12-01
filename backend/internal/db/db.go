@@ -51,6 +51,15 @@ func MigratePostgres(database *sql.DB) error {
 	return migratePostgres(database, 0)
 }
 
+// MigrateThrough applies PostgreSQL migrations up to and including version.
+// It exists so tests can seed data at an older schema before migrating on.
+func MigrateThrough(database *sql.DB, version int) error {
+	if version <= 0 {
+		return fmt.Errorf("migration version must be positive, got %d", version)
+	}
+	return migratePostgres(database, version)
+}
+
 func migratePostgres(database *sql.DB, throughVersion int) error {
 	migrations, err := loadMigrationsFrom("postgres_migrations")
 	if err != nil {
@@ -92,6 +101,11 @@ func migratePostgres(database *sql.DB, throughVersion int) error {
 		}
 		if _, err := transaction.Exec(migration.SQL); err != nil {
 			return fmt.Errorf("apply PostgreSQL migration %d: %w", migration.Version, err)
+		}
+		if step := goSteps[migration.Version]; step != nil {
+			if err := step(context.Background(), transaction); err != nil {
+				return fmt.Errorf("apply PostgreSQL migration %d go step: %w", migration.Version, err)
+			}
 		}
 		if _, err := transaction.Exec(
 			`INSERT INTO schema_migrations (version, name, applied_at) VALUES ($1, $2, $3)`,

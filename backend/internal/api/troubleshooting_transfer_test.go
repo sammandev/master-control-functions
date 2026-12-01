@@ -22,11 +22,11 @@ func (transferTestLookups) GetTroubleshootingCategory(_ context.Context, key str
 	return store.TroubleshootingCategory{}, nil
 }
 
-func (transferTestLookups) GetTroubleshootingSeverity(_ context.Context, key string) (store.TroubleshootingSeverity, error) {
-	if key != "high" {
-		return store.TroubleshootingSeverity{}, sql.ErrNoRows
+func (transferTestLookups) GetTroubleshootingProject(_ context.Context, key string) (store.TroubleshootingProject, error) {
+	if key != "alpha" {
+		return store.TroubleshootingProject{}, sql.ErrNoRows
 	}
-	return store.TroubleshootingSeverity{}, nil
+	return store.TroubleshootingProject{}, nil
 }
 
 func (transferTestLookups) GetTroubleshootingGuide(_ context.Context, id int64) (store.TroubleshootingGuide, error) {
@@ -37,8 +37,8 @@ func (transferTestLookups) GetTroubleshootingGuide(_ context.Context, id int64) 
 }
 
 func TestTroubleshootingTransferPreview(t *testing.T) {
-	guide := `"title":"Cable","category":"connection","severity":"high","symptom":"- first\n- second","steps":[{"title":"Check","instruction":"  Check cable\n\n  Reconnect  "}]`
-	doc, err := parseTroubleshootingTransfer(strings.NewReader(`{"guides":[{`+guide+`},{"id":42,`+guide+`},{"id":99,"category":"bad","severity":"bad","steps":[{}]},{}]}`), "json")
+	guide := `"title":"Cable","category":"connection","project_keys":["alpha"],"symptom":"- first\n- second","steps":[{"title":"Check","instruction":"  Check cable\n\n  Reconnect  "}]`
+	doc, err := parseTroubleshootingTransfer(strings.NewReader(`{"guides":[{`+guide+`},{"id":42,`+guide+`},{"id":99,"category":"bad","project_keys":["bad"],"steps":[{}]},{}]}`), "json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +50,7 @@ func TestTroubleshootingTransferPreview(t *testing.T) {
 		t.Fatalf("bad preview: %+v", preview)
 	}
 	reasons := strings.Join(preview.Rows[2].Reasons, " ")
-	for _, want := range []string{"unknown category", "unknown severity", "id not found", "title is required", "instruction is required"} {
+	for _, want := range []string{"unknown category", "unknown project key", "id not found", "title is required", "instruction is required"} {
 		if !strings.Contains(reasons, want) {
 			t.Errorf("missing %q in %q", want, reasons)
 		}

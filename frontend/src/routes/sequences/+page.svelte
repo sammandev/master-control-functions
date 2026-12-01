@@ -118,9 +118,9 @@
 
 {#if loadError}
 	<div class="banner-error" role="alert">
-		{loadError}<Button variant="outline" onclick={() => load()}
-			><RefreshCw size={16} /> Retry sequences</Button
-		>
+		{loadError}<Button variant="outline" onclick={() => load()}>
+			<RefreshCw size={16} /> Retry sequences
+		</Button>
 	</div>
 {/if}
 
@@ -164,8 +164,10 @@
 					<TableCell>
 						<a
 							class="text-primary hover:underline"
-							href={resolve('/sequences/[id]', { id: String(s.id) })}>{s.name}</a
+							href={resolve('/sequences/[id]', { id: String(s.id) })}
 						>
+							{s.name}
+						</a>
 					</TableCell>
 					<TableCell>{s.description || 'Not set'}</TableCell>
 					<TableCell>{s.step_count}</TableCell>

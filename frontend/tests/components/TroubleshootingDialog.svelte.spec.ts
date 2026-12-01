@@ -13,7 +13,7 @@ const categories = [
 		guide_count: 1
 	}
 ];
-const severities = [
+const projects = [
 	{
 		key: 'critical',
 		label: 'Critical',
@@ -31,7 +31,7 @@ async function renderDialog() {
 		mode: 'create',
 		initialGuide: null,
 		categories,
-		severities,
+		projects,
 		deviceSummaries: [
 			{ device_name: 'WIFI_TEST', functions: 0, parameters: 0, criteria: 0, examples: 0 }
 		],
@@ -54,11 +54,10 @@ describe('TroubleshootingDialog accessibility', () => {
 		);
 		expect(labels).toEqual([
 			'Solution / Manifestation Title *',
-			'Error Code / Problem Tag',
 			'Device / Interface Scope',
 			'Related Function Name',
 			'Testing Stage / Category',
-			'Severity'
+			'Critical'
 		]);
 	});
 
@@ -70,6 +69,10 @@ describe('TroubleshootingDialog accessibility', () => {
 		await renderDialog();
 		await page.getByRole('textbox', { name: /Solution \/ Manifestation Title/ }).fill('Title');
 		await page.getByRole('textbox', { name: /Action Headline/ }).fill('Action');
+		await page.getByRole('checkbox', { name: 'Critical' }).click();
+		await page.getByRole('textbox', { name: 'Normal Log' }).fill('Normal log');
+		await page.getByRole('textbox', { name: 'Debug Log' }).fill('Debug log');
+		await page.getByRole('textbox', { name: 'Notes' }).fill('Notes');
 		const symptom = page.getByRole('textbox', { name: /Observed Symptom/ });
 		await symptom.click();
 		await userEvent.keyboard('1. Inspect logs{Enter}');
@@ -86,6 +89,10 @@ describe('TroubleshootingDialog accessibility', () => {
 		await page.getByRole('button', { name: 'Create Guide' }).click();
 		await expect.poll(() => fetchMock.mock.calls.length).toBe(1);
 		expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).toMatchObject({
+			project_keys: ['critical'],
+			test_log_normal: 'Normal log',
+			test_log_debug: 'Debug log',
+			notes: 'Notes',
 			symptom: '1. Inspect logs',
 			root_cause: '- Check configuration',
 			steps: [{ instruction: 'Retry', verification: 'Confirm the result', script_snippet: snippet }]
@@ -125,7 +132,7 @@ describe('TroubleshootingDialog accessibility', () => {
 						fields: {
 							title: 'Title server error',
 							category: 'Category server error',
-							severity: 'Severity server error',
+							project_keys: 'Project server error',
 							device_name: 'Device server error',
 							symptom: 'Symptom server error',
 							'steps.0.title': 'Step title server error',
@@ -158,7 +165,7 @@ describe('TroubleshootingDialog accessibility', () => {
 		const expectations = [
 			[page.getByRole('textbox', { name: /Solution \/ Manifestation Title/ }), 'guide-title-error'],
 			[page.getByRole('button', { name: /^Category:/ }), 'guide-category-error'],
-			[page.getByRole('button', { name: /^Severity:/ }), 'guide-severity-error'],
+			[page.getByRole('checkbox', { name: 'Critical' }), 'guide-projects-error'],
 			[page.getByRole('button', { name: /^Device \/ Interface Scope:/ }), 'guide-device-error'],
 			[page.getByRole('textbox', { name: /Observed Symptom/ }), 'guide-symptom-error'],
 			[page.getByRole('textbox', { name: /Action Headline/ }), 'step-title-error-0'],

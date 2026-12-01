@@ -37,28 +37,32 @@
 				{#if !standalone}<p class="ownership">
 						Function reference / {fn.interface || 'GLOBAL'}
 					</p>{/if}
-				{#if heading}{@render heading()}{:else}<svelte:element this={standalone ? 'h1' : 'h2'}
-						>{fn.name}</svelte:element
-					>{/if}
+				{#if heading}{@render heading()}{:else}<svelte:element this={standalone ? 'h1' : 'h2'}>
+						{fn.name}
+					</svelte:element>{/if}
 				<div class="identity">
-					<Badge>{fn.source}</Badge><Badge class="max-w-full break-all whitespace-normal"
-						>{fn.interface || 'GLOBAL'}</Badge
-					>
+					<Badge>{fn.source}</Badge><Badge class="max-w-full break-all whitespace-normal">
+						{fn.interface || 'GLOBAL'}
+					</Badge>
 				</div>
 			</div>
 			<div class="actions">
 				{#if onEdit}<Button
 						variant="outline"
 						aria-label="Edit function"
-						onclick={() => onEdit?.(fn)}><Pencil data-icon="inline-start" /> Edit</Button
-					>{/if}
+						onclick={() => onEdit?.(fn)}
+					>
+						<Pencil data-icon="inline-start" /> Edit
+					</Button>{/if}
 				{#if onDelete}<Button
 						variant="outline"
 						size="icon"
 						aria-label="Delete function"
 						title="Delete function"
-						onclick={() => onDelete?.(fn)}><Trash2 size={16} /></Button
-					>{/if}
+						onclick={() => onDelete?.(fn)}
+					>
+						<Trash2 size={16} />
+					</Button>{/if}
 				<Button onclick={() => (composeOpen = true)}><Code size={16} /> Compose script</Button>
 			</div>
 		</div>
@@ -88,54 +92,54 @@
 	</header>
 	<Tabs.Root bind:value={tab}>
 		<Tabs.List class="function-sections" aria-label="Function sections">
-			<Tabs.Trigger class="function-section" value="parameters" aria-label="Parameters"
-				>Parameters{#if parameterCount !== null}<span class="tab-count" aria-hidden="true"
-						>{parameterCount}</span
-					>{/if}</Tabs.Trigger
-			>
-			<Tabs.Trigger class="function-section" value="criteria" aria-label="Criteria"
-				>Criteria{#if criteriaCount !== null}<span class="tab-count" aria-hidden="true"
-						>{criteriaCount}</span
-					>{/if}</Tabs.Trigger
-			>
+			<Tabs.Trigger class="function-section" value="parameters" aria-label="Parameters">
+				Parameters{#if parameterCount !== null}<span class="tab-count" aria-hidden="true">
+						{parameterCount}
+					</span>{/if}
+			</Tabs.Trigger>
+			<Tabs.Trigger class="function-section" value="criteria" aria-label="Criteria">
+				Criteria{#if criteriaCount !== null}<span class="tab-count" aria-hidden="true">
+						{criteriaCount}
+					</span>{/if}
+			</Tabs.Trigger>
 			<Tabs.Trigger class="function-section" value="examples">Examples</Tabs.Trigger>
 			<Tabs.Trigger class="function-section" value="mcp">MCP readiness</Tabs.Trigger>
 		</Tabs.List>
-		<Tabs.Content value="parameters" class="panel-scroll"
-			><LinksPanel
+		<Tabs.Content value="parameters" class="panel-scroll">
+			<LinksPanel
 				fnId={fn.id}
 				defaultDevice={fn.interface}
 				kind="parameter-links"
 				defKind="parameter-definitions"
 				noun="parameter"
 				onCountChange={(count) => (parameterCount = count)}
-			/></Tabs.Content
-		>
-		<Tabs.Content value="criteria" class="panel-scroll"
-			><LinksPanel
+			/>
+		</Tabs.Content>
+		<Tabs.Content value="criteria" class="panel-scroll">
+			<LinksPanel
 				fnId={fn.id}
 				defaultDevice={fn.interface}
 				kind="criteria-links"
 				defKind="criteria-definitions"
 				noun="criteria"
 				onCountChange={(count) => (criteriaCount = count)}
-			/></Tabs.Content
-		>
-		<Tabs.Content value="examples" class="panel-scroll"
-			><ExamplesPanel
+			/>
+		</Tabs.Content>
+		<Tabs.Content value="examples" class="panel-scroll">
+			<ExamplesPanel
 				fixed={{ source: fn.source, name: fn.name }}
 				defaultDevice={fn.interface}
 				functionId={fn.id}
-			/></Tabs.Content
-		>
-		<Tabs.Content value="mcp" class="panel-scroll"
-			><McpReadinessPanel fnId={fn.id} defaultDevice={fn.interface} /></Tabs.Content
-		>
+			/>
+		</Tabs.Content>
+		<Tabs.Content value="mcp" class="panel-scroll">
+			<McpReadinessPanel fnId={fn.id} defaultDevice={fn.interface} />
+		</Tabs.Content>
 	</Tabs.Root>
 	{#if !standalone}<div class="detail-footer">
-			<span>Function reference</span><a href={resolve('/functions/[id]', { id: String(fn.id) })}
-				>Manage function <ExternalLink size={16} /></a
-			>
+			<span>Function reference</span><a href={resolve('/functions/[id]', { id: String(fn.id) })}>
+				Manage function <ExternalLink size={16} />
+			</a>
 		</div>{/if}
 </section>
 

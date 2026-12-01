@@ -28,10 +28,15 @@
 		listDevices,
 		listDeviceFunctions,
 		type DeviceSummary,
-		type DeviceFunctionRow,
+		type DeviceFunctionRow
 	} from '#lib/devices.ts';
 	import { listTroubleshootingDevices } from '#lib/troubleshooting.ts';
-	import { deleteExample, listExampleMatches, listExamples, type ExampleRow } from '#lib/examples.ts';
+	import {
+		deleteExample,
+		listExampleMatches,
+		listExamples,
+		type ExampleRow
+	} from '#lib/examples.ts';
 	import Breadcrumb from '#lib/components/ui/breadcrumb.svelte';
 	import Badge from '#lib/components/ui/badge.svelte';
 	import Button from '#lib/components/ui/button.svelte';
@@ -334,10 +339,17 @@
 		fnLoading = true;
 		fnError = '';
 		try {
-			const result = await fetchAllPages((page) => listDeviceFunctions(scope, page, 100), {
-				stale: () => !current(),
-				changedMessage: 'The function list changed. Please retry.'
-			});
+			const result = await fetchAllPages(
+				(page, pageSize) =>
+					listDeviceFunctions(scope, {
+						page,
+						page_size: pageSize
+					}),
+				{
+					stale: () => !current(),
+					changedMessage: 'The function list changed. Please retry.'
+				}
+			);
 			if (result === null || !current()) return;
 			fnItems = result.items;
 			fnTotal = result.first.total;
@@ -377,7 +389,6 @@
 			summaryError = error instanceof Error ? error.message : String(error);
 		}
 	}
-
 
 	async function loadExamples() {
 		const scope = device;
@@ -490,306 +501,327 @@
 			<p class="missing-kicker">Device not found</p>
 			<h1 id="missing-device-title">No Device named <span>{device}</span></h1>
 			<p class="missing-copy">
-				This name is not registered, and no Function, definition, Example, or Troubleshooting
-				guide uses it. Check the spelling or choose an existing Device.
+				This name is not registered, and no Function, definition, Example, or Troubleshooting guide
+				uses it. Check the spelling or choose an existing Device.
 			</p>
-			<a class="missing-action" href={resolve('devices')}
-				>Browse devices <ChevronRight size={16} /></a
-			>
+			<a class="missing-action" href={resolve('devices')}>
+				Browse devices <ChevronRight size={16} />
+			</a>
 		</section>
 	{:else}
 		<header class="device-heading">
-		<div class="device-identity">
-			<div
-				class="device-symbol"
-				role="img"
-				aria-label={`${summary ? deviceTypeLabel(summary) : 'Unassigned'} type`}
-			>
-				{#if summary?.source === 'BUILT-IN'}<CircuitBoard size={28} />
-				{:else if summary?.source === 'DLL'}<Blocks size={28} />
-				{:else if (summary?.sources?.length ?? 0) > 1}<Layers size={28} />
-				{:else if summary?.sources?.[0] === 'BUILT-IN'}<CircuitBoard size={28} />
-				{:else if summary?.sources?.[0] === 'DLL'}<Blocks size={28} />
-				{:else}<CircleHelp size={28} />{/if}
-			</div>
-			<div>
-				<span class="device-label"
-					>{isGlobal ? 'Global definitions' : summary ? deviceTypeLabel(summary) : 'Device'}</span
+			<div class="device-identity">
+				<div
+					class="device-symbol"
+					role="img"
+					aria-label={`${summary ? deviceTypeLabel(summary) : 'Unassigned'} type`}
 				>
-				<DevicePicker
-					heading
-					{device}
-					blankLabel="Global definitions"
-					label="Device"
-					summaries={summaries.length ? summaries : undefined}
-					onValueChange={(nextDevice) => {
-						void goto(resolve('/devices/[name]', { name: devicePath(nextDevice) }), {
-							reset: false
-						});
-					}}
-				/>
-			</div>
-		</div>
-		{#if tab === 'functions'}
-			<a class="all-device-link" href={resolve('functions')}>
-				All-Device discovery <ChevronRight size={16} />
-			</a>
-		{/if}
-	</header>
-	{#if summaryError}<p class="banner-error" role="alert">
-			Device switcher unavailable: {summaryError}
-		</p>{/if}
-	{#if unverifiedDevice}<p class="banner-error" role="alert">
-			Could not verify whether {device} is used by a Troubleshooting guide, so this page may be
-			incomplete. {guideCatalogError}
-		</p>{/if}
-
-	<Tabs.Root value={tab} onValueChange={setTab}>
-		<Tabs.List class="device-sections" aria-label="Device sections">
-			{#each DEVICE_TABS as section (section)}
-				<Tabs.Trigger class="device-section" value={section}>
-					<span>{section[0].toUpperCase() + section.slice(1)}</span>
-					{#if summary}<span class="section-count" aria-hidden="true">{summary[section]}</span>{/if}
-				</Tabs.Trigger>
-			{/each}
-		</Tabs.List>
-
-		<Tabs.Content value="functions">
-			{#if fnError}
-				<div class="banner-error" role="alert">
-					{fnError}<Button size="sm" variant="outline" onclick={loadFunctions}
-						><RefreshCw size={16} /> Retry functions</Button
-					>
+					{#if summary?.source === 'BUILT-IN'}<CircuitBoard size={28} />
+					{:else if summary?.source === 'DLL'}<Blocks size={28} />
+					{:else if (summary?.sources?.length ?? 0) > 1}<Layers size={28} />
+					{:else if summary?.sources?.[0] === 'BUILT-IN'}<CircuitBoard size={28} />
+					{:else if summary?.sources?.[0] === 'DLL'}<Blocks size={28} />
+					{:else}<CircleHelp size={28} />{/if}
 				</div>
+				<div>
+					<span class="device-label">
+						{isGlobal ? 'Global definitions' : summary ? deviceTypeLabel(summary) : 'Device'}
+					</span>
+					<DevicePicker
+						heading
+						{device}
+						blankLabel="Global definitions"
+						label="Device"
+						summaries={summaries.length ? summaries : undefined}
+						onValueChange={(nextDevice) => {
+							void goto(resolve('/devices/[name]', { name: devicePath(nextDevice) }), {
+								reset: false
+							});
+						}}
+					/>
+				</div>
+			</div>
+			{#if tab === 'functions'}
+				<a class="all-device-link" href={resolve('functions')}>
+					All-Device discovery <ChevronRight size={16} />
+				</a>
 			{/if}
-			<div class="function-browser">
-				<aside class="function-list" aria-label="Device functions">
-					<div class="rail-controls">
-						<div class="rail-heading">
-							<div class="rail-title">
-								<h2>Functions</h2>
-								<span>{fnTotal}</span>
-							</div>
-							<Button
-								variant="outline"
-								size="sm"
-								aria-label="New function"
-								title="New function"
-								onclick={() => (newFunctionOpen = true)}
-							>
-								<Plus data-icon="inline-start" /> Add
-							</Button>
-						</div>
-						<div class="function-search">
-							<Search size={16} /><Input
-								bind:value={fnSearch}
-								aria-label="Search device functions"
-								placeholder="Search functions"
-								oninput={() => {
-									fnPage = 1;
-								}}
-							/>
-						</div>
-						<div class="function-sort">
-							<Select
-								ariaLabel="Sort functions"
-								bind:value={fnSortKey}
-								options={[
-									{ value: 'name', label: 'Name' },
-									{ value: 'source', label: 'Source' },
-									{ value: 'interface', label: 'Device / Interface' },
-									{ value: 'category', label: 'Category' },
-									{ value: 'updated', label: 'Updated' }
-								]}
-							/>
-							<Select
-								ariaLabel="Function sort order"
-								bind:value={fnSortDir}
-								options={[
-									{ value: 'asc', label: 'Ascending' },
-									{ value: 'desc', label: 'Descending' }
-								]}
-							/>
-						</div>
-					</div>
-					{#each fnView as fn (fn.id)}<button
-							class="function-choice focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none"
-							class:chosen={selectedFunction?.id === fn.id}
-							aria-label={`Select ${fn.name}`}
-							aria-pressed={selectedFunction?.id === fn.id}
-							onclick={() => setTab('functions', fn.id)}
-							><strong>{fn.name}</strong><span>{fn.source} / {fn.interface}</span><small
-								title={fn.description || fn.category || 'Uncategorized'}
-								>{fn.description || fn.category || 'Uncategorized'}</small
-							><ChevronRight size={16} /></button
-						>{:else}<p class="banner-empty" role="status">
-							{fnLoading
-								? 'Loading functions...'
-								: fnTerm
-									? 'No matching functions.'
-									: 'No linked functions.'}
-						</p>{/each}
-					{#if fnFiltered.length > 10}<Pagination
-							variant="rail"
-							bind:page={fnPage}
-							total={fnFiltered.length}
-							bind:pageSize={fnPageSize}
-						/>{/if}
-				</aside>
-				<div class="detail-pane">
-					{#if selectedFunction}{#key `${device}/${selectedFunction.id}`}<DeviceFunctionDetail
-								fn={selectedFunction}
-								{device}
-								onChanged={refreshFunctions}
-								onInspectDefinition={(kind, id) => defSections[kind].inspect(id)}
-							/>{/key}{:else if !fnLoading && !fnTerm && fnItems.length}<p class="banner-empty" role="status">
-							This function is not linked to this device. Select a function from the list.
-						</p>{/if}
-				</div>
-			</div>
-		</Tabs.Content>
+		</header>
+		{#if summaryError}<p class="banner-error" role="alert">
+				Device switcher unavailable: {summaryError}
+			</p>{/if}
+		{#if unverifiedDevice}<p class="banner-error" role="alert">
+				Could not verify whether {device} is used by a Troubleshooting guide, so this page may be incomplete.
+				{guideCatalogError}
+			</p>{/if}
 
-		<Tabs.Content value="parameters">
-			<DeviceDefinitionsPanel section={defSections.parameters} {device} onadd={() => openDefDialog('parameters')} />
-		</Tabs.Content>
+		<Tabs.Root value={tab} onValueChange={setTab}>
+			<Tabs.List class="device-sections" aria-label="Device sections">
+				{#each DEVICE_TABS as section (section)}
+					<Tabs.Trigger class="device-section" value={section}>
+						<span>{section[0].toUpperCase() + section.slice(1)}</span>
+						{#if summary}<span class="section-count" aria-hidden="true">
+								{summary[section]}
+							</span>{/if}
+					</Tabs.Trigger>
+				{/each}
+			</Tabs.List>
 
-		<Tabs.Content value="criteria">
-			<DeviceDefinitionsPanel section={defSections.criteria} {device} onadd={() => openDefDialog('criteria')} />
-		</Tabs.Content>
-
-		<Tabs.Content value="examples">
-			<div class="examples-panel">
-				{#if exampleError}
-					<div class="px-4">
-						<div class="banner-error" role="alert">
-							{exampleError}<Button
-								variant="outline"
-								size="sm"
-								disabled={exampleLoading}
-								onclick={() => void loadExamples()}><RefreshCw size={16} /> Retry examples</Button
-							>
-						</div>
+			<Tabs.Content value="functions">
+				{#if fnError}
+					<div class="banner-error" role="alert">
+						{fnError}<Button size="sm" variant="outline" onclick={loadFunctions}>
+							<RefreshCw size={16} /> Retry functions
+						</Button>
 					</div>
 				{/if}
-				<div class="section-toolbar">
-					<div class="section-title">
-						<h2>Device examples</h2>
-						<p>{exampleTotal} example{exampleTotal === 1 ? '' : 's'} carrying this device.</p>
-					</div>
-					<div class="section-actions">
-						<div class="section-search">
-							<Search size={16} /><Input
-								value={exSearch}
-								oninput={(event) => setExampleSearch(event.currentTarget.value)}
-								aria-label="Search device examples"
-								placeholder="Search function, script or meaning"
-							/>
+				<div class="function-browser">
+					<aside class="function-list" aria-label="Device functions">
+						<div class="rail-controls">
+							<div class="rail-heading">
+								<div class="rail-title">
+									<h2>Functions</h2>
+									<span>{fnTotal}</span>
+								</div>
+								<Button
+									variant="outline"
+									size="sm"
+									aria-label="New function"
+									title="New function"
+									onclick={() => (newFunctionOpen = true)}
+								>
+									<Plus data-icon="inline-start" /> Add
+								</Button>
+							</div>
+							<div class="function-search">
+								<Search size={16} /><Input
+									bind:value={fnSearch}
+									aria-label="Search device functions"
+									placeholder="Search functions"
+									oninput={() => {
+										fnPage = 1;
+									}}
+								/>
+							</div>
+							<div class="function-sort">
+								<Select
+									ariaLabel="Sort functions"
+									bind:value={fnSortKey}
+									options={[
+										{ value: 'name', label: 'Name' },
+										{ value: 'source', label: 'Source' },
+										{ value: 'interface', label: 'Device / Interface' },
+										{ value: 'category', label: 'Category' },
+										{ value: 'updated', label: 'Updated' }
+									]}
+								/>
+								<Select
+									ariaLabel="Function sort order"
+									bind:value={fnSortDir}
+									options={[
+										{ value: 'asc', label: 'Ascending' },
+										{ value: 'desc', label: 'Descending' }
+									]}
+								/>
+							</div>
 						</div>
-						<Button onclick={openCreateExample}
-							><Plus data-icon="inline-start" /> New example</Button
-						>
+						{#each fnView as fn (fn.id)}<button
+								class="function-choice focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none"
+								class:chosen={selectedFunction?.id === fn.id}
+								aria-label={`Select ${fn.name}`}
+								aria-pressed={selectedFunction?.id === fn.id}
+								onclick={() => setTab('functions', fn.id)}
+							>
+								<strong>{fn.name}</strong><span>{fn.source} / {fn.interface}</span><small
+									title={fn.description || fn.category || 'Uncategorized'}
+								>
+									{fn.description || fn.category || 'Uncategorized'}
+								</small><ChevronRight size={16} />
+							</button>{:else}<p class="banner-empty" role="status">
+								{fnLoading
+									? 'Loading functions...'
+									: fnTerm
+										? 'No matching functions.'
+										: 'No linked functions.'}
+							</p>{/each}
+						{#if fnFiltered.length > 10}<Pagination
+								variant="rail"
+								bind:page={fnPage}
+								total={fnFiltered.length}
+								bind:pageSize={fnPageSize}
+							/>{/if}
+					</aside>
+					<div class="detail-pane">
+						{#if selectedFunction}{#key `${device}/${selectedFunction.id}`}<DeviceFunctionDetail
+									fn={selectedFunction}
+									{device}
+									onChanged={refreshFunctions}
+									onInspectDefinition={(kind, id) => defSections[kind].inspect(id)}
+								/>{/key}{:else if !fnLoading && !fnTerm && fnItems.length}<p
+								class="banner-empty"
+								role="status"
+							>
+								This function is not linked to this device. Select a function from the list.
+							</p>{/if}
 					</div>
 				</div>
-				<div class="examples-table-scroll">
-					<Table class="min-w-[560px] table-fixed border-0">
-						<colgroup>
-							<col style="width: 20%" />
-							<col />
-							<col />
-							<col style="width: 96px" />
-						</colgroup>
-						<TableHeader>
-							<TableRow>
-								<SortHead
-									label="Function"
-									col="function"
-									active={exSortKey}
-									dir={exSortDir}
-									onclick={() => applyExSort('function')}
-								/>
-								<SortHead
-									label="Script"
-									col="script"
-									active={exSortKey}
-									dir={exSortDir}
-									onclick={() => applyExSort('script')}
-								/>
-								<SortHead
-									label="Meaning"
-									col="meaning"
-									active={exSortKey}
-									dir={exSortDir}
-									onclick={() => applyExSort('meaning')}
-								/>
-								<TableHead class="text-right">Actions</TableHead>
-							</TableRow>
-						</TableHeader>
-						<TableBody>
-							{#each exampleView as ex (ex.id)}
-								<TableRow>
-									<TableCell class="whitespace-nowrap">
-										<Badge>{ex.function_source}</Badge>
-										{ex.function_name}
-									</TableCell>
-									<TableCell>
-										<pre class="device-script"><code>{ex.script}</code></pre>
-										<Button
-											variant="ghost"
-											size="icon"
-											aria-label={`Copy device example ${ex.id}`}
-											title="Copy script"
-											onclick={() => copyDeviceExample(ex)}
-										>
-											{#if copiedExample === ex.id}
-												<Check size={16} />
-											{:else}
-												<Copy size={16} />
-											{/if}
-										</Button>
-									</TableCell>
-									<TableCell class="text-sm">{ex.meaning}</TableCell>
-									<TableCell class="text-right whitespace-nowrap">
-										<Button
-											size="icon"
-											variant="ghost"
-											aria-label={`Edit example ${ex.id}`}
-											title="Edit example"
-											onclick={() => openEditExample(ex)}><Pencil size={16} /></Button
-										>
-										<Button
-											size="icon"
-											variant="ghost"
-											aria-label={`Delete example ${ex.id}`}
-											title="Delete example"
-											disabled={deletingExample}
-											onclick={() => (exampleConfirmRow = ex)}><Trash2 size={16} /></Button
-										>
-									</TableCell>
-								</TableRow>
-							{:else}
-								<TableRow>
-									<TableCell colspan={4} class="banner-empty text-center" aria-live="polite">
-										{exampleLoading
-											? 'Loading…'
-											: exTerm
-												? 'No examples match your search.'
-												: 'No examples carry this device.'}
-									</TableCell>
-								</TableRow>
-							{/each}
-						</TableBody>
-					</Table>
-				</div>
-				<Pagination
-					class="device-pagination"
-					bind:page={examplePage}
-					total={exampleTotal}
-					bind:pageSize={examplePageSize}
+			</Tabs.Content>
+
+			<Tabs.Content value="parameters">
+				<DeviceDefinitionsPanel
+					section={defSections.parameters}
+					{device}
+					onadd={() => openDefDialog('parameters')}
 				/>
-			</div>
-			<p role="status" class="text-muted-foreground text-sm">{deviceCopyStatus}</p>
-		</Tabs.Content>
-	</Tabs.Root>
+			</Tabs.Content>
+
+			<Tabs.Content value="criteria">
+				<DeviceDefinitionsPanel
+					section={defSections.criteria}
+					{device}
+					onadd={() => openDefDialog('criteria')}
+				/>
+			</Tabs.Content>
+
+			<Tabs.Content value="examples">
+				<div class="examples-panel">
+					{#if exampleError}
+						<div class="px-4">
+							<div class="banner-error" role="alert">
+								{exampleError}<Button
+									variant="outline"
+									size="sm"
+									disabled={exampleLoading}
+									onclick={() => void loadExamples()}
+								>
+									<RefreshCw size={16} /> Retry examples
+								</Button>
+							</div>
+						</div>
+					{/if}
+					<div class="section-toolbar">
+						<div class="section-title">
+							<h2>Device examples</h2>
+							<p>{exampleTotal} example{exampleTotal === 1 ? '' : 's'} carrying this device.</p>
+						</div>
+						<div class="section-actions">
+							<div class="section-search">
+								<Search size={16} /><Input
+									value={exSearch}
+									oninput={(event) => setExampleSearch(event.currentTarget.value)}
+									aria-label="Search device examples"
+									placeholder="Search function, script or meaning"
+								/>
+							</div>
+							<Button onclick={openCreateExample}>
+								<Plus data-icon="inline-start" /> New example
+							</Button>
+						</div>
+					</div>
+					<div class="examples-table-scroll">
+						<Table class="min-w-[560px] table-fixed border-0">
+							<colgroup>
+								<col style="width: 20%" />
+								<col />
+								<col />
+								<col style="width: 96px" />
+							</colgroup>
+							<TableHeader>
+								<TableRow>
+									<SortHead
+										label="Function"
+										col="function"
+										active={exSortKey}
+										dir={exSortDir}
+										onclick={() => applyExSort('function')}
+									/>
+									<SortHead
+										label="Script"
+										col="script"
+										active={exSortKey}
+										dir={exSortDir}
+										onclick={() => applyExSort('script')}
+									/>
+									<SortHead
+										label="Meaning"
+										col="meaning"
+										active={exSortKey}
+										dir={exSortDir}
+										onclick={() => applyExSort('meaning')}
+									/>
+									<TableHead class="text-right">Actions</TableHead>
+								</TableRow>
+							</TableHeader>
+							<TableBody>
+								{#each exampleView as ex (ex.id)}
+									<TableRow>
+										<TableCell class="whitespace-nowrap">
+											<Badge>{ex.function_source}</Badge>
+											{ex.function_name}
+										</TableCell>
+										<TableCell>
+											<pre class="device-script"><code>{ex.script}</code></pre>
+											<Button
+												variant="ghost"
+												size="icon"
+												aria-label={`Copy device example ${ex.id}`}
+												title="Copy script"
+												onclick={() => copyDeviceExample(ex)}
+											>
+												{#if copiedExample === ex.id}
+													<Check size={16} />
+												{:else}
+													<Copy size={16} />
+												{/if}
+											</Button>
+										</TableCell>
+										<TableCell class="text-sm">{ex.meaning}</TableCell>
+										<TableCell class="text-right whitespace-nowrap">
+											<Button
+												size="icon"
+												variant="ghost"
+												aria-label={`Edit example ${ex.id}`}
+												title="Edit example"
+												onclick={() => openEditExample(ex)}
+											>
+												<Pencil size={16} />
+											</Button>
+											<Button
+												size="icon"
+												variant="ghost"
+												aria-label={`Delete example ${ex.id}`}
+												title="Delete example"
+												disabled={deletingExample}
+												onclick={() => (exampleConfirmRow = ex)}
+											>
+												<Trash2 size={16} />
+											</Button>
+										</TableCell>
+									</TableRow>
+								{:else}
+									<TableRow>
+										<TableCell colspan={4} class="banner-empty text-center" aria-live="polite">
+											{exampleLoading
+												? 'Loading…'
+												: exTerm
+													? 'No examples match your search.'
+													: 'No examples carry this device.'}
+										</TableCell>
+									</TableRow>
+								{/each}
+							</TableBody>
+						</Table>
+					</div>
+					<Pagination
+						class="device-pagination"
+						bind:page={examplePage}
+						total={exampleTotal}
+						bind:pageSize={examplePageSize}
+					/>
+				</div>
+				<p role="status" class="text-muted-foreground text-sm">{deviceCopyStatus}</p>
+			</Tabs.Content>
+		</Tabs.Root>
 	{/if}
 </div>
 
@@ -822,7 +854,6 @@
 			if (row) await goto(resolve('/functions/[id]', { id: String(row.id) }));
 		}}
 	/>{/if}
-
 
 <DefinitionDialog
 	bind:open={defDialogOpen}

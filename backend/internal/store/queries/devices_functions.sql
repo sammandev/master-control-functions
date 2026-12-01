@@ -1,18 +1,12 @@
--- Device-scoped Function list. The scope predicate (the device's own
--- interface plus Functions its parameter/criteria links resolve to) is
--- shared by the count, page and selected-row lookups, each adding the
--- list filters: `search` matches name + description like the catalog,
+-- Device-scoped Function list. The scope predicate (a Function belongs to
+-- the Device its interface names) is shared by the count, page and
+-- selected-row lookups, each adding the list filters: `search` matches
+-- name + description like the catalog,
 -- `search_all` adds source, interface and category like the device
 -- tab's client-side filter did.
 -- name: CountFunctionsByDeviceScope :one
 SELECT COUNT(*) FROM functions f
-WHERE (f.interface = sqlc.arg(device)
-  OR EXISTS (SELECT 1 FROM parameter_links pl
-              WHERE pl.function_source = f.source AND pl.function_name = f.name
-                AND pl.device_name = sqlc.arg(device))
-   OR EXISTS (SELECT 1 FROM criteria_links cl
-              WHERE cl.function_source = f.source AND cl.function_name = f.name
-                AND cl.device_name = sqlc.arg(device)))
+WHERE f.interface = sqlc.arg(device)
   AND (sqlc.narg('search')::text IS NULL
        OR strpos(lower(f.name || ' ' || f.description), lower(sqlc.narg('search')::text)) > 0)
   AND (sqlc.narg('search_all')::text IS NULL
@@ -29,13 +23,7 @@ WHERE (f.interface = sqlc.arg(device)
 -- query lives apart in devices_index.sql for the same reason.
 SELECT f.id, f.source, f.interface, f.name, f.description, f.convention, f.category, f.execution_role, f.execution_phase, f.created_at, f.updated_at
 FROM functions f
-WHERE (f.interface = sqlc.arg(device)
-  OR EXISTS (SELECT 1 FROM parameter_links pl
-              WHERE pl.function_source = f.source AND pl.function_name = f.name
-                AND pl.device_name = sqlc.arg(device))
-   OR EXISTS (SELECT 1 FROM criteria_links cl
-              WHERE cl.function_source = f.source AND cl.function_name = f.name
-                AND cl.device_name = sqlc.arg(device)))
+WHERE f.interface = sqlc.arg(device)
   AND (sqlc.narg('search')::text IS NULL
        OR strpos(lower(f.name || ' ' || f.description), lower(sqlc.narg('search')::text)) > 0)
   AND (sqlc.narg('search_all')::text IS NULL
@@ -55,13 +43,7 @@ LIMIT sqlc.arg('page_size')::bigint OFFSET sqlc.arg('page_offset')::bigint;
 SELECT f.id, f.source, f.interface, f.name, f.description, f.convention, f.category, f.execution_role, f.execution_phase, f.created_at, f.updated_at
 FROM functions f
 WHERE f.id = sqlc.arg(function_id)
-  AND (f.interface = sqlc.arg(device)
-    OR EXISTS (SELECT 1 FROM parameter_links pl
-                WHERE pl.function_source = f.source AND pl.function_name = f.name
-                  AND pl.device_name = sqlc.arg(device))
-     OR EXISTS (SELECT 1 FROM criteria_links cl
-                WHERE cl.function_source = f.source AND cl.function_name = f.name
-                  AND cl.device_name = sqlc.arg(device)))
+  AND f.interface = sqlc.arg(device)
   AND (sqlc.narg('search')::text IS NULL
        OR strpos(lower(f.name || ' ' || f.description), lower(sqlc.narg('search')::text)) > 0)
   AND (sqlc.narg('search_all')::text IS NULL

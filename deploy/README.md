@@ -224,6 +224,53 @@ bash deploy/blue-green.sh rollback blue
 
 Select the known-good slot reported before deployment, rather than blindly using `blue`. Both slots share the same database. Rollback changes application routing only; it does not reverse migrations or restore data. Schema changes must support old and new binaries concurrently. Destructive changes need an explicit maintenance procedure.
 
+### Maintenance required for troubleshooting guide migration 0013
+
+[Migration 0013](../backend/internal/db/postgres_migrations/0013_troubleshooting_guide_details.sql)
+permanently drops Category and Project descriptions and adds two optional guide
+fields. Old backend versions still query the dropped columns, so they cannot run
+against the migrated database. The usual blue-green release would leave the old
+slot running while the candidate migrates the shared database, and a routing-only
+rollback would return traffic to an incompatible version.
+
+The operator and database administrator must arrange a maintenance window and
+an approved, rehearsed cutover before deploying this release:
+
+1. Block client traffic and stop all old application instances and other catalog
+   readers/writers. Preserve release images, configuration and deployment state.
+2. Take and verify a restorable PostgreSQL backup after writes have stopped.
+   Run the migration and API regressions against a separate disposable database
+   on the approved host before changing production.
+3. Start only the matching new frontend/backend release, allow its embedded
+   migration to complete, and verify database health, labels, guide details and
+   saving before reopening traffic. Keep old slots stopped.
+4. If recovery is needed, stop the new release and restore the pre-migration
+   database backup together with its matching application version. Any writes
+   accepted after the backup require an explicit reconciliation plan.
+
+The routine script verifies a live active route before replacing a slot, so it
+cannot itself perform this non-overlapping cutover after the old slots are
+stopped. Do not bypass its checks or edit its state files ad hoc; the deployment
+owner must provide and test a maintenance procedure that restores consistent
+routing/state. Do not use the script's routing-only rollback for this migration.
+
+Existing guide snippets are not changed by the migration. On a subsequent save or
+import, every nonblank snippet line must use the seven-field pipe-delimited test
+script format, optionally followed by `ERRCODE:<name>`; correct or clear older
+INI sections and comma-formatted examples before saving.
+
+### Maintenance required for troubleshooting guide migration 0014
+
+[Migration 0014](../backend/internal/db/postgres_migrations/0014_troubleshooting_test_log_split.sql)
+renames `test_log_indication` to `test_log_normal`, preserving its text, adds an
+empty `test_log_debug` column and rebuilds the `mcp_v1_troubleshooting_guides`
+view with the new columns and existing grants. No guide data is removed, but old
+backends and view readers that select `test_log_indication` fail after the
+rename. Follow the same non-overlapping maintenance cutover as migration 0013:
+stop old instances, take a verified backup, start only the matching release and
+verify guide detail, save and import before reopening traffic. Recovery restores
+the pre-migration backup with its matching application version.
+
 The script locks deployments, confirms live/configured routing agrees, and waits for retiring Nginx workers before replacing an inactive slot. It starts the candidate, waits for database-backed health, copies immutable frontend assets into an additive shared store, atomically replaces the upstream file, tests Nginx configuration and gracefully reloads. It verifies the actual responding upstream before success. Failure restores the previous file and, if reload was attempted, verifies the rollback. It never force-recreates a running edge or stops the previous application slot during cutover.
 
 `state/` is private operational state. Preserve it with both slot containers and images. Do not edit upstream files manually during rollout. SIGKILL, host loss or a failing Docker daemon can interrupt recovery; the next release refuses to proceed when configured/live routing disagree. Recover the known-good upstream privately before retrying. Edge configuration/image updates are separate infrastructure maintenance, not covered by routine zero-downtime application deployment.

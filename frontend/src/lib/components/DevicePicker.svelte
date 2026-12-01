@@ -113,9 +113,9 @@
 				compact && comfortable && 'h-10'
 			)}
 		>
-			<span class={compact ? 'min-w-0 truncate text-left' : 'text-left font-mono break-all'}
-				>{currentLabel}</span
-			>
+			<span class={compact ? 'min-w-0 truncate text-left' : 'text-left font-mono break-all'}>
+				{currentLabel}
+			</span>
 			<ChevronDown size={compact ? 14 : 16} class={cn('shrink-0', compact && 'opacity-50')} />
 		</Popover.Trigger>
 		<Popover.Portal>

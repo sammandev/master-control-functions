@@ -9,8 +9,6 @@ import (
 	"testing"
 
 	"github.com/gofiber/fiber/v3"
-	"golang.org/x/text/collate"
-	"golang.org/x/text/language"
 )
 
 // Paging parity: the SQL ordering behind list pages must produce exactly
@@ -26,10 +24,9 @@ func digitRun(s string) string {
 	return s[:i]
 }
 
-// naturalLess mirrors the pages' former sortRows compare:
-// localeCompare(s, undefined, {numeric:true, sensitivity:'base'}) —
-// digit runs by value, everything else at base-strength collation.
-var looseCollator = collate.New(language.English, collate.Loose)
+// naturalLess approximates the pages' former numeric, base-sensitivity
+// localeCompare for the ASCII letter and digit fixtures used below. It does
+// not implement general Unicode or punctuation collation.
 
 func nonDigitRun(s string) string {
 	i := 0
@@ -51,7 +48,7 @@ func naturalLess(a, b string) int {
 			continue
 		}
 		sa, sb := nonDigitRun(a), nonDigitRun(b)
-		if c := looseCollator.CompareString(sa, sb); c != 0 {
+		if c := strings.Compare(strings.ToLower(sa), strings.ToLower(sb)); c != 0 {
 			return c
 		}
 		a, b = a[len(sa):], b[len(sb):]
@@ -270,6 +267,9 @@ func TestSequenceSortPagingParity(t *testing.T) {
 				t.Fatal(err)
 			}
 			base = append(base, rows[slices.IndexFunc(rows, func(s seqRow) bool { return s.id == id })])
+		}
+		if err := r.Err(); err != nil {
+			t.Fatal(err)
 		}
 	}
 

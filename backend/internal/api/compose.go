@@ -17,15 +17,15 @@ import (
 //
 // derived from the real example scripts (e.g.
 // "DLLWIFI_TEST|TX_MULTI_VERIFICATION|ANT=15&STANDARD=11AX&...|POWER=5dB|20000|6175_11AX_BW20_MCS9_CAL|FAIL").
-// Parameter fields come from the function's parameter links in position
-// order (NULL positions last, first link per name across device scopes);
-// criteria fields likewise and emit as a name=value list or the literal
-// NULL segment when none have values. Validation is field-level and runs
+// Parameter fields come from the Function's own Parameters in position
+// order (NULL positions last); criteria fields likewise and emit as a
+// name=value list or the literal NULL segment when none have values. Validation is field-level and runs
 // before any script is emitted.
 
-// composeField is one form field: a link enriched with its definition's
-// constraints. Resolved=false means the linked definition is missing
-// (orphan) — the field is still composed as free text (ADR-0003).
+// composeField is one form field: a Function-owned Parameter or Criterion
+// with its constraints. Resolved and DeviceName keep the response shape the
+// composer clients read: owned fields always carry their constraints and
+// belong to the Function's Device.
 type composeField struct {
 	Name          string `json:"name"`
 	Position      *int64 `json:"position"`
@@ -39,77 +39,23 @@ type composeField struct {
 	Cardinality   string `json:"cardinality"`
 }
 
-func composeFieldFromRow(r store.ListComposerParameterFieldsRow) composeField {
-	return fieldFromCommon(r.Name, r.Position, r.Required, r.DeviceName,
-		r.Type, r.Unit, r.DefaultValue, r.AllowedValues, r.Cardinality)
-}
-
-func composeFieldFromCriteriaRow(r store.ListComposerCriteriaFieldsRow) composeField {
-	return fieldFromCommon(r.Name, r.Position, r.Required, r.DeviceName,
-		r.Type, r.Unit, r.DefaultValue, r.AllowedValues, r.Cardinality)
-}
-
-// fieldFromCommon builds the composeField from the raw column values the
-// two generated row types share.
-func fieldFromCommon(
-	name string, position sql.NullInt64, required int64, deviceName string,
-	typ, unit, defaultValue, allowedValues, cardinality sql.NullString,
-) composeField {
+func composeFieldFromOwned(fn store.Function, r store.FunctionParameter) composeField {
 	f := composeField{
-		Name:       name,
-		Required:   required != 0,
-		DeviceName: deviceName,
+		Name:          r.Name,
+		Required:      r.Required != 0,
+		DeviceName:    fn.Interface,
+		Resolved:      true,
+		Type:          r.Type,
+		Unit:          r.Unit,
+		DefaultValue:  r.DefaultValue.String,
+		AllowedValues: r.AllowedValues,
+		Cardinality:   r.Cardinality,
 	}
-	if position.Valid {
-		p := position.Int64
+	if r.Position.Valid {
+		p := r.Position.Int64
 		f.Position = &p
 	}
-	if typ.Valid {
-		f.Resolved = true
-		f.Type = typ.String
-	}
-	if unit.Valid {
-		f.Unit = unit.String
-	}
-	if defaultValue.Valid {
-		f.DefaultValue = defaultValue.String
-	}
-	if allowedValues.Valid {
-		f.AllowedValues = allowedValues.String
-	}
-	if cardinality.Valid {
-		f.Cardinality = cardinality.String
-	}
 	return f
-}
-
-// dedupeFields keeps the first row per name — the same parameter can be
-// linked under several device scopes, and one script has one value per
-// field. Works for both row types: convert them to composeField first.
-func dedupeParameterRows(rows []store.ListComposerParameterFieldsRow) []composeField {
-	seen := map[string]bool{}
-	fields := make([]composeField, 0, len(rows))
-	for _, r := range rows {
-		if seen[r.Name] {
-			continue
-		}
-		seen[r.Name] = true
-		fields = append(fields, composeFieldFromRow(r))
-	}
-	return fields
-}
-
-func dedupeCriteriaRows(rows []store.ListComposerCriteriaFieldsRow) []composeField {
-	seen := map[string]bool{}
-	fields := make([]composeField, 0, len(rows))
-	for _, r := range rows {
-		if seen[r.Name] {
-			continue
-		}
-		seen[r.Name] = true
-		fields = append(fields, composeFieldFromCriteriaRow(r))
-	}
-	return fields
 }
 
 // ---- grammar ------------------------------------------------------------
@@ -368,25 +314,27 @@ func loadFunctionOr404(c fiber.Ctx, q *store.Queries) (store.Function, bool) {
 	return fn, true
 }
 
-// composeFieldsFor loads and dedupes the composer fields for one function.
+// composeFieldsFor loads the composer fields one Function owns, in
+// position order (NULL positions last).
 func composeFieldsFor(c fiber.Ctx, q *store.Queries, fn store.Function) ([]composeField, []composeField, error) {
-	pRows, err := q.ListComposerParameterFields(c.Context(), store.ListComposerParameterFieldsParams{
-		FunctionSource: fn.Source,
-		FunctionName:   fn.Name,
-	})
+	pRows, err := q.ListFunctionParameters(c.Context(), fn.ID)
 	if err != nil {
 		return nil, nil, err
 	}
-	cRows, err := q.ListComposerCriteriaFields(c.Context(), store.ListComposerCriteriaFieldsParams{
-		FunctionSource: fn.Source,
-		FunctionName:   fn.Name,
-	})
+	cRows, err := q.ListFunctionCriteria(c.Context(), fn.ID)
 	if err != nil {
 		return nil, nil, err
 	}
-	return dedupeParameterRows(pRows), dedupeCriteriaRows(cRows), nil
+	params := make([]composeField, 0, len(pRows))
+	for _, r := range pRows {
+		params = append(params, composeFieldFromOwned(fn, r))
+	}
+	criteria := make([]composeField, 0, len(cRows))
+	for _, r := range cRows {
+		criteria = append(criteria, composeFieldFromOwned(fn, store.FunctionParameter(r)))
+	}
+	return params, criteria, nil
 }
-
 func getComposeFields(q *store.Queries) fiber.Handler {
 	return func(c fiber.Ctx) error {
 		fn, ok := loadFunctionOr404(c, q)

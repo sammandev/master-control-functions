@@ -3,26 +3,30 @@ package importer
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"io"
+	"sort"
 	"strconv"
 
 	"github.com/xuri/excelize/v2"
 
+	"webprogfndb/internal/catalog"
 	"webprogfndb/internal/store"
 )
 
 // Export regenerates the six-sheet knowledge workbook from the database
-// (ADR-0004): original sheet names, original column layout, and the
-// database's (normalized) values as cell values — orphans included, since
-// they exist in the source file too and re-import must round-trip them.
+// (ADR-0004) in the extended, lossless format: Function-owned rows carry
+// function_interface and their own definition values; pending review items
+// are written back in their legacy form (unlinked definitions in *_main,
+// unplaced links and examples with a blank function_interface) so export →
+// reset import → export is lossless.
 
-// sheetHeaders is the source file's original column layout per sheet; the
-// parser reads these columns by lowercased header name.
+// sheetHeaders is the column layout per sheet; the parser reads these
+// columns by lowercased header name.
 //
 // parameter_main / criteria_main carry device_name directly after name
-// (ADR-0009). Blank device_name on export stays blank — round-trip must
-// preserve the global/shared definition rows.
+// (ADR-0009).
 var sheetHeaders = map[string][]string{
 	"function_main": {"source", "interface", "name", "description", "convention",
 		"category", "execution_role", "execution_phase"},
@@ -30,12 +34,13 @@ var sheetHeaders = map[string][]string{
 		"allowed_values", "cardinality", "value_pattern", "required"},
 	"criteria_main": {"name", "device_name", "description", "type", "unit", "default_value",
 		"allowed_values", "cardinality", "value_pattern", "required"},
-	"function_parameter": {"name", "function_source", "device_name",
-		"function_name", "source_file", "position", "required"},
-	"function_criteria": {"name", "function_source", "device_name",
-		"function_name", "source_file", "position", "required"},
-	"example": {"function_source", "device_name", "function_name", "script", "meaning"},
+	"function_parameter": linkHeaders,
+	"function_criteria":  linkHeaders,
+	"example":            {"function_source", "device_name", "function_name", "script", "meaning", "function_interface"},
 }
+
+var linkHeaders = []string{"name", "function_source", "device_name", "function_name", "source_file", "position", "required",
+	"function_interface", "description", "type", "unit", "default_value", "allowed_values", "cardinality", "value_pattern"}
 
 // boolCell renders the workbook's required flag.
 func boolCell(b bool) string {
@@ -78,8 +83,11 @@ func (e *ExportCellLimitError) Error() string {
 		e.Sheet, e.ID, e.Name, e.Field, e.Cell, e.Length, excelize.TotalCellChars)
 }
 
-// Export reads every table and writes the six-sheet xlsx to w. Rows keep
-// their import order (id order), which is the source file's row order.
+// Export reads the Functions, their owned rows and the pending review
+// items and writes the six-sheet xlsx to w. Functions keep id order (the
+// source file's row order); owned rows are ordered by Function, position
+// and name, examples by Function and script, and review rows by item key,
+// so the order survives a reset import.
 func Export(ctx context.Context, db *sql.DB, w io.Writer) error {
 	q := store.New(db)
 
@@ -87,37 +95,46 @@ func Export(ctx context.Context, db *sql.DB, w io.Writer) error {
 	if err != nil {
 		return fmt.Errorf("list functions: %w", err)
 	}
-	params, err := q.ListParameterDefinitions(ctx, store.ListParameterDefinitionsParams{})
+	params, err := q.ListAllFunctionParameters(ctx)
 	if err != nil {
-		return fmt.Errorf("list parameter definitions: %w", err)
+		return fmt.Errorf("list function parameters: %w", err)
 	}
-	criteria, err := q.ListCriteriaDefinitions(ctx, store.ListCriteriaDefinitionsParams{})
+	criteria, err := q.ListAllFunctionCriteria(ctx)
 	if err != nil {
-		return fmt.Errorf("list criteria definitions: %w", err)
+		return fmt.Errorf("list function criteria: %w", err)
 	}
-	pLinks, err := q.ListAllParameterLinks(ctx)
+	examples, err := q.ListAllFunctionExamples(ctx)
 	if err != nil {
-		return fmt.Errorf("list parameter links: %w", err)
+		return fmt.Errorf("list function examples: %w", err)
 	}
-	cLinks, err := q.ListAllCriteriaLinks(ctx)
+	pending, err := q.ListPendingReviewItems(ctx)
 	if err != nil {
-		return fmt.Errorf("list criteria links: %w", err)
+		return fmt.Errorf("list pending review items: %w", err)
 	}
-	examples, err := q.ListAllExamples(ctx)
+	review, err := reviewRows(pending)
 	if err != nil {
-		return fmt.Errorf("list examples: %w", err)
+		return err
 	}
 
+	criteriaRows := make([]store.ListAllFunctionParametersRow, 0, len(criteria))
+	for _, r := range criteria {
+		criteriaRows = append(criteriaRows, store.ListAllFunctionParametersRow(r))
+	}
+
+	return writeWorkbook(w, map[string][]exportRow{
+		"function_main":      functionCells(fns),
+		"parameter_main":     review[catalog.KindParameter].definitions,
+		"criteria_main":      review[catalog.KindCriterion].definitions,
+		"function_parameter": append(fieldCells(params), review[catalog.KindParameter].links...),
+		"function_criteria":  append(fieldCells(criteriaRows), review[catalog.KindCriterion].links...),
+		"example":            append(exampleCells(examples), review[catalog.KindExample].links...),
+	})
+}
+
+// writeWorkbook writes the rendered rows under the extended headers.
+func writeWorkbook(w io.Writer, rows map[string][]exportRow) error {
 	f := excelize.NewFile()
 	defer f.Close()
-	rows := map[string][]exportRow{
-		"function_main":      functionCells(fns),
-		"parameter_main":     parameterDefinitionCells(params),
-		"criteria_main":      criteriaDefinitionCells(criteria),
-		"function_parameter": parameterLinkCells(pLinks),
-		"function_criteria":  criteriaLinkCells(cLinks),
-		"example":            exampleCells(examples),
-	}
 	first := true
 	for _, sheet := range sheetOrder {
 		if first {
@@ -168,73 +185,122 @@ func functionCells(rows []store.Function) []exportRow {
 	return out
 }
 
-func parameterDefinitionCells(rows []store.ParameterDefinition) []exportRow {
-	out := make([]exportRow, 0, len(rows))
-	for _, r := range rows {
-		out = append(out, exportRow{r.ID, r.Name, definitionRow(r.Name, r.DeviceName, r.Description, r.Type, r.Unit,
-			r.DefaultValue, r.AllowedValues, r.Cardinality, r.ValuePattern, r.Required)})
-	}
-	return out
-}
-
-func criteriaDefinitionCells(rows []store.CriteriaDefinition) []exportRow {
-	out := make([]exportRow, 0, len(rows))
-	for _, r := range rows {
-		out = append(out, exportRow{r.ID, r.Name, definitionRow(r.Name, r.DeviceName, r.Description, r.Type, r.Unit,
-			r.DefaultValue, r.AllowedValues, r.Cardinality, r.ValuePattern, r.Required)})
-	}
-	return out
-}
-
-// definitionRow renders one parameter_main/criteria_main row in the
-// original column layout (both generated types share the shape, so the
-// row builder is shared). deviceName is the ADR-0009 scope; blank stays
-// blank — round-trip must preserve the global/shared definition rows.
-func definitionRow(name, deviceName, description, typ, unit string, defaultValue sql.NullString,
-	allowedValues, cardinality, valuePattern string, required int64,
-) []interface{} {
-	return []interface{}{
-		name, deviceName, description, typ, unit,
-		nullableStringCell(defaultValue), allowedValues, cardinality, valuePattern,
-		boolCell(required != 0),
-	}
-}
-
-func parameterLinkCells(rows []store.ParameterLink) []exportRow {
-	out := make([]exportRow, 0, len(rows))
-	for _, r := range rows {
-		out = append(out, exportRow{r.ID, r.Name, linkRow(r.Name, r.FunctionSource, r.DeviceName, r.FunctionName,
-			r.SourceFile, r.Position, r.Required)})
-	}
-	return out
-}
-
-func criteriaLinkCells(rows []store.CriteriaLink) []exportRow {
-	out := make([]exportRow, 0, len(rows))
-	for _, r := range rows {
-		out = append(out, exportRow{r.ID, r.Name, linkRow(r.Name, r.FunctionSource, r.DeviceName, r.FunctionName,
-			r.SourceFile, r.Position, r.Required)})
-	}
-	return out
-}
-
-// linkRow renders one function_parameter/function_criteria row in the
-// original column layout.
-func linkRow(name, functionSource, deviceName, functionName, sourceFile string,
-	position sql.NullInt64, required int64,
-) []interface{} {
-	return []interface{}{
-		name, functionSource, deviceName, functionName, sourceFile,
-		nullableIntCell(position), boolCell(required != 0),
-	}
-}
-
-func exampleCells(rows []store.Example) []exportRow {
-	out := make([]exportRow, 0, len(rows))
-	for _, r := range rows {
-		out = append(out, exportRow{r.ID, r.FunctionName, []interface{}{
-			r.FunctionSource, r.DeviceName, r.FunctionName, r.Script, r.Meaning,
+// fieldCells renders Function-owned parameters or criteria; device_name
+// and function_interface carry the owning Function's interface in its
+// normalized form, so a re-import logs no normalizations.
+func fieldCells(rows []store.ListAllFunctionParametersRow) []exportRow {
+	sorted := append([]store.ListAllFunctionParametersRow(nil), rows...)
+	sort.SliceStable(sorted, func(i, j int) bool {
+		a, b := sorted[i], sorted[j]
+		if a.FunctionID != b.FunctionID {
+			return a.FunctionID < b.FunctionID
+		}
+		if a.Position.Valid != b.Position.Valid {
+			return a.Position.Valid
+		}
+		if a.Position.Int64 != b.Position.Int64 {
+			return a.Position.Int64 < b.Position.Int64
+		}
+		return a.Name < b.Name
+	})
+	out := make([]exportRow, 0, len(sorted))
+	for _, r := range sorted {
+		iface := normalizeDeviceName(r.FunctionInterface)
+		out = append(out, exportRow{r.ID, r.Name, []interface{}{
+			r.Name, r.FunctionSource, iface, r.FunctionName, r.SourceFile,
+			nullableIntCell(r.Position), boolCell(r.Required != 0), iface,
+			r.Description, r.Type, r.Unit, nullableStringCell(r.DefaultValue),
+			r.AllowedValues, r.Cardinality, r.ValuePattern,
 		}})
 	}
 	return out
+}
+
+func exampleCells(rows []store.ListAllFunctionExamplesRow) []exportRow {
+	sorted := append([]store.ListAllFunctionExamplesRow(nil), rows...)
+	sort.SliceStable(sorted, func(i, j int) bool {
+		if sorted[i].FunctionID != sorted[j].FunctionID {
+			return sorted[i].FunctionID < sorted[j].FunctionID
+		}
+		return sorted[i].Script < sorted[j].Script
+	})
+	out := make([]exportRow, 0, len(sorted))
+	for _, r := range sorted {
+		iface := normalizeDeviceName(r.FunctionInterface)
+		out = append(out, exportRow{r.ID, r.FunctionName, []interface{}{
+			r.FunctionSource, iface, r.FunctionName, r.Script, r.Meaning, iface,
+		}})
+	}
+	return out
+}
+
+// reviewPayload is the JSON catalog.Place writes for a review item.
+type reviewPayload struct {
+	Position      *int64  `json:"position"`
+	Required      bool    `json:"required"`
+	SourceFile    string  `json:"source_file"`
+	Description   string  `json:"description"`
+	Type          string  `json:"type"`
+	Unit          string  `json:"unit"`
+	DefaultValue  *string `json:"default_value"`
+	AllowedValues string  `json:"allowed_values"`
+	Cardinality   string  `json:"cardinality"`
+	ValuePattern  string  `json:"value_pattern"`
+	Script        string  `json:"script"`
+	Meaning       string  `json:"meaning"`
+}
+
+type reviewSheetRows struct{ definitions, links []exportRow }
+
+// reviewRows renders pending review items in their legacy form, per kind.
+// A missing_function row keeps its function_interface: without it a
+// re-import would apply the legacy rules and could place it elsewhere.
+func reviewRows(items []store.CatalogReviewItem) (map[string]reviewSheetRows, error) {
+	sorted := append([]store.CatalogReviewItem(nil), items...)
+	sort.Slice(sorted, func(i, j int) bool { return sorted[i].ItemKey < sorted[j].ItemKey })
+	out := map[string]reviewSheetRows{}
+	for _, it := range sorted {
+		var p reviewPayload
+		if len(it.Payload) > 0 {
+			if err := json.Unmarshal(it.Payload, &p); err != nil {
+				return nil, fmt.Errorf("decode review item %d payload: %w", it.ID, err)
+			}
+		}
+		iface := ""
+		if it.Reason == catalog.ReasonMissingFunction {
+			iface = it.FunctionInterface
+		}
+		def := ""
+		if p.DefaultValue != nil {
+			def = *p.DefaultValue
+		}
+		rows := out[it.Kind]
+		switch {
+		case it.Kind == catalog.KindExample:
+			script := p.Script
+			if script == "" {
+				script = it.Name
+			}
+			rows.links = append(rows.links, exportRow{it.ID, it.FunctionName, []interface{}{
+				it.FunctionSource, it.DeviceName, it.FunctionName, script, p.Meaning, iface,
+			}})
+		case it.Reason == catalog.ReasonUnlinkedDefinition:
+			rows.definitions = append(rows.definitions, exportRow{it.ID, it.Name, []interface{}{
+				it.Name, it.DeviceName, p.Description, p.Type, p.Unit, def,
+				p.AllowedValues, p.Cardinality, p.ValuePattern, boolCell(false),
+			}})
+		default:
+			position := sql.NullInt64{}
+			if p.Position != nil {
+				position = sql.NullInt64{Int64: *p.Position, Valid: true}
+			}
+			rows.links = append(rows.links, exportRow{it.ID, it.Name, []interface{}{
+				it.Name, it.FunctionSource, it.DeviceName, it.FunctionName, p.SourceFile,
+				nullableIntCell(position), boolCell(p.Required), iface,
+				p.Description, p.Type, p.Unit, def, p.AllowedValues, p.Cardinality, p.ValuePattern,
+			}})
+		}
+		out[it.Kind] = rows
+	}
+	return out, nil
 }

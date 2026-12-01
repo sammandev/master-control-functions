@@ -55,8 +55,10 @@
 {:catch error}<div class="banner-error" role="alert">
 		{error instanceof Error ? error.message : String(error)}<Button
 			variant="outline"
-			onclick={() => retry++}><RefreshCw size={16} /> Retry definition</Button
+			onclick={() => retry++}
 		>
+			<RefreshCw size={16} /> Retry definition
+		</Button>
 	</div>{/await}
 {#if dialogOpen && target}<DefinitionDialog
 		bind:open={dialogOpen}

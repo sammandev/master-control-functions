@@ -86,7 +86,7 @@ describe('TroubleshootingRegistryPicker', () => {
 		expect(onCreate).toHaveBeenCalledWith('Production');
 	});
 
-	it('creates a severity from its label only and selects the returned outline severity', async () => {
+	it('creates a project from its label only and selects it', async () => {
 		const onCreate = vi.fn(async (label: string) => ({
 			key: 'major',
 			label,
@@ -109,19 +109,19 @@ describe('TroubleshootingRegistryPicker', () => {
 				}
 			],
 			value: 'critical',
-			kind: 'severity',
+			kind: 'project',
 			onCreate
 		});
 
-		await page.getByRole('button', { name: 'Severity: Critical' }).click();
-		await page.getByRole('combobox', { name: 'Search severities' }).fill('Major');
+		await page.getByRole('button', { name: 'Project: Critical' }).click();
+		await page.getByRole('combobox', { name: 'Search projects' }).fill('Major');
 		await expect.element(page.getByRole('button', { name: 'Create “Major”' })).toBeVisible();
 		await expect.element(page.getByText(/tone/i)).not.toBeInTheDocument();
 		await page.getByRole('button', { name: 'Create “Major”' }).click();
 
 		expect(onCreate).toHaveBeenCalledOnce();
 		expect(onCreate).toHaveBeenCalledWith('Major');
-		await expect.element(page.getByRole('button', { name: 'Severity: Major' })).toBeVisible();
+		await expect.element(page.getByRole('button', { name: 'Project: Major' })).toBeVisible();
 	});
 
 	it('keeps the typed term visible when creation fails', async () => {

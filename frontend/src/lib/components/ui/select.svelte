@@ -68,9 +68,9 @@
 		aria-required={required}
 		class={cn(triggerBase, heading && 'select-heading', className)}
 	>
-		<span class={cn('min-w-0', heading ? 'text-left break-all' : 'truncate')}
-			>{displayValue ?? selectedLabel}</span
-		>
+		<span class={cn('min-w-0', heading ? 'text-left break-all' : 'truncate')}>
+			{displayValue ?? selectedLabel}
+		</span>
 		<ChevronDown size={14} class="shrink-0 opacity-50" />
 	</Popover.Trigger>
 	<Popover.Portal>

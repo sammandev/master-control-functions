@@ -11,28 +11,21 @@ import (
 	"github.com/gofiber/fiber/v3"
 )
 
-// Device browser (read-only): /api/devices lists the distinct device_name
-// values (ADR-0009/ADR-0010) with per-device counts; the per-device
-// endpoints list the functions linked in the device and the definitions
-// scoped to it, split from the global definitions its links resolve to
-// (exact-scope-then-global). The reserved segment "_global" addresses the
-// blank device.
+// Device browser: /api/devices lists registered Devices and Function
+// interfaces with per-device counts of the Functions they own and those
+// Functions' owned parameters, criteria and examples. The reserved segment
+// "_global" addresses the blank device (pending Global Functions).
 func seedDeviceData(t *testing.T, post func(path, body string)) {
 	t.Helper()
 	post("/api/functions", `{"source":"DLL","interface":"WIFI_TEST","name":"TX_MULTI_VERIFICATION"}`)
 	post("/api/functions", `{"source":"DLL","interface":"WIFI_TEST","name":"RX_SENSITIVITY"}`)
-	post("/api/parameter-definitions", `{"name":"ANT","type":"string","cardinality":"SINGLE","device_name":"WIFI_TEST"}`)
-	post("/api/parameter-definitions", `{"name":"BW","type":"double","cardinality":"SINGLE","device_name":"WIFI_TEST"}`)
-	post("/api/parameter-definitions", `{"name":"GLOBAL_P","type":"string","cardinality":"SINGLE"}`)
-	post("/api/parameter-definitions", `{"name":"OSP_P","type":"string","cardinality":"SINGLE","device_name":"OSP"}`)
-	post("/api/criteria-definitions", `{"name":"CRIT_A","type":"string","cardinality":"SINGLE","device_name":"WIFI_TEST"}`)
-	post("/api/criteria-definitions", `{"name":"GLOBAL_C","type":"string","cardinality":"SINGLE"}`)
-	post("/api/functions/1/parameter-links", `{"name":"ANT","device_name":"WIFI_TEST","position":1}`)
-	post("/api/functions/1/parameter-links", `{"name":"GLOBAL_P","device_name":"WIFI_TEST","position":2}`)
-	post("/api/functions/2/parameter-links", `{"name":"BW","device_name":"WIFI_TEST","position":1}`)
-	post("/api/functions/1/criteria-links", `{"name":"CRIT_A","device_name":"WIFI_TEST"}`)
-	post("/api/functions/2/criteria-links", `{"name":"GLOBAL_C","device_name":"WIFI_TEST"}`)
-	post("/api/examples", `{"function_source":"DLL","function_name":"TX_MULTI_VERIFICATION","device_name":"WIFI_TEST","script":"DLLWIFI_TEST|TX_MULTI_VERIFICATION|ANT=15|10000|NEXT|FAIL","meaning":"device test"}`)
+	post("/api/devices", `{"device_name":"OSP"}`)
+	post("/api/functions/1/parameters", `{"name":"ANT","type":"string","cardinality":"SINGLE","position":1}`)
+	post("/api/functions/1/parameters", `{"name":"GAIN","type":"string","cardinality":"SINGLE","position":2}`)
+	post("/api/functions/2/parameters", `{"name":"BW","type":"double","cardinality":"SINGLE","position":1}`)
+	post("/api/functions/1/criteria", `{"name":"CRIT_A","type":"string","cardinality":"SINGLE"}`)
+	post("/api/functions/2/criteria", `{"name":"CRIT_B","type":"string","cardinality":"SINGLE"}`)
+	post("/api/functions/1/examples", `{"script":"DLLWIFI_TEST|TX_MULTI_VERIFICATION|ANT=15|10000|NEXT|FAIL","meaning":"device test"}`)
 }
 
 type deviceSummary struct {
@@ -102,17 +95,21 @@ func TestDeviceSourcesPersistAndInfer(t *testing.T) {
 }
 
 func TestDeviceFunctionOnlyAndGlobalDiscovery(t *testing.T) {
-	app, _ := newDictionaryTestApp(t)
+	app, db := newDictionaryTestApp(t)
 	if resp, body := registerDevice(t, app, "FUNCTION_ONLY"); resp.StatusCode != 201 {
 		t.Fatalf("register: %d %s", resp.StatusCode, body)
 	}
-	for _, input := range []string{
-		`{"source":"DLL","interface":" function_only ","name":"SCOPED_FN"}`,
-		`{"source":"DLL","interface":"","name":"GLOBAL_FN"}`,
-	} {
-		if resp, body := postJSON(t, app, "/api/functions", input); resp.StatusCode != 201 {
-			t.Fatalf("create function: %d %s", resp.StatusCode, body)
-		}
+	if resp, body := doRequest(t, app, "GET", "/api/devices"); resp.StatusCode != 200 || strings.Contains(body, `"device_name":""`) {
+		t.Fatalf("blank device listed without Global Functions: %d %s", resp.StatusCode, body)
+	}
+	if resp, body := postJSON(t, app, "/api/functions", `{"source":"DLL","interface":" function_only ","name":"SCOPED_FN"}`); resp.StatusCode != 201 {
+		t.Fatalf("create function: %d %s", resp.StatusCode, body)
+	}
+	// Global Functions can no longer be created; they only remain pending
+	// from older data until moved to a Device.
+	if _, err := db.Exec(`INSERT INTO functions (source, interface, name, created_at, updated_at)
+		VALUES ('DLL', '', 'GLOBAL_FN', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`); err != nil {
+		t.Fatalf("seed Global Function: %v", err)
 	}
 	for device, name := range map[string]string{"FUNCTION_ONLY": "SCOPED_FN", "_global": "GLOBAL_FN"} {
 		resp, body := doRequest(t, app, "GET", "/api/devices/"+device+"/functions")
@@ -164,16 +161,23 @@ func TestDeviceRenamePreservesStructuredReferences(t *testing.T) {
 			if registered && renamed.CreatedAt != original.CreatedAt {
 				t.Fatalf("created_at changed: %s -> %s", original.CreatedAt, renamed.CreatedAt)
 			}
-			for _, path := range []string{"/api/functions/1", "/api/functions/1/parameter-links", "/api/functions/1/criteria-links", "/api/parameter-definitions?search=ANT", "/api/criteria-definitions?search=CRIT_A", "/api/examples", "/api/sequences/1"} {
+			for _, path := range []string{"/api/functions/1", "/api/sequences/1"} {
 				resp, result := doRequest(t, app, "GET", path)
 				if resp.StatusCode != 200 || strings.Contains(result, `"device_name":"WIFI_TEST"`) || strings.Contains(result, `"interface":"WIFI_TEST"`) || strings.Contains(result, `"function_interface":"WIFI_TEST"`) || !strings.Contains(result, "RENAMED_DEVICE") {
 					t.Fatalf("reference %s: %d %s", path, resp.StatusCode, result)
 				}
-				if path == "/api/examples" && !strings.Contains(result, "DLLWIFI_TEST|TX_MULTI_VERIFICATION|ANT=15|10000|NEXT|FAIL") {
-					t.Fatalf("saved script changed: %s", result)
-				}
 				if path == "/api/sequences/1" && !strings.Contains(result, `"function_exists":true`) {
 					t.Fatalf("sequence reference orphaned: %s", result)
+				}
+			}
+			// Owned rows follow the Function by id; saved scripts are not rewritten.
+			for path, want := range map[string]string{
+				"/api/functions/1/parameters": `"name":"GAIN"`,
+				"/api/functions/1/criteria":   `"name":"CRIT_A"`,
+				"/api/functions/1/examples":   "DLLWIFI_TEST|TX_MULTI_VERIFICATION|ANT=15|10000|NEXT|FAIL",
+			} {
+				if resp, result := doRequest(t, app, "GET", path); resp.StatusCode != 200 || !strings.Contains(result, want) {
+					t.Fatalf("owned rows %s: %d %s", path, resp.StatusCode, result)
 				}
 			}
 			_, body = doRequest(t, app, "GET", "/api/devices")
@@ -190,7 +194,7 @@ func TestDeviceRenamePreservesStructuredReferences(t *testing.T) {
 				}
 				if device.DeviceName == "RENAMED_DEVICE" {
 					found = true
-					if device != (deviceSummary{DeviceName: "RENAMED_DEVICE", Functions: 2, Parameters: 2, Criteria: 1, Examples: 1}) {
+					if device != (deviceSummary{DeviceName: "RENAMED_DEVICE", Functions: 2, Parameters: 3, Criteria: 2, Examples: 1}) {
 						t.Fatalf("counts changed: %+v", device)
 					}
 				}
@@ -213,14 +217,16 @@ func TestDeviceRenameRollsBackAllReferencesOnFailure(t *testing.T) {
 		}
 	})
 	before := map[string]string{}
-	for _, path := range []string{"/api/devices", "/api/functions/1", "/api/functions/1/parameter-links", "/api/functions/1/criteria-links", "/api/parameter-definitions", "/api/criteria-definitions", "/api/examples"} {
+	for _, path := range []string{"/api/devices", "/api/functions/1", "/api/functions/1/parameters", "/api/functions/1/criteria", "/api/functions/1/examples"} {
 		resp, body := doRequest(t, app, "GET", path)
 		if resp.StatusCode != 200 {
 			t.Fatalf("snapshot %s: %d %s", path, resp.StatusCode, body)
 		}
 		before[path] = body
 	}
-	if _, err := database.Exec(`ALTER TABLE examples ADD CONSTRAINT reject_test_device_rename CHECK (device_name <> 'RENAMED_DEVICE')`); err != nil {
+	// The registry row is re-inserted last, so this fails after every
+	// reference update has run.
+	if _, err := database.Exec(`ALTER TABLE devices ADD CONSTRAINT reject_test_device_rename CHECK (name <> 'RENAMED_DEVICE')`); err != nil {
 		t.Fatal(err)
 	}
 	if resp, body := doJSON(t, app, "PUT", "/api/devices/WIFI_TEST", `{"device_name":"RENAMED_DEVICE"}`); resp.StatusCode != 500 {
@@ -278,13 +284,12 @@ func TestDeviceIndexCounts(t *testing.T) {
 	if err := json.Unmarshal([]byte(body), &got); err != nil {
 		t.Fatalf("decode: %v (body: %s)", err, body)
 	}
-	if got.Total != 3 {
-		t.Fatalf("total = %d, want 3 (body: %s)", got.Total, body)
+	if got.Total != 2 {
+		t.Fatalf("total = %d, want 2 (body: %s)", got.Total, body)
 	}
 	want := []deviceSummary{
-		{DeviceName: "", Functions: 0, Parameters: 1, Criteria: 1, Examples: 0},
-		{DeviceName: "OSP", Functions: 0, Parameters: 1, Criteria: 0, Examples: 0},
-		{DeviceName: "WIFI_TEST", Functions: 2, Parameters: 2, Criteria: 1, Examples: 1},
+		{DeviceName: "OSP", Functions: 0, Parameters: 0, Criteria: 0, Examples: 0},
+		{DeviceName: "WIFI_TEST", Functions: 2, Parameters: 3, Criteria: 2, Examples: 1},
 	}
 	if len(got.Items) != len(want) {
 		t.Fatalf("items = %d, want %d (body: %s)", len(got.Items), len(want), body)
@@ -330,8 +335,8 @@ func TestDeviceDetailFunctions(t *testing.T) {
 		t.Fatalf("functions missing from device: %v (body: %s)", names, body)
 	}
 
-	// A device with no links lists no functions; the reserved "_global"
-	// segment addresses the blank device (no blank links seeded → 0).
+	// A Device with no Functions lists none; the reserved "_global"
+	// segment addresses the blank device (no Global Functions seeded → 0).
 	if resp, body := doRequest(t, app, "GET", "/api/devices/OSP/functions"); resp.StatusCode != 200 {
 		t.Fatalf("OSP status = %d", resp.StatusCode)
 	} else if !strings.Contains(body, `"total":0`) {
@@ -341,66 +346,6 @@ func TestDeviceDetailFunctions(t *testing.T) {
 		t.Fatalf("_global status = %d", resp.StatusCode)
 	} else if !strings.Contains(body, `"total":0`) {
 		t.Fatalf("_global functions total not 0: %s", body)
-	}
-}
-
-func TestDeviceDetailDefinitions(t *testing.T) {
-	app, _ := newDictionaryTestApp(t)
-	seedDeviceData(t, func(path, body string) {
-		if resp, b := postJSON(t, app, path, body); resp.StatusCode != 201 {
-			t.Fatalf("seed %s failed: %s", path, b)
-		}
-	})
-
-	resp, body := doRequest(t, app, "GET", "/api/devices/WIFI_TEST/parameters")
-	if resp.StatusCode != 200 {
-		t.Fatalf("parameters status = %d (body: %s)", resp.StatusCode, body)
-	}
-	var got struct {
-		Items []struct {
-			Name string `json:"name"`
-		} `json:"items"`
-		Total       int `json:"total"`
-		GlobalItems []struct {
-			Name string `json:"name"`
-		} `json:"global_items"`
-		GlobalTotal int `json:"global_total"`
-	}
-	if err := json.Unmarshal([]byte(body), &got); err != nil {
-		t.Fatalf("decode: %v (body: %s)", err, body)
-	}
-	if got.Total != 2 || len(got.Items) != 2 {
-		t.Fatalf("scoped parameters = %d/%d, want 2/2 (body: %s)", got.Total, len(got.Items), body)
-	}
-	if got.Items[0].Name != "ANT" || got.Items[1].Name != "BW" {
-		t.Fatalf("scoped parameters = %v, want [ANT BW]", got.Items)
-	}
-	// GLOBAL_P has a WIFI_TEST link and no scoped sibling → resolved from
-	// Global; GLOBAL_C is a criteria definition, never mixed in here.
-	if got.GlobalTotal != 1 || len(got.GlobalItems) != 1 || got.GlobalItems[0].Name != "GLOBAL_P" {
-		t.Fatalf("global parameters = %d/%v, want 1/[GLOBAL_P] (body: %s)", got.GlobalTotal, got.GlobalItems, body)
-	}
-
-	resp, body = doRequest(t, app, "GET", "/api/devices/WIFI_TEST/criteria")
-	if resp.StatusCode != 200 {
-		t.Fatalf("criteria status = %d (body: %s)", resp.StatusCode, body)
-	}
-	var gotCrit struct {
-		Items []struct {
-			Name string `json:"name"`
-		} `json:"items"`
-		GlobalItems []struct {
-			Name string `json:"name"`
-		} `json:"global_items"`
-	}
-	if err := json.Unmarshal([]byte(body), &gotCrit); err != nil {
-		t.Fatalf("decode: %v (body: %s)", err, body)
-	}
-	if len(gotCrit.Items) != 1 || gotCrit.Items[0].Name != "CRIT_A" {
-		t.Fatalf("scoped criteria = %v, want [CRIT_A] (body: %s)", gotCrit.Items, body)
-	}
-	if len(gotCrit.GlobalItems) != 1 || gotCrit.GlobalItems[0].Name != "GLOBAL_C" {
-		t.Fatalf("global criteria = %v, want [GLOBAL_C] (body: %s)", gotCrit.GlobalItems, body)
 	}
 }
 
@@ -566,57 +511,24 @@ func TestDeviceDotScopeDoesNotBlockFunctionUpdate(t *testing.T) {
 }
 
 // Device names must mean the same thing on every path that creates them:
-// the content paths (dictionary, examples) apply the same ADR-0002
-// normalization as the registry, so a casing twin can never sneak in.
+// Function create and update apply the same ADR-0002 normalization as the
+// registry, so a casing twin can never sneak in.
 func TestDeviceNameNormalizedAcrossContentPaths(t *testing.T) {
 	app, _ := newDictionaryTestApp(t)
 
-	// Dictionary create with a lowercase, padded device name.
-	resp, body := postJSON(t, app, "/api/parameter-definitions",
-		`{"name":"TWIN_P","type":"string","cardinality":"SINGLE","device_name":"  wifi_test  "}`)
-	if resp.StatusCode != 201 {
-		t.Fatalf("definition create status = %d (body: %s)", resp.StatusCode, body)
+	resp, body := postJSON(t, app, "/api/functions", `{"source":"DLL","interface":"  wifi_test  ","name":"TWIN"}`)
+	if resp.StatusCode != 201 || !strings.Contains(body, `"interface":"WIFI_TEST"`) {
+		t.Fatalf("function create not normalized: %d %s", resp.StatusCode, body)
 	}
-	if _, body = doRequest(t, app, "GET", "/api/parameter-definitions?search=TWIN_P"); !strings.Contains(body, `"device_name":"WIFI_TEST"`) {
-		t.Fatalf("dictionary device_name not normalized: %s", body)
-	}
-
-	// The registry now sees WIFI_TEST as a derived duplicate.
 	if resp, body = registerDevice(t, app, "wifi_test"); resp.StatusCode != 409 {
 		t.Fatalf("registry duplicate status = %d (body: %s)", resp.StatusCode, body)
 	}
-
-	// Dictionary update normalizes too (full-replace contract).
-	resp, body = doRequest(t, app, "GET", "/api/parameter-definitions?search=TWIN_P")
-	var listed struct {
-		Items []struct {
-			ID int64 `json:"id"`
-		} `json:"items"`
-	}
-	if err := json.Unmarshal([]byte(body), &listed); err != nil || len(listed.Items) != 1 {
-		t.Fatalf("list decode: %v (body: %s)", err, body)
-	}
-	defID := listed.Items[0].ID
-	resp, body = doJSON(t, app, "PUT", "/api/parameter-definitions/"+strconv.FormatInt(defID, 10),
-		`{"name":"TWIN_P","type":"string","cardinality":"SINGLE","device_name":" osp "}`)
-	if resp.StatusCode != 200 {
-		t.Fatalf("definition update status = %d (body: %s)", resp.StatusCode, body)
-	}
-	if _, body = doRequest(t, app, "GET", "/api/parameter-definitions?search=TWIN_P"); !strings.Contains(body, `"device_name":"OSP"`) {
-		t.Fatalf("dictionary update device_name not normalized: %s", body)
-	}
-
-	// Example create normalizes its device field as well.
-	if resp, body = postJSON(t, app, "/api/functions", `{"source":"DLL","interface":"WIFI_TEST","name":"TX_MULTI_VERIFICATION"}`); resp.StatusCode != 201 {
-		t.Fatalf("function seed status = %d (body: %s)", resp.StatusCode, body)
-	}
-	resp, body = postJSON(t, app, "/api/examples",
-		`{"function_source":"DLL","function_name":"TX_MULTI_VERIFICATION","device_name":" iot ","script":"DLLWIFI_TEST|TX_MULTI_VERIFICATION|ANT=1|1000|NEXT|FAIL","meaning":"x"}`)
-	if resp.StatusCode != 201 {
-		t.Fatalf("example create status = %d (body: %s)", resp.StatusCode, body)
+	resp, body = doJSON(t, app, "PUT", "/api/functions/1", `{"source":"DLL","interface":" iot ","name":"TWIN"}`)
+	if resp.StatusCode != 200 || !strings.Contains(body, `"interface":"IOT"`) {
+		t.Fatalf("function update not normalized: %d %s", resp.StatusCode, body)
 	}
 	if _, body = doRequest(t, app, "GET", "/api/devices"); !strings.Contains(body, `"device_name":"IOT"`) {
-		t.Fatalf("example device_name not normalized in index: %s", body)
+		t.Fatalf("function interface not normalized in index: %s", body)
 	}
 }
 
@@ -631,13 +543,13 @@ func TestDevicePathSegmentIsDecoded(t *testing.T) {
 		}
 	})
 
-	// A definition scoped to a spaced name gives the device content, so a
-	// wrong decode shows up as a zero total.
-	if resp, body := postJSON(t, app, "/api/parameter-definitions",
-		`{"name":"SPACE_P","type":"string","cardinality":"SINGLE","device_name":"test program"}`); resp.StatusCode != 201 {
-		t.Fatalf("seed definition status = %d (body: %s)", resp.StatusCode, body)
+	// A Function on a spaced name gives the device content, so a wrong
+	// decode shows up as a zero total.
+	if resp, body := postJSON(t, app, "/api/functions",
+		`{"source":"DLL","interface":"test program","name":"SPACE_FN"}`); resp.StatusCode != 201 {
+		t.Fatalf("seed function status = %d (body: %s)", resp.StatusCode, body)
 	}
-	if _, body := doRequest(t, app, "GET", "/api/devices/TEST%20PROGRAM/parameters"); !strings.Contains(body, `"total":1`) {
+	if _, body := doRequest(t, app, "GET", "/api/devices/TEST%20PROGRAM/functions"); !strings.Contains(body, `"total":1`) {
 		t.Fatalf("encoded segment not decoded on GET: %s", body)
 	}
 
@@ -682,10 +594,9 @@ func TestDeviceRegistryDeleteRegisteredAndDerived(t *testing.T) {
 	if resp, body := registerDevice(t, app, "BUSY"); resp.StatusCode != 201 {
 		t.Fatalf("create BUSY: %d (body: %s)", resp.StatusCode, body)
 	}
-	resp, body := postJSON(t, app, "/api/parameter-definitions",
-		`{"name":"BUSY_P","type":"string","cardinality":"SINGLE","device_name":"BUSY"}`)
+	resp, body := postJSON(t, app, "/api/functions", `{"source":"DLL","interface":"BUSY","name":"BUSY_FN"}`)
 	if resp.StatusCode != 201 {
-		t.Fatalf("seed BUSY definition: %d (body: %s)", resp.StatusCode, body)
+		t.Fatalf("seed BUSY function: %d (body: %s)", resp.StatusCode, body)
 	}
 	resp, body = doJSON(t, app, "DELETE", "/api/devices/BUSY", `{"confirmation":"DELETE BUSY"}`)
 	if resp.StatusCode != 204 {
@@ -695,9 +606,8 @@ func TestDeviceRegistryDeleteRegisteredAndDerived(t *testing.T) {
 		t.Fatalf("deleted device still listed: %s", body)
 	}
 
-	if resp, body = postJSON(t, app, "/api/parameter-definitions",
-		`{"name":"DERIVED_P","type":"string","cardinality":"SINGLE","device_name":"DERIVED_ONLY"}`); resp.StatusCode != 201 {
-		t.Fatalf("seed DERIVED_ONLY definition: %d (body: %s)", resp.StatusCode, body)
+	if resp, body = postJSON(t, app, "/api/functions", `{"source":"DLL","interface":"DERIVED_ONLY","name":"DERIVED_FN"}`); resp.StatusCode != 201 {
+		t.Fatalf("seed DERIVED_ONLY function: %d (body: %s)", resp.StatusCode, body)
 	}
 	if resp, body = doJSON(t, app, "DELETE", "/api/devices/DERIVED_ONLY", `{"confirmation":"DELETE DERIVED_ONLY"}`); resp.StatusCode != 204 {
 		t.Fatalf("delete derived-only device status = %d (body: %s)", resp.StatusCode, body)
@@ -729,16 +639,14 @@ func TestDeviceIndexIncludesRegistered(t *testing.T) {
 	if err := json.Unmarshal([]byte(body), &got); err != nil {
 		t.Fatalf("decode: %v (body: %s)", err, body)
 	}
-	// Union of derived (seeded: blank, OSP, WIFI_TEST) and registered
-	// (ZZZ_RESERVED), name-ordered, Global first.
+	// Union of registered Devices and Function interfaces, name-ordered.
 	want := []deviceSummary{
-		{DeviceName: "", Functions: 0, Parameters: 1, Criteria: 1, Examples: 0},
-		{DeviceName: "OSP", Functions: 0, Parameters: 1, Criteria: 0, Examples: 0},
-		{DeviceName: "WIFI_TEST", Functions: 2, Parameters: 2, Criteria: 1, Examples: 1},
+		{DeviceName: "OSP", Functions: 0, Parameters: 0, Criteria: 0, Examples: 0},
+		{DeviceName: "WIFI_TEST", Functions: 2, Parameters: 3, Criteria: 2, Examples: 1},
 		{DeviceName: "ZZZ_RESERVED", Functions: 0, Parameters: 0, Criteria: 0, Examples: 0},
 	}
-	if got.Total != 4 || len(got.Items) != 4 {
-		t.Fatalf("total/items = %d/%d, want 4/4 (body: %s)", got.Total, len(got.Items), body)
+	if got.Total != 3 || len(got.Items) != 3 {
+		t.Fatalf("total/items = %d/%d, want 3/3 (body: %s)", got.Total, len(got.Items), body)
 	}
 	for i, w := range want {
 		if got.Items[i] != w {
@@ -768,19 +676,15 @@ func TestResetLeavesDevicesRegistered(t *testing.T) {
 }
 
 // registryScopeCounts reads the registry size and the distinct non-blank
-// device-scope count the content tables currently carry. Equality of the
+// device-scope count Functions and Troubleshooting guides currently carry. Equality of the
 // two is the ADR-0013 invariant after any import.
 func registryScopeCounts(t *testing.T, d *sql.DB) (registered, scopes int) {
 	t.Helper()
 	err := d.QueryRow(`SELECT
 			(SELECT COUNT(*) FROM devices),
 			(SELECT COUNT(*) FROM (
-				SELECT device_name FROM parameter_links
-				UNION SELECT device_name FROM criteria_links
-				UNION SELECT device_name FROM parameter_definitions
-				UNION SELECT device_name FROM criteria_definitions
-				UNION SELECT device_name FROM examples
-				UNION SELECT interface FROM functions
+				SELECT interface AS device_name FROM functions
+				UNION SELECT device_name FROM troubleshooting_guides
 			) v WHERE v.device_name <> '')`).Scan(&registered, &scopes)
 	if err != nil {
 		t.Fatalf("registry/scope counts: %v", err)
@@ -875,12 +779,9 @@ func TestImportRegistersDeviceScopes(t *testing.T) {
 
 	// An imported scope is now registered: creating it again conflicts.
 	var scopeName string
-	if err := d.QueryRow(`SELECT device_name FROM parameter_definitions
-			WHERE device_name <> '' LIMIT 1`).Scan(&scopeName); err != nil {
-		if err := d.QueryRow(`SELECT device_name FROM parameter_links
-				WHERE device_name <> '' LIMIT 1`).Scan(&scopeName); err != nil {
-			t.Fatalf("find an imported scope: %v", err)
-		}
+	if err := d.QueryRow(`SELECT interface FROM functions
+			WHERE interface <> '' LIMIT 1`).Scan(&scopeName); err != nil {
+		t.Fatalf("find an imported scope: %v", err)
 	}
 	if resp, body = registerDevice(t, app, scopeName); resp.StatusCode != 409 {
 		t.Fatalf("register imported scope %q: got %d, want 409 (body: %s)", scopeName, resp.StatusCode, body)

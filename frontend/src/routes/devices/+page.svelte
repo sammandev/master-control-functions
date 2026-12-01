@@ -251,9 +251,9 @@
 
 {#if loadError}
 	<div class="banner-error" role="alert">
-		{loadError}<Button variant="outline" size="sm" onclick={load}
-			><RefreshCw size={16} /> Retry</Button
-		>
+		{loadError}<Button variant="outline" size="sm" onclick={load}>
+			<RefreshCw size={16} /> Retry
+		</Button>
 	</div>
 {/if}
 
@@ -287,16 +287,20 @@
 							aria-label={`Edit ${row.device_name}`}
 							title={`Edit ${row.device_name}`}
 							disabled={renaming}
-							onclick={() => openEdit(row.device_name)}><Pencil size={16} /></Button
+							onclick={() => openEdit(row.device_name)}
 						>
+							<Pencil size={16} />
+						</Button>
 						<Button
 							size="icon"
 							variant="ghost"
 							aria-label={`Delete ${row.device_name}`}
 							title={`Delete ${row.device_name}`}
 							disabled={deleting}
-							onclick={() => openDelete(row.device_name)}><Trash2 size={16} /></Button
+							onclick={() => openDelete(row.device_name)}
 						>
+							<Trash2 size={16} />
+						</Button>
 					</div>
 				</div>
 				<a
@@ -315,8 +319,9 @@
 								name: devicePath(row.device_name)
 							})}
 							aria-label={`${row[col.key]} ${countLabel(col, row[col.key])}`}
-							><strong>{row[col.key]}</strong><span>{countLabel(col, row[col.key])}</span></a
-						>{/each}
+						>
+							<strong>{row[col.key]}</strong><span>{countLabel(col, row[col.key])}</span>
+						</a>{/each}
 				</div>
 			</article>
 		{:else}<p class="banner-empty" role="status">
@@ -345,8 +350,9 @@
 					{#each COUNT_COLUMNS as col (col.key)}<a
 							href={resolve(`/devices/[name]?tab=${col.tab}`, { name: '_global' })}
 							aria-label={`${global[col.key]} ${countLabel(col, global[col.key])}`}
-							><strong>{global[col.key]}</strong><span>{countLabel(col, global[col.key])}</span></a
-						>{/each}
+						>
+							<strong>{global[col.key]}</strong><span>{countLabel(col, global[col.key])}</span>
+						</a>{/each}
 				</div>
 			</section>
 		</div>
@@ -410,14 +416,15 @@
 			{#if normalizedEditName}<span class="muted">Will be saved as {normalizedEditName}</span>{/if}
 		</div>
 		<div class="mt-4 flex justify-end gap-2">
-			<Button variant="outline" disabled={renaming} onclick={() => (editOpen = false)}
-				>Cancel</Button
-			>
+			<Button variant="outline" disabled={renaming} onclick={() => (editOpen = false)}>
+				Cancel
+			</Button>
 			<Button
 				type="submit"
 				disabled={renaming || !normalizedEditName || normalizedEditName === editOriginal}
-				>{renaming ? 'Saving...' : 'Save'}</Button
 			>
+				{renaming ? 'Saving...' : 'Save'}
+			</Button>
 		</div>
 	</form>
 </Dialog>
@@ -448,15 +455,16 @@
 			/>
 		</div>
 		<div class="mt-4 flex justify-end gap-2">
-			<Button variant="outline" disabled={deleting} onclick={() => (confirmOpen = false)}
-				>Cancel</Button
-			>
+			<Button variant="outline" disabled={deleting} onclick={() => (confirmOpen = false)}>
+				Cancel
+			</Button>
 			<Button
 				type="submit"
 				variant="destructive"
 				disabled={deleting || confirmation !== expectedConfirmation}
-				>{deleting ? 'Deleting...' : 'Delete'}</Button
 			>
+				{deleting ? 'Deleting...' : 'Delete'}
+			</Button>
 		</div>
 	</form>
 </Dialog>

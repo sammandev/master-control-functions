@@ -23,6 +23,10 @@ type Workbook struct {
 	CriteriaLinks  []LinkRow
 	Examples       []ExampleRow
 
+	// Extended is true when function_parameter carries the
+	// function_interface column of the lossless export format.
+	Extended bool
+
 	Normalizations []Normalization
 	Skipped        []SkippedRow
 }
@@ -47,10 +51,17 @@ type LinkRow struct {
 	Name, FunctionSource, DeviceName, FunctionName, SourceFile string
 	Position                                                   *int64
 	Required                                                   bool
+	// FunctionInterface, when non-blank, names the owning Function
+	// exactly (extended format).
+	FunctionInterface string
+	// Inline carries the row's own definition values; set only when the
+	// sheet has the extended "type" column.
+	Inline *DefinitionRow
 }
 
 type ExampleRow struct {
 	FunctionSource, DeviceName, FunctionName, Script, Meaning string
+	FunctionInterface                                         string
 }
 
 // Normalization is one deterministic source-value fix (CONTEXT.md).
@@ -138,6 +149,7 @@ func ParseWorkbook(r io.Reader) (*Workbook, error) {
 		case "criteria_main":
 			wb.Criteria = parseDefinitions(data, m, "criteria_definitions", rc)
 		case "function_parameter":
+			_, wb.Extended = m["function_interface"]
 			wb.ParameterLinks = parseLinks(data, m, "parameter_links", rc)
 		case "function_criteria":
 			wb.CriteriaLinks = parseLinks(data, m, "criteria_links", rc)
@@ -308,10 +320,24 @@ func parseDefinitions(data [][]string, m map[string]int, table string, rc *recor
 	return out
 }
 
+// upperScope trims and uppercases a device-scope cell, recording the
+// change (ADR-0002: UPPER-CASE is canonical).
+func upperScope(rc *record, table, rowKey, column, raw string) string {
+	device := strings.TrimSpace(raw)
+	if fixed := strings.ToUpper(device); device != fixed {
+		rc.norm(table, rowKey, column, device, fixed, "device-scope-uppercase")
+		device = fixed
+	}
+	return device
+}
+
 // parseLinks maps function_parameter / function_criteria, normalizing
-// device-scope casing (ADR-0002: UPPER-CASE is canonical).
+// device-scope casing (ADR-0002: UPPER-CASE is canonical). The extended
+// format adds function_interface and, with a "type" column, the row's own
+// definition values.
 func parseLinks(data [][]string, m map[string]int, table string, rc *record) []LinkRow {
 	out := make([]LinkRow, 0, len(data))
+	_, inline := m["type"]
 	deviceColumn := "device_name"
 	if _, exists := m[deviceColumn]; !exists && table == "parameter_links" {
 		deviceColumn = "interface"
@@ -337,6 +363,21 @@ func parseLinks(data [][]string, m map[string]int, table string, rc *record) []L
 			device = fixed
 		}
 		r.DeviceName = device
+		r.FunctionInterface = upperScope(rc, table, r.FunctionSource+"/"+r.FunctionName+"/"+name,
+			"function_interface", cell(row, m, "function_interface"))
+		if inline {
+			r.Inline = &DefinitionRow{
+				Name:          name,
+				DeviceName:    device,
+				Description:   cell(row, m, "description"),
+				Type:          cell(row, m, "type"),
+				Unit:          cell(row, m, "unit"),
+				DefaultValue:  cell(row, m, "default_value"),
+				AllowedValues: cell(row, m, "allowed_values"),
+				Cardinality:   cell(row, m, "cardinality"),
+				ValuePattern:  cell(row, m, "value_pattern"),
+			}
+		}
 		if pos, err := parseNullableInt(cell(row, m, "position")); err == nil {
 			r.Position = pos
 		} else if raw := cell(row, m, "position"); raw != "" {
@@ -370,6 +411,8 @@ func parseExamples(data [][]string, m map[string]int, rc *record) []ExampleRow {
 		}
 		r.DeviceName = device
 		r.FunctionSource = cell(row, m, "function_source")
+		r.FunctionInterface = upperScope(rc, "examples", r.FunctionName, "function_interface",
+			cell(row, m, "function_interface"))
 		out = append(out, r)
 	}
 	return out

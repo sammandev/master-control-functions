@@ -72,11 +72,6 @@ WHERE function_source = @old_source
   AND function_interface = @old_interface
   AND function_name = @old_name;
 
--- name: CountFunctionsSharingNaturalName :one
--- Links and examples key a Function by (source, name) only; more than one
--- match means their interface is ambiguous (ADR-0012).
-SELECT COUNT(*) FROM functions WHERE source = $1 AND name = $2;
-
 -- name: ListAllFunctionGrammars :many
 SELECT * FROM function_grammars ORDER BY id;
 
@@ -85,39 +80,3 @@ SELECT * FROM script_key_audits ORDER BY id;
 
 -- name: ListAllFunctionsForReadiness :many
 SELECT * FROM functions ORDER BY source, interface, name;
-
--- name: ListAllParameterDefinitionsForReadiness :many
-SELECT * FROM parameter_definitions ORDER BY id;
-
--- name: ListAllCriteriaDefinitionsForReadiness :many
-SELECT * FROM criteria_definitions ORDER BY id;
-
--- name: ListFunctionParameterLinksForReadiness :many
-SELECT name, device_name, position, required FROM parameter_links
-WHERE function_source = $1 AND function_name = $2
-ORDER BY id;
-
--- name: ListFunctionCriteriaLinksForReadiness :many
-SELECT name, device_name, position, required FROM criteria_links
-WHERE function_source = $1 AND function_name = $2
-ORDER BY id;
-
--- name: ListParameterDefinitionsByNameForReadiness :many
-SELECT name, device_name, type, cardinality, value_pattern, allowed_values
-FROM parameter_definitions
-WHERE name = ANY (ARRAY(SELECT jsonb_array_elements_text(sqlc.arg(names_json)::text::jsonb)))
-ORDER BY id;
-
--- name: ListCriteriaDefinitionsByNameForReadiness :many
-SELECT name, device_name, type, cardinality, value_pattern, allowed_values
-FROM criteria_definitions
-WHERE name = ANY (ARRAY(SELECT jsonb_array_elements_text(sqlc.arg(names_json)::text::jsonb)))
-ORDER BY id;
-
--- name: ListFunctionExamplesForReadiness :many
-SELECT id, device_name, script FROM examples
-WHERE function_source = $1 AND function_name = $2
-ORDER BY id;
-
--- name: ListFunctionsByNaturalName :many
-SELECT * FROM functions WHERE source = $1 AND name = $2 ORDER BY interface;

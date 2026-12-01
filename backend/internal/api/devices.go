@@ -1,7 +1,6 @@
 package api
 
 import (
-	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -18,12 +17,11 @@ import (
 	"webprogfndb/internal/store"
 )
 
-// Device browser + registry (ADR-0010). A "device" is a distinct
-// device_name value or Function interface (blank = Global). A Function
-// belongs to a device through its interface or its parameter/criteria
-// links. The definition tabs split the device's own rows
-// from the global rows its links resolve to (exact-scope-then-global). The
-// path segment "_global" addresses the blank device: real device values are
+// Device browser + registry (ADR-0010). A "device" is a registered name or
+// a Function interface (blank = Global, listed only while Global Functions
+// exist). A Function belongs to the Device its interface names, and its
+// Parameters, Criteria and Examples belong to the Function. The path
+// segment "_global" addresses the blank device: real device values are
 // upper-case device strings, so the lower-case segment cannot collide.
 
 const globalDeviceSegment = "_global"
@@ -32,8 +30,7 @@ func registerDevices(app *fiber.App, q *store.Queries, db *sql.DB) {
 	app.Get("/api/devices", listDevices(q))
 	app.Post("/api/devices", createDevice(q))
 	app.Get("/api/devices/:device/functions", deviceFunctions(q))
-	app.Get("/api/devices/:device/parameters", deviceDefinitions(q.ListScopedParameterDefinitions, q.ListGlobalParameterDefinitionsForScope, parameterItem))
-	app.Get("/api/devices/:device/criteria", deviceDefinitions(q.ListScopedCriteriaDefinitions, q.ListGlobalCriteriaDefinitionsForScope, criteriaItem))
+
 	app.Put("/api/devices/:device", renameDevice(db))
 	app.Delete("/api/devices/:device", deleteDevice(db))
 }
@@ -149,8 +146,8 @@ func validateRegistryDeviceName(name string) string {
 // createDevice reserves a name in the devices registry (ADR-0010) before
 // any content references it. The stored name follows ADR-0002's
 // normalization rule: trimmed and uppercased. A name already present as a
-// derived device (any Function, link, definition, or example row) or in the registry
-// is rejected with a conflict.
+// derived device (a Function interface or Troubleshooting guide device) or
+// in the registry is rejected with a conflict.
 func createDevice(q *store.Queries) fiber.Handler {
 	return func(c fiber.Ctx) error {
 		var b deviceBody
@@ -170,7 +167,7 @@ func createDevice(q *store.Queries) fiber.Handler {
 		}
 
 		// Derived devices are reserved by content: a name carried by any
-		// Function, link, definition, or example row already exists.
+		// Function interface or Troubleshooting guide already exists.
 		uses, err := q.CountDeviceNameUsages(c.Context(), name)
 		if err != nil {
 			return serverError(c, "count device usages", err)
@@ -235,61 +232,6 @@ func deleteDevice(db *sql.DB) fiber.Handler {
 		}
 		return c.SendStatus(fiber.StatusNoContent)
 	}
-}
-
-// definitionItem is the lean read-only shape for the device detail tabs —
-// the dictionary pages own the full CRUD shape (with usage counts).
-type definitionItem struct {
-	ID            int64  `json:"id"`
-	Name          string `json:"name"`
-	Description   string `json:"description"`
-	Type          string `json:"type"`
-	Unit          string `json:"unit"`
-	DefaultValue  string `json:"default_value"`
-	AllowedValues string `json:"allowed_values"`
-	Cardinality   string `json:"cardinality"`
-	ValuePattern  string `json:"value_pattern"`
-	Required      bool   `json:"required"`
-	DeviceName    string `json:"device_name"`
-}
-
-func parameterItem(d store.ParameterDefinition) definitionItem {
-	return definitionItem{
-		ID:            d.ID,
-		Name:          d.Name,
-		Description:   d.Description,
-		Type:          d.Type,
-		Unit:          d.Unit,
-		DefaultValue:  nullStringValue(d.DefaultValue),
-		AllowedValues: d.AllowedValues,
-		Cardinality:   d.Cardinality,
-		ValuePattern:  d.ValuePattern,
-		Required:      d.Required == 1,
-		DeviceName:    d.DeviceName,
-	}
-}
-
-func criteriaItem(d store.CriteriaDefinition) definitionItem {
-	return definitionItem{
-		ID:            d.ID,
-		Name:          d.Name,
-		Description:   d.Description,
-		Type:          d.Type,
-		Unit:          d.Unit,
-		DefaultValue:  nullStringValue(d.DefaultValue),
-		AllowedValues: d.AllowedValues,
-		Cardinality:   d.Cardinality,
-		ValuePattern:  d.ValuePattern,
-		Required:      d.Required == 1,
-		DeviceName:    d.DeviceName,
-	}
-}
-
-func nullStringValue(v sql.NullString) string {
-	if v.Valid {
-		return v.String
-	}
-	return ""
 }
 
 func listDevices(q *store.Queries) fiber.Handler {
@@ -452,53 +394,4 @@ func deviceFunctions(q *store.Queries) fiber.Handler {
 		}
 		return c.JSON(out)
 	}
-}
-
-// deviceDefinitions serves both definition tabs: the device's own rows
-// (paginated) plus the global rows its links resolve to (returned in
-// full — bounded by the distinct definition names in the device).
-func deviceDefinitions[T any](
-	listScoped, listGlobal func(context.Context, string) ([]T, error),
-	toItem func(T) definitionItem,
-) fiber.Handler {
-	return func(c fiber.Ctx) error {
-		device := deviceFromSegment(c)
-		rows, err := listScoped(c.Context(), device)
-		if err != nil {
-			return serverError(c, "list scoped device definitions", err)
-		}
-		globalRows, err := listGlobal(c.Context(), device)
-		if err != nil {
-			return serverError(c, "list global device definitions", err)
-		}
-
-		lq := parseListQuery(c)
-		term := strings.ToLower(strings.TrimSpace(lq.search))
-		scoped := matchingDeviceDefinitions(rows, toItem, term)
-		global := matchingDeviceDefinitions(globalRows, toItem, term)
-		items := scoped[:0]
-		if lq.page-1 <= int64(len(scoped))/lq.pageSize {
-			start := (lq.page - 1) * lq.pageSize
-			items = scoped[start:min(start+lq.pageSize, int64(len(scoped)))]
-		}
-		return c.JSON(fiber.Map{
-			"items":        items,
-			"total":        len(scoped),
-			"page":         lq.page,
-			"page_size":    lq.pageSize,
-			"global_items": global,
-			"global_total": len(global),
-		})
-	}
-}
-
-func matchingDeviceDefinitions[T any](rows []T, toItem func(T) definitionItem, term string) []definitionItem {
-	items := make([]definitionItem, 0, len(rows))
-	for _, row := range rows {
-		item := toItem(row)
-		if term == "" || strings.Contains(strings.ToLower(item.Name+" "+item.Type+" "+item.AllowedValues+" "+item.DefaultValue+" "+item.Description), term) {
-			items = append(items, item)
-		}
-	}
-	return items
 }

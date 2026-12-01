@@ -6,7 +6,26 @@ package store
 
 import (
 	"database/sql"
+	"encoding/json"
 )
+
+type CatalogReviewItem struct {
+	ID                 int64
+	ItemKey            string
+	Kind               string
+	Reason             string
+	Status             string
+	FunctionSource     string
+	FunctionInterface  string
+	FunctionName       string
+	DeviceName         string
+	Name               string
+	Payload            json.RawMessage
+	ResolvedFunctionID sql.NullInt64
+	ResolvedAt         sql.NullString
+	CreatedAt          string
+	UpdatedAt          string
+}
 
 type CriteriaDefinition struct {
 	ID            int64
@@ -69,6 +88,33 @@ type Function struct {
 	UpdatedAt      string
 }
 
+type FunctionCriterium struct {
+	ID            int64
+	FunctionID    int64
+	Name          string
+	Position      sql.NullInt64
+	Required      int64
+	Description   string
+	Type          string
+	Unit          string
+	DefaultValue  sql.NullString
+	AllowedValues string
+	Cardinality   string
+	ValuePattern  string
+	SourceFile    string
+	CreatedAt     string
+	UpdatedAt     string
+}
+
+type FunctionExample struct {
+	ID         int64
+	FunctionID int64
+	Script     string
+	Meaning    string
+	CreatedAt  string
+	UpdatedAt  string
+}
+
 type FunctionGrammar struct {
 	ID                int64
 	FunctionSource    string
@@ -81,6 +127,24 @@ type FunctionGrammar struct {
 	Note              string
 	CreatedAt         string
 	UpdatedAt         string
+}
+
+type FunctionParameter struct {
+	ID            int64
+	FunctionID    int64
+	Name          string
+	Position      sql.NullInt64
+	Required      int64
+	Description   string
+	Type          string
+	Unit          string
+	DefaultValue  sql.NullString
+	AllowedValues string
+	Cardinality   string
+	ValuePattern  string
+	SourceFile    string
+	CreatedAt     string
+	UpdatedAt     string
 }
 
 type ImportNormalization struct {
@@ -126,7 +190,7 @@ type McpV1CriteriaLink struct {
 	DeviceName        string
 	Position          sql.NullInt64
 	Required          int64
-	FunctionInterface interface{}
+	FunctionInterface string
 }
 
 type McpV1Example struct {
@@ -136,7 +200,7 @@ type McpV1Example struct {
 	DeviceName        string
 	Script            string
 	Meaning           string
-	FunctionInterface interface{}
+	FunctionInterface string
 }
 
 type McpV1Function struct {
@@ -175,7 +239,7 @@ type McpV1ParameterLink struct {
 	DeviceName        string
 	Position          sql.NullInt64
 	Required          int64
-	FunctionInterface interface{}
+	FunctionInterface string
 }
 
 type McpV1ScriptKeyAudit struct {
@@ -188,18 +252,19 @@ type McpV1ScriptKeyAudit struct {
 }
 
 type McpV1TroubleshootingGuide struct {
-	ID           int64
-	Title        string
-	Category     string
-	Severity     string
-	DeviceName   string
-	FunctionName string
-	ErrorCode    string
-	Symptom      string
-	RootCause    string
-	CreatedAt    string
-	UpdatedAt    string
-	StepCount    int64
+	ID            int64
+	Title         string
+	Category      string
+	DeviceName    string
+	FunctionName  string
+	Symptom       string
+	RootCause     string
+	CreatedAt     string
+	UpdatedAt     string
+	StepCount     int64
+	TestLogNormal string
+	TestLogDebug  string
+	Notes         string
 }
 
 type McpV1TroubleshootingStep struct {
@@ -210,6 +275,60 @@ type McpV1TroubleshootingStep struct {
 	Instruction   string
 	ScriptSnippet string
 	Verification  string
+}
+
+type McpV2FunctionCriterium struct {
+	ID                int64
+	FunctionID        int64
+	FunctionSource    string
+	FunctionInterface string
+	FunctionName      string
+	Name              string
+	Position          sql.NullInt64
+	Required          int64
+	Description       string
+	Type              string
+	Unit              string
+	DefaultValue      sql.NullString
+	AllowedValues     string
+	Cardinality       string
+	ValuePattern      string
+	SourceFile        string
+	CreatedAt         string
+	UpdatedAt         string
+}
+
+type McpV2FunctionExample struct {
+	ID                int64
+	FunctionID        int64
+	FunctionSource    string
+	FunctionInterface string
+	FunctionName      string
+	Script            string
+	Meaning           string
+	CreatedAt         string
+	UpdatedAt         string
+}
+
+type McpV2FunctionParameter struct {
+	ID                int64
+	FunctionID        int64
+	FunctionSource    string
+	FunctionInterface string
+	FunctionName      string
+	Name              string
+	Position          sql.NullInt64
+	Required          int64
+	Description       string
+	Type              string
+	Unit              string
+	DefaultValue      sql.NullString
+	AllowedValues     string
+	Cardinality       string
+	ValuePattern      string
+	SourceFile        string
+	CreatedAt         string
+	UpdatedAt         string
 }
 
 type ParameterDefinition struct {
@@ -281,34 +400,37 @@ type SequenceStep struct {
 }
 
 type TroubleshootingCategory struct {
-	Key         string
-	Label       string
-	Description string
-	SortOrder   int64
-	BuiltIn     bool
+	Key       string
+	Label     string
+	SortOrder int64
+	BuiltIn   bool
 }
 
 type TroubleshootingGuide struct {
-	ID           int64
-	Title        string
-	Category     string
-	Severity     string
-	DeviceName   string
-	FunctionName string
-	ErrorCode    string
-	Symptom      string
-	RootCause    string
-	CreatedAt    string
-	UpdatedAt    string
+	ID            int64
+	Title         string
+	Category      string
+	DeviceName    string
+	FunctionName  string
+	Symptom       string
+	RootCause     string
+	CreatedAt     string
+	UpdatedAt     string
+	TestLogNormal string
+	Notes         string
+	TestLogDebug  string
 }
 
-type TroubleshootingSeverity struct {
-	Key         string
-	Label       string
-	Description string
-	SortOrder   int64
-	BuiltIn     bool
-	Tone        string
+type TroubleshootingGuideProject struct {
+	GuideID    int64
+	ProjectKey string
+}
+
+type TroubleshootingProject struct {
+	Key       string
+	Label     string
+	SortOrder int64
+	BuiltIn   bool
 }
 
 type TroubleshootingStep struct {
