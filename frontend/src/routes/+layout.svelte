@@ -32,9 +32,9 @@
 	let navOpen = $state(false);
 
 	onMount(() => {
-		const navMq = matchMedia('(min-width: 901px)');
+		const navMq = matchMedia('(max-width: 900px)');
 		const closeDesktopNavigation = () => {
-			if (navMq.matches) navOpen = false;
+			if (!navMq.matches) navOpen = false;
 		};
 		closeDesktopNavigation();
 		navMq.addEventListener('change', closeDesktopNavigation);

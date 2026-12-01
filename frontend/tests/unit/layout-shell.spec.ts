@@ -19,3 +19,8 @@ test('removes the footer and exposes mobile sidebar controls', () => {
 	expect(layout).toContain('visibility: hidden;');
 	expect(layout).toContain('visibility: visible;');
 });
+
+test('uses the same breakpoint when closing mobile navigation', () => {
+	expect(layout).toContain("matchMedia('(max-width: 900px)')");
+	expect(layout).toContain('@media (max-width: 900px)');
+});
