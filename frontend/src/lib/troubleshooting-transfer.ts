@@ -56,6 +56,7 @@ export async function getTroubleshootingImportDraft(
 ): Promise<TroubleshootingGuideInput> {
 	const {
 		title,
+		description,
 		category,
 		project_keys,
 		device_name,
@@ -69,6 +70,7 @@ export async function getTroubleshootingImportDraft(
 	} = await upload<TroubleshootingGuideInput>(file, 'single');
 	return {
 		title,
+		description,
 		category,
 		project_keys,
 		device_name,

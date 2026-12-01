@@ -92,7 +92,7 @@ func (q *Queries) DeleteTroubleshootingSteps(ctx context.Context, guideID int64)
 }
 
 const getTroubleshootingGuide = `-- name: GetTroubleshootingGuide :one
-SELECT id, title, category, device_name, function_name, symptom, root_cause, created_at, updated_at, test_log_normal, notes, test_log_debug FROM troubleshooting_guides WHERE id=$1
+SELECT id, title, category, device_name, function_name, symptom, root_cause, created_at, updated_at, test_log_normal, notes, test_log_debug, description FROM troubleshooting_guides WHERE id=$1
 `
 
 func (q *Queries) GetTroubleshootingGuide(ctx context.Context, id int64) (TroubleshootingGuide, error) {
@@ -111,12 +111,13 @@ func (q *Queries) GetTroubleshootingGuide(ctx context.Context, id int64) (Troubl
 		&i.TestLogNormal,
 		&i.Notes,
 		&i.TestLogDebug,
+		&i.Description,
 	)
 	return i, err
 }
 
 const getTroubleshootingRelatedGuides = `-- name: GetTroubleshootingRelatedGuides :many
-SELECT g.id, g.title, g.category, g.device_name, g.function_name, g.symptom, g.root_cause, g.created_at, g.updated_at, g.test_log_normal, g.notes, g.test_log_debug,
+SELECT g.id, g.title, g.category, g.device_name, g.function_name, g.symptom, g.root_cause, g.created_at, g.updated_at, g.test_log_normal, g.notes, g.test_log_debug, g.description,
 (SELECT count(*) FROM troubleshooting_steps s WHERE s.guide_id=g.id) AS step_count,
 (SELECT (count(*)-1)::bigint FROM troubleshooting_guides r WHERE r.device_name=g.device_name AND r.function_name=g.function_name AND r.category=g.category) AS related_count,
 COALESCE((SELECT json_agg(gp.project_key ORDER BY gp.project_key)::text FROM troubleshooting_guide_projects gp WHERE gp.guide_id=g.id),'[]')::text AS project_keys_json
@@ -138,6 +139,7 @@ type GetTroubleshootingRelatedGuidesRow struct {
 	TestLogNormal   string
 	Notes           string
 	TestLogDebug    string
+	Description     string
 	StepCount       int64
 	RelatedCount    int64
 	ProjectKeysJson string
@@ -165,6 +167,7 @@ func (q *Queries) GetTroubleshootingRelatedGuides(ctx context.Context, id int64)
 			&i.TestLogNormal,
 			&i.Notes,
 			&i.TestLogDebug,
+			&i.Description,
 			&i.StepCount,
 			&i.RelatedCount,
 			&i.ProjectKeysJson,
@@ -183,13 +186,14 @@ func (q *Queries) GetTroubleshootingRelatedGuides(ctx context.Context, id int64)
 }
 
 const insertTroubleshootingGuide = `-- name: InsertTroubleshootingGuide :one
-INSERT INTO troubleshooting_guides (title, category, device_name, function_name, symptom, root_cause, test_log_normal, test_log_debug, notes, created_at, updated_at)
-VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
-RETURNING id, title, category, device_name, function_name, symptom, root_cause, created_at, updated_at, test_log_normal, notes, test_log_debug
+INSERT INTO troubleshooting_guides (title, description, category, device_name, function_name, symptom, root_cause, test_log_normal, test_log_debug, notes, created_at, updated_at)
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+RETURNING id, title, category, device_name, function_name, symptom, root_cause, created_at, updated_at, test_log_normal, notes, test_log_debug, description
 `
 
 type InsertTroubleshootingGuideParams struct {
 	Title         string
+	Description   string
 	Category      string
 	DeviceName    string
 	FunctionName  string
@@ -205,6 +209,7 @@ type InsertTroubleshootingGuideParams struct {
 func (q *Queries) InsertTroubleshootingGuide(ctx context.Context, arg InsertTroubleshootingGuideParams) (TroubleshootingGuide, error) {
 	row := q.db.QueryRowContext(ctx, insertTroubleshootingGuide,
 		arg.Title,
+		arg.Description,
 		arg.Category,
 		arg.DeviceName,
 		arg.FunctionName,
@@ -230,6 +235,7 @@ func (q *Queries) InsertTroubleshootingGuide(ctx context.Context, arg InsertTrou
 		&i.TestLogNormal,
 		&i.Notes,
 		&i.TestLogDebug,
+		&i.Description,
 	)
 	return i, err
 }
@@ -304,7 +310,7 @@ func (q *Queries) ListTroubleshootingDeviceNames(ctx context.Context) ([]string,
 }
 
 const listTroubleshootingExportGuides = `-- name: ListTroubleshootingExportGuides :many
-SELECT g.id, g.title, g.category, g.device_name, g.function_name, g.symptom, g.root_cause, g.created_at, g.updated_at, g.test_log_normal, g.notes, g.test_log_debug,
+SELECT g.id, g.title, g.category, g.device_name, g.function_name, g.symptom, g.root_cause, g.created_at, g.updated_at, g.test_log_normal, g.notes, g.test_log_debug, g.description,
 COALESCE((SELECT json_agg(gp.project_key ORDER BY gp.project_key)::text FROM troubleshooting_guide_projects gp WHERE gp.guide_id=g.id),'[]')::text AS project_keys_json
 FROM troubleshooting_guides g JOIN troubleshooting_categories c ON c.key=g.category
 WHERE ($1::text IS NULL
@@ -336,6 +342,7 @@ type ListTroubleshootingExportGuidesRow struct {
 	TestLogNormal   string
 	Notes           string
 	TestLogDebug    string
+	Description     string
 	ProjectKeysJson string
 }
 
@@ -361,6 +368,7 @@ func (q *Queries) ListTroubleshootingExportGuides(ctx context.Context, arg ListT
 			&i.TestLogNormal,
 			&i.Notes,
 			&i.TestLogDebug,
+			&i.Description,
 			&i.ProjectKeysJson,
 		); err != nil {
 			return nil, err
@@ -433,7 +441,7 @@ func (q *Queries) ListTroubleshootingExportSteps(ctx context.Context, arg ListTr
 }
 
 const listTroubleshootingGroupGuides = `-- name: ListTroubleshootingGroupGuides :many
-SELECT g.id, g.title, g.category, g.device_name, g.function_name, g.symptom, g.root_cause, g.created_at, g.updated_at, g.test_log_normal, g.notes, g.test_log_debug,
+SELECT g.id, g.title, g.category, g.device_name, g.function_name, g.symptom, g.root_cause, g.created_at, g.updated_at, g.test_log_normal, g.notes, g.test_log_debug, g.description,
 (SELECT count(*) FROM troubleshooting_steps s WHERE s.guide_id=g.id) AS step_count,
 (SELECT (count(*)-1)::bigint FROM troubleshooting_guides r WHERE r.device_name=g.device_name AND r.function_name=g.function_name AND r.category=g.category) AS related_count,
 COALESCE((SELECT json_agg(gp.project_key ORDER BY gp.project_key)::text FROM troubleshooting_guide_projects gp WHERE gp.guide_id=g.id),'[]')::text AS project_keys_json
@@ -460,6 +468,7 @@ type ListTroubleshootingGroupGuidesRow struct {
 	TestLogNormal   string
 	Notes           string
 	TestLogDebug    string
+	Description     string
 	StepCount       int64
 	RelatedCount    int64
 	ProjectKeysJson string
@@ -487,6 +496,7 @@ func (q *Queries) ListTroubleshootingGroupGuides(ctx context.Context, arg ListTr
 			&i.TestLogNormal,
 			&i.Notes,
 			&i.TestLogDebug,
+			&i.Description,
 			&i.StepCount,
 			&i.RelatedCount,
 			&i.ProjectKeysJson,
@@ -608,12 +618,12 @@ func (q *Queries) ListTroubleshootingGuideProjects(ctx context.Context, guideID 
 
 const listTroubleshootingGuides = `-- name: ListTroubleshootingGuides :many
 WITH guide_counts AS (
- SELECT g.id, g.title, g.category, g.device_name, g.function_name, g.symptom, g.root_cause, g.created_at, g.updated_at, g.test_log_normal, g.notes, g.test_log_debug, (count(*) OVER (PARTITION BY g.device_name, g.function_name, g.category) - 1)::bigint AS related_count
+ SELECT g.id, g.title, g.category, g.device_name, g.function_name, g.symptom, g.root_cause, g.created_at, g.updated_at, g.test_log_normal, g.notes, g.test_log_debug, g.description, (count(*) OVER (PARTITION BY g.device_name, g.function_name, g.category) - 1)::bigint AS related_count
  FROM troubleshooting_guides g
 ), step_counts AS (
  SELECT guide_id, count(*)::bigint AS step_count FROM troubleshooting_steps GROUP BY guide_id
 )
-SELECT g.id, g.title, g.category, g.device_name, g.function_name, g.symptom, g.root_cause, g.created_at, g.updated_at, g.test_log_normal, g.notes, g.test_log_debug, g.related_count, COALESCE(s.step_count, 0)::bigint AS step_count,
+SELECT g.id, g.title, g.category, g.device_name, g.function_name, g.symptom, g.root_cause, g.created_at, g.updated_at, g.test_log_normal, g.notes, g.test_log_debug, g.description, g.related_count, COALESCE(s.step_count, 0)::bigint AS step_count,
 COALESCE((SELECT json_agg(gp.project_key ORDER BY gp.project_key)::text FROM troubleshooting_guide_projects gp WHERE gp.guide_id=g.id),'[]')::text AS project_keys_json
 FROM guide_counts g
 JOIN troubleshooting_categories c ON c.key=g.category
@@ -650,6 +660,7 @@ type ListTroubleshootingGuidesRow struct {
 	TestLogNormal   string
 	Notes           string
 	TestLogDebug    string
+	Description     string
 	RelatedCount    int64
 	StepCount       int64
 	ProjectKeysJson string
@@ -683,6 +694,7 @@ func (q *Queries) ListTroubleshootingGuides(ctx context.Context, arg ListTrouble
 			&i.TestLogNormal,
 			&i.Notes,
 			&i.TestLogDebug,
+			&i.Description,
 			&i.RelatedCount,
 			&i.StepCount,
 			&i.ProjectKeysJson,
@@ -736,12 +748,13 @@ func (q *Queries) ListTroubleshootingSteps(ctx context.Context, guideID int64) (
 }
 
 const updateTroubleshootingGuideMeta = `-- name: UpdateTroubleshootingGuideMeta :exec
-UPDATE troubleshooting_guides SET title=$1, category=$2, device_name=$3, function_name=$4,
-symptom=$5, root_cause=$6, test_log_normal=$7, test_log_debug=$8, notes=$9, updated_at=$10 WHERE id=$11
+UPDATE troubleshooting_guides SET title=$1, description=$2, category=$3, device_name=$4, function_name=$5,
+symptom=$6, root_cause=$7, test_log_normal=$8, test_log_debug=$9, notes=$10, updated_at=$11 WHERE id=$12
 `
 
 type UpdateTroubleshootingGuideMetaParams struct {
 	Title         string
+	Description   string
 	Category      string
 	DeviceName    string
 	FunctionName  string
@@ -757,6 +770,7 @@ type UpdateTroubleshootingGuideMetaParams struct {
 func (q *Queries) UpdateTroubleshootingGuideMeta(ctx context.Context, arg UpdateTroubleshootingGuideMetaParams) error {
 	_, err := q.db.ExecContext(ctx, updateTroubleshootingGuideMeta,
 		arg.Title,
+		arg.Description,
 		arg.Category,
 		arg.DeviceName,
 		arg.FunctionName,

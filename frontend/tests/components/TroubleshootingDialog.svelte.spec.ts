@@ -54,6 +54,7 @@ describe('TroubleshootingDialog accessibility', () => {
 		);
 		expect(labels).toEqual([
 			'Solution / Manifestation Title *',
+			'Description',
 			'Device / Interface Scope',
 			'Related Function Name',
 			'Testing Stage / Category',
@@ -68,6 +69,7 @@ describe('TroubleshootingDialog accessibility', () => {
 		vi.stubGlobal('fetch', fetchMock);
 		await renderDialog();
 		await page.getByRole('textbox', { name: /Solution \/ Manifestation Title/ }).fill('Title');
+		await page.getByRole('textbox', { name: 'Description' }).fill('Concise operator summary');
 		await page.getByRole('textbox', { name: /Action Headline/ }).fill('Action');
 		await page.getByRole('checkbox', { name: 'Critical' }).click();
 		await page.getByRole('textbox', { name: 'Normal Log' }).fill('Normal log');
@@ -90,6 +92,7 @@ describe('TroubleshootingDialog accessibility', () => {
 		await expect.poll(() => fetchMock.mock.calls.length).toBe(1);
 		expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).toMatchObject({
 			project_keys: ['critical'],
+			description: 'Concise operator summary',
 			test_log_normal: 'Normal log',
 			test_log_debug: 'Debug log',
 			notes: 'Notes',

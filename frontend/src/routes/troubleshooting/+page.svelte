@@ -4,7 +4,7 @@
 	import { onDestroy, onMount } from 'svelte';
 	import { page as appPage } from '$app/state';
 	import { toast } from 'svelte-sonner';
-	import { Download, Plus, RefreshCw, Search, Upload } from '@lucide/svelte';
+	import { Download, Plus, RefreshCw, Search, SlidersHorizontal, Upload } from '@lucide/svelte';
 	import { listDevices, type DeviceSummary } from '#lib/devices.ts';
 	import { createLatestRequestGuard } from '#lib/request-guard.ts';
 	import {
@@ -46,6 +46,7 @@
 	let device = $state('_all');
 	let page = $state(1);
 	let pageSize = $state(20);
+	let filtersOpen = $state(false);
 
 	let items = $state<TroubleshootingGroup[]>([]);
 	let total = $state(0);
@@ -295,6 +296,10 @@
 		}
 	}
 
+	function toggleFilters() {
+		filtersOpen = !filtersOpen;
+	}
+
 	function clearFilters() {
 		clearTimeout(searchTimer);
 		search = '';
@@ -408,7 +413,7 @@
 				</div>
 			</div>
 
-			<div class="docs-filter-controls">
+			<div class="sidebar-search-row">
 				<div class="guide-search">
 					<Search size={15} />
 					<Input
@@ -419,46 +424,61 @@
 						oninput={(e) => handleSearchInput(e.currentTarget.value)}
 					/>
 				</div>
-				<label class="sidebar-filter">
-					<span>Testing Stage / Category</span>
-					<Select
-						ariaLabel={`Filter by category: ${categories.find((item) => item.key === category)?.label ?? 'All Stages'}`}
-						class="registry-filter"
-						value={category}
-						options={[
-							{ value: '_all', label: 'All Stages' },
-							...categories.map((item) => ({ value: item.key, label: item.label }))
-						]}
-						onchange={(value) => {
-							category = value;
-							page = 1;
-							void refreshList();
-						}}
-					/>
-				</label>
-				<label class="sidebar-filter">
-					<span>Device / Interface</span>
-					<DevicePicker
-						id="troubleshooting-device-filter"
-						label="Device / Interface"
-						compact
-						comfortable
-						blankLabel="Global only (no Device assigned)"
-						allowAll
-						{device}
-						summaries={deviceSummaries}
-						fullWidth
-						onValueChange={(value) => {
-							device = value;
-							page = 1;
-							void refreshList();
-						}}
-					/>
-				</label>
-				{#if hasActiveFilters}
-					<Button variant="ghost" size="sm" class="clear-filters" onclick={clearFilters}>
-						Clear filters
-					</Button>
+				<Button
+					variant={hasActiveFilters ? 'secondary' : 'outline'}
+					size="sm"
+					class="filter-toggle"
+					aria-label="Guide filters"
+					aria-expanded={filtersOpen}
+					title="Guide filters"
+					onclick={toggleFilters}
+				>
+					<SlidersHorizontal size={14} />
+				</Button>
+				{#if filtersOpen}
+					<div class="sidebar-filter-panel">
+						<label class="sidebar-filter">
+							<span>Testing Stage / Category</span>
+							<Select
+								ariaLabel={`Filter by category: ${categories.find((item) => item.key === category)?.label ?? 'All Stages'}`}
+								class="registry-filter"
+								value={category}
+								options={[
+									{ value: '_all', label: 'All Stages' },
+									...categories.map((item) => ({ value: item.key, label: item.label }))
+								]}
+								onchange={(value) => {
+									category = value;
+									page = 1;
+									void refreshList();
+								}}
+							/>
+						</label>
+						<label class="sidebar-filter">
+							<span>Device / Interface</span>
+							<DevicePicker
+								id="troubleshooting-device-filter"
+								label="Device / Interface"
+								compact
+								comfortable
+								blankLabel="Global only (no Device assigned)"
+								allowAll
+								{device}
+								summaries={deviceSummaries}
+								fullWidth
+								onValueChange={(value) => {
+									device = value;
+									page = 1;
+									void refreshList();
+								}}
+							/>
+						</label>
+						{#if hasActiveFilters}
+							<Button variant="ghost" size="sm" class="clear-filters" onclick={clearFilters}>
+								Clear filters
+							</Button>
+						{/if}
+					</div>
 				{/if}
 			</div>
 
@@ -789,8 +809,7 @@
 		color: var(--muted-foreground);
 		font-size: 11px;
 	}
-	.sidebar-actions,
-	.docs-filter-controls {
+	.sidebar-actions {
 		display: grid;
 		gap: 7px;
 		padding-bottom: 11px;
@@ -815,9 +834,38 @@
 		color: var(--muted-foreground);
 		font-size: 10px;
 	}
+	.sidebar-search-row {
+		position: relative;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) 30px;
+		align-items: center;
+		gap: 6px;
+		padding-bottom: 9px;
+		border-bottom: 1px solid var(--border);
+	}
 	.guide-search {
 		position: relative;
 		min-width: 0;
+	}
+	:global(.filter-toggle) {
+		width: 30px;
+		height: 30px;
+		padding: 0;
+	}
+	.sidebar-filter-panel {
+		position: absolute;
+		z-index: 5;
+		top: calc(100% + 5px);
+		right: 0;
+		left: 0;
+		display: grid;
+		gap: 8px;
+		margin-top: -4px;
+		padding: 9px;
+		border: 1px solid var(--border);
+		border-radius: 7px;
+		background: var(--popover, var(--card));
+		box-shadow: 0 8px 24px rgb(0 0 0 / 0.14);
 	}
 	.guide-search :global(svg) {
 		position: absolute;

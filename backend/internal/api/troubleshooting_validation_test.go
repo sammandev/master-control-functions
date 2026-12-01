@@ -8,6 +8,7 @@ import (
 func TestTroubleshootingBodyValidation(t *testing.T) {
 	valid := troubleshootingBody{
 		Title:        "  TX Power Low Due to Cable Loss  ",
+		Description:  "  Concise guide summary for operators.  ",
 		Category:     "MEASUREMENT",
 		ProjectKeys:  []string{" beta ", "alpha", "beta"},
 		DeviceName:   " wifi_test ",
@@ -28,6 +29,9 @@ func TestTroubleshootingBodyValidation(t *testing.T) {
 	}
 	if valid.Title != "TX Power Low Due to Cable Loss" {
 		t.Fatalf("title = %q", valid.Title)
+	}
+	if valid.Description != "Concise guide summary for operators." {
+		t.Fatalf("description = %q", valid.Description)
 	}
 	if valid.Category != "measurement" {
 		t.Fatalf("category = %q, want measurement", valid.Category)

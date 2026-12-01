@@ -55,6 +55,9 @@
 		untrack(() => (!guide.test_log_normal && guide.test_log_debug ? 'debug' : 'normal'))
 	);
 	const activeLog = $derived(logTab === 'normal' ? guide.test_log_normal : guide.test_log_debug);
+	const documentScopeLabel = $derived(
+		`${guide.device_name || 'Global'}/ ${guide.function_name || categoryLabel(guide.category, categories)}`
+	);
 
 	async function copyAiContext() {
 		const text = formatTroubleshootingAiContext(guide, relatedGuides);
@@ -66,10 +69,14 @@
 	<header class="detail-head documentation-hero">
 		<div class="document-title-row">
 			<div class="document-heading-copy">
-				<p class="document-eyebrow">{categoryLabel(guide.category, categories)}</p>
+				<p class="document-scope" aria-label="Guide scope">{documentScopeLabel}</p>
 				<h2>{guide.title}</h2>
 			</div>
 		</div>
+
+		{#if guide.description}
+			<p class="guide-description">{guide.description}</p>
+		{/if}
 
 		<div class="document-metadata badge-row">
 			<Badge variant="outline">{categoryLabel(guide.category, categories)}</Badge>
@@ -267,7 +274,7 @@
 					{#each relatedGuides as sibling (sibling.id)}
 						<button
 							type="button"
-							class="alternative-button"
+							class="alternative-button alternative-card"
 							onclick={() => onSelectGuide(sibling.id)}
 						>
 							<div class="flex w-full items-center justify-between gap-2">
@@ -275,14 +282,15 @@
 									{sibling.title}
 								</span>
 							</div>
-							<p class="text-muted-foreground line-clamp-1 text-xs">{sibling.symptom}</p>
+							<p class="alternative-card-summary text-muted-foreground text-xs">
+								{sibling.description || sibling.symptom}
+							</p>
 							<div class="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px]">
 								{#if sibling.function_name}
 									<span class="text-muted-foreground font-mono">{sibling.function_name}</span>
 								{/if}
 								<span class="text-muted-foreground">
-									{#if sibling.function_name}·
-									{/if}{sibling.step_count}
+									{sibling.function_name ? '· ' : ''}{sibling.step_count}
 									{sibling.step_count === 1 ? 'step' : 'steps'}
 								</span>
 							</div>
@@ -311,13 +319,6 @@
 	.document-heading-copy {
 		min-width: 0;
 	}
-	.document-eyebrow {
-		margin: 0 0 7px;
-		color: var(--device-badge-foreground);
-		font-size: 12px;
-		font-weight: 720;
-		letter-spacing: 0.02em;
-	}
 	.documentation-hero h2 {
 		margin: 0;
 		color: var(--foreground);
@@ -326,6 +327,22 @@
 		letter-spacing: -0.025em;
 		line-height: 1.18;
 		overflow-wrap: anywhere;
+	}
+	.document-scope {
+		margin: 0 0 7px;
+		color: var(--device-badge-foreground);
+		font-family: var(--font-mono, monospace);
+		font-size: 11px;
+		font-weight: 700;
+		letter-spacing: 0.025em;
+		text-transform: uppercase;
+	}
+	.guide-description {
+		max-width: 68ch;
+		margin: 10px 0 0;
+		color: var(--muted-foreground);
+		font-size: 14px;
+		line-height: 1.6;
 	}
 	.document-metadata {
 		margin-top: 12px;
@@ -384,27 +401,43 @@
 	}
 	.alternative-list {
 		display: grid;
-		margin-top: 10px;
-		border-top: 1px solid var(--border);
+		grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+		gap: 10px;
+		margin-top: 12px;
 	}
 	.alternative-button {
 		display: grid;
-		gap: 2px;
+		gap: 6px;
 		width: 100%;
 		min-width: 0;
-		padding: 9px 2px;
-		border: 0;
-		border-bottom: 1px solid var(--border);
-		background: transparent;
+		padding: 12px;
+		border: 1px solid var(--border);
+		border-radius: 8px;
+		background: var(--card);
 		text-align: left;
 		cursor: pointer;
+		transition:
+			border-color 140ms ease,
+			background 140ms ease,
+			transform 140ms ease;
 	}
 	.alternative-button:hover {
-		background: var(--secondary);
+		border-color: var(--device-accent);
+		background: var(--device-soft);
+		transform: translateY(-1px);
 	}
 	.alternative-button:focus-visible {
 		outline: 2px solid var(--ring);
 		outline-offset: 1px;
+	}
+	.alternative-card-summary {
+		display: -webkit-box;
+		margin: 0;
+		overflow: hidden;
+		line-height: 1.45;
+		-webkit-box-orient: vertical;
+		line-clamp: 2;
+		-webkit-line-clamp: 2;
 	}
 	@media (max-width: 760px) {
 		.document-title-row {
