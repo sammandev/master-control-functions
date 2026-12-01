@@ -72,7 +72,7 @@ pnpm --dir frontend test:e2e
 
 The E2E suite serves `frontend/build`, so the build step keeps it from driving a stale UI bundle.
 
-Performance sanity is pinned in Go: `TestFullDatasetListLatency` imports the real workbook and asserts every read endpoint (lists, detail, links, orphans, facets) answers locally in under a second (they run in low single-digit milliseconds).
+Performance sanity is pinned in Go: `TestFullDatasetListLatency` imports the real workbook and asserts the catalog list, detail, facets and Function-owned fields/examples endpoints answer locally in under a second (they run in low single-digit milliseconds).
 
 ## Issue tracker
 

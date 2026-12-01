@@ -271,6 +271,38 @@ stop old instances, take a verified backup, start only the matching release and
 verify guide detail, save and import before reopening traffic. Recovery restores
 the pre-migration backup with its matching application version.
 
+### Maintenance required for function ownership migration 0015
+
+[Migration 0015](../backend/internal/db/postgres_migrations/0015_function_ownership.sql)
+creates the Function-owned catalog tables and backfills them in the migration
+transaction. The legacy tables remain present, but the new release writes only
+the owned tables; an old release writes only the legacy tables. Running both
+release generations after the migration therefore splits catalog writes even
+though each may appear healthy. Use a non-overlapping maintenance cutover.
+
+Before production migration, rehearse against a disposable copy and run the
+database-backed backend suite plus the ownership reconciliation report:
+
+```bash
+pg_dump --format=custom \
+  --file=/srv/migration/master-control-functions-before-0015.dump "$DATABASE_URL"
+psql "$DATABASE_URL" -f docs/sql/function-ownership-report.sql
+```
+
+Take the production `pg_dump` only after writes are stopped, then start only the
+matching new release. After migration, rerun
+`docs/sql/function-ownership-report.sql`, review any pending items and any
+same-Device conflicting definition keys, verify catalog search, owned Function
+fields/examples, workbook import/export, compose and MCP readiness before
+reopening traffic. Keep old slots stopped.
+
+A routing-only rollback is safe only before the new release accepts writes.
+After owned rows, review resolutions or imports change, restore the verified
+pre-migration backup together with the matching old application version, or
+accept that those new writes are not visible to the old release. Do not drop the
+legacy tables as part of this migration; contraction is a separate authorized
+procedure.
+
 The script locks deployments, confirms live/configured routing agrees, and waits for retiring Nginx workers before replacing an inactive slot. It starts the candidate, waits for database-backed health, copies immutable frontend assets into an additive shared store, atomically replaces the upstream file, tests Nginx configuration and gracefully reloads. It verifies the actual responding upstream before success. Failure restores the previous file and, if reload was attempted, verifies the rollback. It never force-recreates a running edge or stops the previous application slot during cutover.
 
 `state/` is private operational state. Preserve it with both slot containers and images. Do not edit upstream files manually during rollout. SIGKILL, host loss or a failing Docker daemon can interrupt recovery; the next release refuses to proceed when configured/live routing disagree. Recover the known-good upstream privately before retrying. Edge configuration/image updates are separate infrastructure maintenance, not covered by routine zero-downtime application deployment.
