@@ -62,7 +62,11 @@ export async function updateFunctionField(
 	return request(url(fnId, kind, id), json('PUT', body));
 }
 
-export async function deleteFunctionField(fnId: number, kind: FieldKind, id: number): Promise<void> {
+export async function deleteFunctionField(
+	fnId: number,
+	kind: FieldKind,
+	id: number
+): Promise<void> {
 	await request<void>(url(fnId, kind, id), { method: 'DELETE' });
 }
 

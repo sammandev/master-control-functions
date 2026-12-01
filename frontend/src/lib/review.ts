@@ -2,7 +2,13 @@ import { request } from './client';
 import type { FunctionRow } from './api';
 
 export type ReviewKind = 'parameter' | 'criterion' | 'example';
-export type ReviewReason = 'orphan' | 'cross_device' | 'ambiguous' | 'duplicate' | 'unlinked_definition' | 'missing_function';
+export type ReviewReason =
+	| 'orphan'
+	| 'cross_device'
+	| 'ambiguous'
+	| 'duplicate'
+	| 'unlinked_definition'
+	| 'missing_function';
 export type ReviewStatus = 'pending' | 'assigned' | 'discarded';
 
 export interface ReviewItem {

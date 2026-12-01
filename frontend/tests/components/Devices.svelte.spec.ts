@@ -1,7 +1,7 @@
 import { page } from 'vitest/browser';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
-import Devices from '../../src/routes/devices/+page.svelte';
+import Devices from '../../src/lib/components/DeviceDirectory.svelte';
 
 const name = 'TEST DEVICE';
 let deleteStatus: number;

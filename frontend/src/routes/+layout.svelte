@@ -115,7 +115,7 @@
 	inert={prototypePage}
 	style:display={prototypePage ? 'none' : undefined}
 >
-	<a href="/" class="brand text-foreground font-semibold no-underline">
+	<a href={resolve('/')} class="brand text-foreground font-semibold no-underline">
 		<img src={appIcon} alt="" width="28" height="28" />
 		{#if referencePage}<span class="brand-name">
 				<strong>MasterControl</strong><small>Functions Database</small>
@@ -124,7 +124,7 @@
 	<nav class="flex items-center gap-4 text-sm" aria-label="Main navigation">
 		{#each navItems as item (item.href)}
 			<a
-				href={item.href}
+				href={resolve(item.href)}
 				aria-current={isActive(item.href) ? 'page' : undefined}
 				class={isActive(item.href)
 					? 'text-foreground font-medium no-underline'
@@ -153,7 +153,7 @@
 						{#each navItems as item (item.href)}<DropdownMenu.Item textValue={item.label}>
 								{#snippet child({ props })}<a
 										{...props}
-										href={item.href}
+										href={resolve(item.href)}
 										aria-current={isActive(item.href) ? 'page' : undefined}
 									>
 										{item.label}
@@ -193,7 +193,7 @@
 	style:display={prototypePage ? 'none' : undefined}
 >
 	<div class="footer-inner">
-		<a href="/" class="footer-brand" aria-label="MasterControl Functions Database">
+		<a href={resolve('/')} class="footer-brand" aria-label="MasterControl Functions Database">
 			<img src={appIcon} alt="" width="24" height="24" />
 			<span class="footer-brand-name">
 				<strong>MasterControl</strong>

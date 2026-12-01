@@ -1,8 +1,10 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { SvelteURLSearchParams } from 'svelte/reactivity';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { listDeviceFunctions, type DeviceFunctionRow } from '#lib/devices.ts';
+	import { listDeviceFunctions, type DeviceFunctionsResult } from '#lib/devices.ts';
+	import type { FunctionRow } from '#lib/api.ts';
 	import { formatApiError } from '#lib/client.ts';
 	import FunctionWorkspace from '#lib/components/FunctionWorkspace.svelte';
 	import FunctionDialog from '#lib/components/FunctionDialog.svelte';
@@ -11,43 +13,230 @@
 	import Badge from '#lib/components/ui/badge.svelte';
 	import { Plus, Search } from '@lucide/svelte';
 
-	const deviceName = $derived(decodeURIComponent(page.params.name ?? '') === '_global' ? '' : decodeURIComponent(page.params.name ?? ''));
-	let result = $state<{items:DeviceFunctionRow[];total:number}|null>(null);
-	let loading=$state(true), error=$state(''), search=$state(''), createOpen=$state(false), currentPage=$state(1);
-	const selectedId=$derived(Number(page.url.searchParams.get('function')||0));
-	const selected=$derived(result?.items.find((row)=>row.id===selectedId) ?? null);
-	async function load(){
-		loading=true;error='';
-		try{result=await listDeviceFunctions(deviceName,{search:search.trim(),page:currentPage,page_size:100});if(!page.url.searchParams.get('function')&&result.items[0])select(result.items[0].id)}catch(e){error=formatApiError(e)}finally{loading=false}
+	const deviceName = $derived(
+		decodeURIComponent(page.params.name ?? '') === '_global'
+			? ''
+			: decodeURIComponent(page.params.name ?? '')
+	);
+	let result = $state<DeviceFunctionsResult | null>(null);
+	let loading = $state(true),
+		error = $state(''),
+		search = $state(''),
+		createOpen = $state(false),
+		currentPage = $state(1);
+	const selectedId = $derived(Number(page.url.searchParams.get('function') || 0));
+	const selected = $derived(
+		result?.items.find((row) => row.id === selectedId) ?? result?.selected ?? null
+	);
+	async function load() {
+		loading = true;
+		error = '';
+		try {
+			result = await listDeviceFunctions(deviceName, {
+				search: search.trim(),
+				page: currentPage,
+				page_size: 100,
+				selected_id: selectedId || undefined
+			});
+			if (!page.url.searchParams.get('function') && result.items[0]) select(result.items[0].id);
+		} catch (e) {
+			error = formatApiError(e);
+		} finally {
+			loading = false;
+		}
 	}
-	$effect(()=>{const name=deviceName;const term=search.trim();const p=currentPage;untrack(()=>{void name;void term;void p;void load()})});
-	function select(id:number){
-		const qs=new URLSearchParams(page.url.search);qs.set('function',String(id));
-		void goto(`${page.url.pathname}?${qs}`,{replaceState:true});
+	$effect(() => {
+		const name = deviceName;
+		const term = search.trim();
+		const p = currentPage;
+		untrack(() => {
+			void name;
+			void term;
+			void p;
+			void load();
+		});
+	});
+	function select(id: number) {
+		const qs = new SvelteURLSearchParams(page.url.search);
+		qs.set('function', String(id));
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- preserves arbitrary existing query parameters on this dynamic route
+		void goto(`${page.url.pathname}?${qs}`, { replace: true });
 	}
-	function afterCreate(row:any){createOpen=false;void load().then(()=>{if(row?.id)select(row.id)})}
-	function afterDelete(){void load().then(()=>{const qs=new URLSearchParams(page.url.search);qs.delete('function');void goto(`${page.url.pathname}?${qs}`,{replaceState:true})})}
+	function afterCreate(row: FunctionRow | null) {
+		createOpen = false;
+		void load().then(() => {
+			if (row?.id) select(row.id);
+		});
+	}
+	function afterDelete() {
+		void load().then(() => {
+			const qs = new SvelteURLSearchParams(page.url.search);
+			qs.delete('function'); // eslint-disable-next-line svelte/no-navigation-without-resolve -- preserves arbitrary existing query parameters on this dynamic route
+			void goto(`${page.url.pathname}?${qs}`, { replace: true });
+		});
+	}
 </script>
 
 <div class="device-shell">
 	<aside class="function-rail">
-		<header><div><p>Device</p><h1>{deviceName || 'Global'}</h1></div><Button size="sm" onclick={()=>createOpen=true}><Plus size={14}/> Function</Button></header>
-		<label class="searchbox"><Search size={14}/><Input bind:value={search} placeholder="Filter functions" aria-label="Filter functions"/></label>
+		<header>
+			<div>
+				<p>Device</p>
+				<h1>{deviceName || 'Global'}</h1>
+			</div>
+			<Button size="sm" onclick={() => (createOpen = true)}><Plus size={14} /> Function</Button>
+		</header>
+		<label class="searchbox">
+			<Search size={14} /><Input
+				bind:value={search}
+				placeholder="Filter functions"
+				aria-label="Filter functions"
+			/>
+		</label>
 		{#if loading}<p class="muted">Loading…</p>{:else if error}<p class="error">{error}</p>{:else}
 			<div class="function-list">
 				{#each result?.items ?? [] as row (row.id)}
-					<button class:selected={row.id===selectedId} onclick={()=>select(row.id)}>
-						<span class="fn-name">{row.name}</span><span class="fn-meta"><Badge variant="outline">{row.source}</Badge>{#if row.category}<span>{row.category}</span>{/if}</span>
+					<button class:selected={row.id === selectedId} onclick={() => select(row.id)}>
+						<span class="fn-name">{row.name}</span><span class="fn-meta">
+							<Badge variant="outline">{row.source}</Badge>{#if row.category}<span>
+									{row.category}
+								</span>{/if}
+						</span>
 						{#if row.description}<small>{row.description}</small>{/if}
 					</button>
 				{:else}<div class="empty-list">No Functions match.</div>{/each}
 			</div>
 		{/if}
 	</aside>
-	<main><FunctionWorkspace fn={selected} {deviceName} onDeleted={afterDelete}/></main>
+	<main><FunctionWorkspace fn={selected} {deviceName} onDeleted={afterDelete} /></main>
 </div>
-{#if createOpen}<FunctionDialog mode="create" defaults={{interface:deviceName}} onClose={()=>createOpen=false} onSaved={afterCreate}/>{/if}
+{#if createOpen}<FunctionDialog
+		mode="create"
+		defaults={{ interface: deviceName }}
+		onClose={() => (createOpen = false)}
+		onSaved={afterCreate}
+	/>{/if}
 
 <style>
-:global(.app-workspace:has(.device-shell)){padding:0}.device-shell{display:grid;grid-template-columns:330px minmax(0,1fr);height:calc(100dvh - var(--header-height,57px));overflow:hidden}.function-rail{display:flex;min-height:0;flex-direction:column;border-right:1px solid var(--border);background:color-mix(in oklab,var(--card),var(--background) 35%)}.function-rail header{display:flex;align-items:start;justify-content:space-between;padding:18px 16px 12px}.function-rail header p{margin:0 0 3px;color:var(--primary);font-size:10px;font-weight:800;letter-spacing:.12em;text-transform:uppercase}.function-rail h1{margin:0;font-size:22px;letter-spacing:-.03em;overflow-wrap:anywhere}.searchbox{display:flex;align-items:center;gap:6px;margin:0 14px 10px;color:var(--muted-foreground)}.function-list{min-height:0;overflow:auto;padding:0 8px 12px}.function-list button{display:grid;width:100%;gap:5px;margin-bottom:5px;padding:11px 12px;border:1px solid transparent;border-radius:11px;background:transparent;color:var(--foreground);text-align:left;cursor:pointer}.function-list button:hover{background:var(--accent)}.function-list button.selected{border-color:color-mix(in oklab,var(--primary),transparent 48%);background:color-mix(in oklab,var(--primary),transparent 92%)}.fn-name{font-size:13px;font-weight:760;overflow-wrap:anywhere}.fn-meta{display:flex;gap:5px;color:var(--muted-foreground);font-size:11px}.function-list small{display:-webkit-box;overflow:hidden;color:var(--muted-foreground);font-size:11px;line-clamp:2;-webkit-line-clamp:2;-webkit-box-orient:vertical}.empty-list{padding:18px;color:var(--muted-foreground);font-size:12px;text-align:center}.muted{color:var(--muted-foreground)}.error{color:var(--destructive)}main{min-width:0;overflow:auto;padding:0 22px 28px}@media(max-width:920px){.device-shell{display:block;height:auto;overflow:visible}.function-rail{max-height:420px;border-right:0;border-bottom:1px solid var(--border)}main{overflow:visible;padding:0 14px 28px}}
+	:global(.app-workspace:has(.device-shell)) {
+		padding: 0;
+	}
+	.device-shell {
+		display: grid;
+		grid-template-columns: 330px minmax(0, 1fr);
+		height: calc(100dvh - 128px);
+		overflow: hidden;
+	}
+	.function-rail {
+		display: flex;
+		min-height: 0;
+		flex-direction: column;
+		border-right: 1px solid var(--border);
+		background: color-mix(in oklab, var(--card), var(--background) 35%);
+	}
+	.function-rail header {
+		display: flex;
+		align-items: start;
+		justify-content: space-between;
+		padding: 18px 16px 12px;
+	}
+	.function-rail header p {
+		margin: 0 0 3px;
+		color: var(--primary);
+		font-size: 10px;
+		font-weight: 800;
+		letter-spacing: 0.12em;
+		text-transform: uppercase;
+	}
+	.function-rail h1 {
+		margin: 0;
+		font-size: 22px;
+		letter-spacing: -0.03em;
+		overflow-wrap: anywhere;
+	}
+	.searchbox {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		margin: 0 14px 10px;
+		color: var(--muted-foreground);
+	}
+	.function-list {
+		min-height: 0;
+		overflow: auto;
+		padding: 0 8px 12px;
+	}
+	.function-list button {
+		display: grid;
+		width: 100%;
+		gap: 5px;
+		margin-bottom: 5px;
+		padding: 11px 12px;
+		border: 1px solid transparent;
+		border-radius: 11px;
+		background: transparent;
+		color: var(--foreground);
+		text-align: left;
+		cursor: pointer;
+	}
+	.function-list button:hover {
+		background: var(--accent);
+	}
+	.function-list button.selected {
+		border-color: color-mix(in oklab, var(--primary), transparent 48%);
+		background: color-mix(in oklab, var(--primary), transparent 92%);
+	}
+	.fn-name {
+		font-size: 13px;
+		font-weight: 760;
+		overflow-wrap: anywhere;
+	}
+	.fn-meta {
+		display: flex;
+		gap: 5px;
+		color: var(--muted-foreground);
+		font-size: 11px;
+	}
+	.function-list small {
+		display: -webkit-box;
+		overflow: hidden;
+		color: var(--muted-foreground);
+		font-size: 11px;
+		line-clamp: 2;
+		-webkit-line-clamp: 2;
+		-webkit-box-orient: vertical;
+	}
+	.empty-list {
+		padding: 18px;
+		color: var(--muted-foreground);
+		font-size: 12px;
+		text-align: center;
+	}
+	.muted {
+		color: var(--muted-foreground);
+	}
+	.error {
+		color: var(--destructive);
+	}
+	main {
+		min-width: 0;
+		overflow: auto;
+		padding: 0 22px 28px;
+	}
+	@media (max-width: 920px) {
+		.device-shell {
+			display: block;
+			height: auto;
+			overflow: visible;
+		}
+		.function-rail {
+			max-height: 420px;
+			border-right: 0;
+			border-bottom: 1px solid var(--border);
+		}
+		main {
+			overflow: visible;
+			padding: 0 14px 28px;
+		}
+	}
 </style>

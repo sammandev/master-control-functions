@@ -37,11 +37,18 @@ export async function listFunctionExamples(
 	return request(`/api/functions/${fnId}/examples${qs.size ? `?${qs}` : ''}`);
 }
 
-export async function createFunctionExample(fnId: number, body: FunctionExampleInput): Promise<FunctionExample> {
+export async function createFunctionExample(
+	fnId: number,
+	body: FunctionExampleInput
+): Promise<FunctionExample> {
 	return request(`/api/functions/${fnId}/examples`, json('POST', body));
 }
 
-export async function updateFunctionExample(fnId: number, id: number, body: FunctionExampleInput): Promise<FunctionExample> {
+export async function updateFunctionExample(
+	fnId: number,
+	id: number,
+	body: FunctionExampleInput
+): Promise<FunctionExample> {
 	return request(`/api/functions/${fnId}/examples/${id}`, json('PUT', body));
 }
 

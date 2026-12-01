@@ -16,7 +16,13 @@ afterEach(() => vi.unstubAllGlobals());
 
 test('listReview preserves explicit filters and blank search omission', async () => {
 	const fetchMock = mockFetch({ items: [], total: 0, page: 2, page_size: 50 });
-	await listReview({ kind: 'parameter', reason: 'orphan', status: 'pending', page: 2, page_size: 50 });
+	await listReview({
+		kind: 'parameter',
+		reason: 'orphan',
+		status: 'pending',
+		page: 2,
+		page_size: 50
+	});
 	expect(fetchMock).toHaveBeenCalledWith(
 		'/api/review?kind=parameter&reason=orphan&status=pending&page=2&page_size=50',
 		undefined

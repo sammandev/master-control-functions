@@ -1,0 +1,147 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+import { test, expect, type APIRequestContext } from '@playwright/test';
+
+// Device → Function ownership redesign smoke suite. The disposable E2E
+// database is reset with the real workbook; expected rows and counts are
+// derived through the API rather than pinned to workbook literals.
+
+const E2E_DIR = dirname(fileURLToPath(import.meta.url));
+const FIXTURE = join(
+	E2E_DIR,
+	'../../../backend/tests/testdata/Master_Control_V2_Script_Definition_Knowledge.xlsx'
+);
+
+async function seed(request: APIRequestContext) {
+	const workbook = readFileSync(FIXTURE);
+	const res = await request.post('/api/import/reset', {
+		multipart: {
+			file: {
+				name: 'Master_Control_V2_Script_Definition_Knowledge.xlsx',
+				mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+				buffer: workbook
+			}
+		}
+	});
+	expect(res.status(), 'fixture import').toBe(200);
+}
+
+async function fixtureFunction(request: APIRequestContext) {
+	const res = await request.get(
+		'/api/devices/WIFI_TEST/functions?search=TX_MULTI_VERIFICATION&page_size=1'
+	);
+	expect(res.status()).toBe(200);
+	const body = (await res.json()) as { items: Array<{ id: number; name: string }> };
+	expect(body.items.length, 'TX_MULTI_VERIFICATION present').toBe(1);
+	return body.items[0];
+}
+
+test.beforeAll(async ({ request }) => {
+	await seed(request);
+});
+
+test('home renders Device cards and opens the WIFI_TEST workspace', async ({ page, request }) => {
+	const api = (await (await request.get('/api/devices')).json()) as {
+		items: Array<{ device_name: string; functions: number }>;
+	};
+	const wifi = api.items.find((item) => item.device_name === 'WIFI_TEST');
+	expect(wifi).toBeTruthy();
+
+	await page.goto('/');
+	await expect(page.getByRole('heading', { name: 'Devices' })).toBeVisible();
+	const card = page.getByRole('link', { name: /WIFI_TEST/ });
+	await expect(card).toContainText(`${wifi!.functions}`);
+	await card.click();
+	await expect(page).toHaveURL(/\/devices\/WIFI_TEST/);
+	await expect(page.getByRole('heading', { name: 'WIFI_TEST', exact: true })).toBeVisible();
+	await expect(page.getByRole('button', { name: /TX_MULTI_VERIFICATION/ })).toBeVisible();
+});
+
+test('function workspace exposes owned parameters, criteria, examples, compose and MCP tabs', async ({
+	page,
+	request
+}) => {
+	const fn = await fixtureFunction(request);
+	await page.goto(`/devices/WIFI_TEST?function=${fn.id}`);
+	await expect(
+		page.getByRole('heading', { name: 'TX_MULTI_VERIFICATION', exact: true })
+	).toBeVisible();
+	for (const tab of ['Parameters', 'Criteria', 'Examples', 'Compose', 'MCP readiness']) {
+		await expect(page.getByRole('button', { name: tab, exact: true })).toBeVisible();
+	}
+	await page.getByRole('button', { name: 'Examples', exact: true }).click();
+	await expect(page.getByRole('heading', { name: 'Examples', exact: true })).toBeVisible();
+	await page.getByRole('button', { name: 'Compose', exact: true }).click();
+	await expect(page.getByRole('heading', { name: 'Compose', exact: true })).toBeVisible();
+	await expect(page.getByText('Live preview')).toBeVisible();
+	await page.getByRole('button', { name: 'MCP readiness', exact: true }).click();
+	await expect(page.getByText(/MCP|readiness/i).first()).toBeVisible();
+});
+
+test('edits a Function-owned parameter in place', async ({ page, request }) => {
+	const fn = await fixtureFunction(request);
+	const fields = (await (await request.get(`/api/functions/${fn.id}/parameters`)).json()) as {
+		items: Array<{ id: number; name: string; description: string }>;
+	};
+	const target = fields.items[0];
+	expect(target).toBeTruthy();
+	const marker = `edited ownership smoke ${Date.now()}`;
+
+	await page.goto(`/devices/WIFI_TEST?function=${fn.id}&tab=parameters`);
+	await page.getByRole('button', { name: `Edit ${target.name}` }).click();
+	const dialog = page.getByRole('dialog', { name: `Edit parameter` });
+	await dialog.getByLabel('Description').fill(marker);
+	await dialog.getByRole('button', { name: 'Save' }).click();
+	await expect(page.getByText(marker)).toBeVisible();
+});
+
+test('compose emits a script and saves it as a Function example', async ({ page, request }) => {
+	const fn = await fixtureFunction(request);
+	const fields = (await (await request.get(`/api/functions/${fn.id}/parameters`)).json()) as {
+		items: Array<{ name: string; required: boolean; type: string; default_value: string | null }>;
+	};
+	await page.goto(`/devices/WIFI_TEST?function=${fn.id}&tab=compose`);
+	for (const field of fields.items.filter((item) => item.required)) {
+		const input = page.locator('.compose-field', { hasText: field.name }).locator('input').first();
+		await input.fill(
+			field.default_value || (field.type === 'int' ? '1' : field.type === 'double' ? '1.5' : 'AUTO')
+		);
+	}
+	await expect(page.locator('code').filter({ hasText: `|TX_MULTI_VERIFICATION|` })).toBeVisible({
+		timeout: 10_000
+	});
+	await page.getByLabel('Meaning for saved example').fill(`ownership smoke ${Date.now()}`);
+	await page.getByRole('button', { name: /Save as example/ }).click();
+	await expect(
+		page.locator('[data-sonner-toast]').filter({ hasText: 'Saved as a Function example' })
+	).toBeVisible();
+});
+
+test('header search navigates to a function deep link', async ({ page, request }) => {
+	const fn = await fixtureFunction(request);
+	await page.goto('/');
+	await page.getByLabel('Search catalog').fill('TX_MULTI_VERIFICATION');
+	const result = page.getByRole('option', { name: /TX_MULTI_VERIFICATION/ }).first();
+	await expect(result).toBeVisible();
+	await result.click();
+	await expect(page).toHaveURL(new RegExp(`/devices/WIFI_TEST\\?function=${fn.id}`));
+	await expect(
+		page.getByRole('heading', { name: 'TX_MULTI_VERIFICATION', exact: true })
+	).toBeVisible();
+});
+
+test('legacy catalog routes redirect into the redesigned shell', async ({ page }) => {
+	for (const route of [
+		'/devices',
+		'/functions',
+		'/parameter-definitions',
+		'/criteria-definitions',
+		'/examples'
+	]) {
+		await page.goto(route);
+		await expect(page).toHaveURL(/\/$/);
+	}
+	await page.goto('/orphans');
+	await expect(page).toHaveURL(/\/review$/);
+});

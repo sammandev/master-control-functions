@@ -23,12 +23,11 @@
 	import SortHead from '#lib/components/SortHead.svelte';
 	import { nextSort, sortRows, type SortDir, type SortValue } from '#lib/table-sort.ts';
 
-	let { fnId, defaultDevice = '' }: { fnId: number; defaultDevice?: string } = $props();
+	let { fnId }: { fnId: number } = $props();
 
 	let report = $state<Readiness | null>(null);
 	let error = $state('');
 	let loading = $state(false);
-	let device = $state('');
 	let auditor = $state('');
 	let encoding = $state<'raw' | 'named'>('named');
 	let scope = $state<GrammarScope>('bundle');
@@ -50,7 +49,7 @@
 		loading = true;
 		error = '';
 		try {
-			report = await getReadiness(fnId, device.trim());
+			report = await getReadiness(fnId);
 			if (report.grammar) {
 				encoding = report.grammar.encoding;
 				scope = report.grammar.scope;
@@ -64,10 +63,8 @@
 
 	$effect(() => {
 		const id = fnId;
-		const scope = defaultDevice;
 		untrack(() => {
 			void id;
-			device = scope;
 			load();
 		});
 	});
@@ -236,14 +233,6 @@
 
 <section class="mcp" aria-label="MCP readiness">
 	<div class="toolbar">
-		<label>
-			Device scope
-			<Input
-				bind:value={device}
-				placeholder={defaultDevice || 'Global'}
-				aria-label="Device scope"
-			/>
-		</label>
 		<label>
 			Audited by
 			<Input bind:value={auditor} placeholder="Your name" aria-label="Audited by" />

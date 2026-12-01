@@ -67,6 +67,11 @@
 		saving = true;
 		fieldErrors = {};
 		submitError = '';
+		if (mode !== 'delete' && !form.interface.trim()) {
+			fieldErrors = { interface: 'Device is required' };
+			saving = false;
+			return;
+		}
 		try {
 			let row: FunctionRow | null;
 			if (mode === 'delete') {
@@ -101,7 +106,7 @@
 		onOpenChange={changeOpen}
 		title="Delete function"
 		description={fn
-			? `${fn.interface ? `Device / Interface: ${fn.interface}` : 'Global - shared across Devices'}. Delete function ${fn.source}/${fn.interface}/${fn.name}? Links and examples referencing it become unresolved across all Devices. This cannot be undone.`
+			? `${fn.interface ? `Device / Interface: ${fn.interface}` : 'Global - shared across Devices'}. Delete function ${fn.source}/${fn.interface}/${fn.name}? Its owned Parameters, Criteria, Examples, compose metadata and MCP audit data are deleted with it. This cannot be undone.`
 			: ''}
 		confirmLabel={saving ? 'Deleting...' : 'Delete'}
 		onConfirm={() => {
@@ -117,7 +122,7 @@
 		title={mode === 'create' ? 'New function' : `Edit function #${fn?.id}`}
 	>
 		<p class="muted mb-4">
-			{form.interface ? `Device: ${form.interface}` : 'Global - shared across Devices'}
+			{form.interface ? `Device: ${form.interface}` : 'Choose the owning Device'}
 		</p>
 		{#if submitError}<div class="banner-error" role="alert">{submitError}</div>{/if}
 		<form
@@ -143,7 +148,7 @@
 					id="f-interface"
 					device={form.interface}
 					label="Device / Interface"
-					blankLabel="Global (no Device / Interface)"
+					blankLabel="Choose a Device"
 					fullWidth
 					disabled={saving}
 					onValueChange={(value) => (form.interface = value)}

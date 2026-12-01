@@ -273,7 +273,7 @@
 			resolve(
 				`demo/functions-prototype?variant=${layouts[(index + direction + layouts.length) % layouts.length].key}`
 			),
-			{ replaceState: true, reset: false }
+			{ replace: true, reset: false }
 		);
 	}
 	function onKeydown(event: KeyboardEvent) {
