@@ -24,13 +24,16 @@ const fields = {
 
 afterEach(() => vi.restoreAllMocks());
 
-function mockComposeApi(script = 'DLLWIFI_TEST|TX_MULTI_VERIFICATION|ANT=15|NULL|10000|NEXT|FAIL') {
+function mockComposeApi(
+	script = 'DLLWIFI_TEST|TX_MULTI_VERIFICATION|ANT=15|NULL|10000|NEXT|FAIL',
+	currentFields: () => typeof fields = () => fields
+) {
 	const calls: { url: string; method: string; body: string }[] = [];
 	vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
 		const url = String(input);
 		const method = init?.method ?? 'GET';
 		const body = String(init?.body ?? '');
-		if (url === '/api/functions/7/compose/fields') return Response.json(fields);
+		if (url === '/api/functions/7/compose/fields') return Response.json(currentFields());
 		if (url === '/api/functions/7/compose' && method === 'POST') return Response.json({ script });
 		if (url.startsWith('/api/sequences') && method === 'GET') {
 			return Response.json({ items: [], total: 0, page: 1, page_size: 100 });
@@ -76,4 +79,23 @@ it('clears the stale script and disables saving while a revision composes', asyn
 	await page.getByRole('textbox', { name: /ANT/ }).fill('3');
 	await expect.element(save).toBeDisabled();
 	await expect.element(save).toBeEnabled();
+});
+
+it('uses the current Function identity when a rename happens while Compose is open', async () => {
+	let currentFields = fields;
+	const calls = mockComposeApi(undefined, () => currentFields);
+	render(ComposePanel, { fnId: 7 });
+	await expect.element(page.getByRole('heading', { name: 'Compose' })).toBeVisible();
+	currentFields = {
+		...fields,
+		function: { source: 'EXE', interface: 'WIFI_RENAMED', name: 'TX_RENAMED' }
+	};
+	await page.getByRole('textbox', { name: 'New sequence name' }).fill('TX smoke');
+	await page.getByRole('button', { name: 'Create sequence' }).click();
+	await expect.poll(() => calls.length).toBe(1);
+	expect(JSON.parse(calls[0].body).steps[0]).toMatchObject({
+		function_source: 'EXE',
+		function_interface: 'WIFI_RENAMED',
+		function_name: 'TX_RENAMED'
+	});
 });

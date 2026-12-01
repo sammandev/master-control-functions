@@ -134,12 +134,12 @@
 			sequences = [];
 		}
 	}
-	function stepFromForm(): SequenceStepInput {
-		if (!meta) throw new Error('Compose fields are not loaded yet.');
+	async function stepFromForm(): Promise<SequenceStepInput> {
+		const current = await getComposeFields(fnId);
 		return {
-			function_source: meta.function.source,
-			function_interface: meta.function.interface,
-			function_name: meta.function.name,
+			function_source: current.function.source,
+			function_interface: current.function.interface,
+			function_name: current.function.name,
 			parameters: { ...parameters },
 			criteria: { ...criteria },
 			timeout_ms: timeoutMs,
@@ -156,7 +156,7 @@
 		}
 		seqSaving = true;
 		try {
-			const step = stepFromForm();
+			const step = await stepFromForm();
 			if (seqPick === 'new') {
 				const created = await createSequence({
 					name: seqNewName.trim(),
