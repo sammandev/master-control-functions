@@ -56,7 +56,6 @@
 
 	let selectedId = $state<number | null>(null);
 	let selectedGroup = $state<TroubleshootingGroup | null>(null);
-	let groupGuides = $state<TroubleshootingGuideListItem[]>([]);
 	let loadingGroup = $state(false);
 	let groupError = $state('');
 	let selectedDetail = $state<TroubleshootingGuideDetail | null>(null);
@@ -213,7 +212,6 @@
 			} else {
 				selectedId = null;
 				selectedGroup = null;
-				groupGuides = [];
 				selectedDetail = null;
 				relatedGuides = [];
 			}
@@ -232,7 +230,6 @@
 		selectedGroup = group;
 		selectedId = null;
 		selectedDetail = null;
-		groupGuides = [];
 		relatedGuides = [];
 		loadingDetail = false;
 		loadingRelated = false;
@@ -243,7 +240,6 @@
 		try {
 			const result = await listTroubleshootingGroupGuides(group);
 			if (!groupRequestGuard.isCurrent(request)) return;
-			groupGuides = result.items;
 			const target = result.items.find((item) => item.id === preferId) ?? result.items[0];
 			if (target) void selectGuide(target.id);
 		} catch (err) {
@@ -260,8 +256,10 @@
 		const url = new URL(appPage.url.href);
 		url.searchParams.set('guide', String(id));
 		if (url.href !== window.location.href) {
-			const target = `${resolve('/troubleshooting')}?${url.searchParams}${url.hash}`;
-			void goto(target, { replace: true, shallow: true });
+			void goto(resolve(`/troubleshooting?${url.searchParams}${url.hash}`), {
+				replace: true,
+				shallow: true
+			});
 		}
 		selectedDetail = null;
 		loadingDetail = true;
@@ -383,7 +381,7 @@
 			</div>
 
 			<div class="sidebar-actions" aria-label="Troubleshooting actions">
-				<Button size="sm" onclick={openCreate}>
+				<Button size="sm" class="new-guide-button" onclick={openCreate}>
 					<Plus size={14} />
 					<span>New Guide</span>
 				</Button>
@@ -505,6 +503,7 @@
 						</div>
 					</div>
 				{:else}
+					<p class="sidebar-section-label">Guide groups</p>
 					<nav aria-label="Troubleshooting guide groups">
 						{#each items as row (troubleshootingGroupKey(row))}
 							<button
@@ -522,21 +521,26 @@
 								onclick={() => selectGroup(row)}
 							>
 								<span class="sr-only">Select group </span>
-								<span class="guide-nav-title">{row.function_name || 'Unassigned function'}</span>
+								<span class="guide-nav-main">
+									<span class="guide-nav-title">{row.function_name || 'Unassigned function'}</span>
+									{#if row.guide_count > 0}
+										<span class="guide-nav-count">
+											<span aria-hidden="true">{row.guide_count}</span>
+											<span class="sr-only">
+												{row.guide_count === 1 ? 'guide' : 'guides'}
+											</span>
+										</span>
+									{/if}
+								</span>
 								<span class="guide-nav-meta">
 									{row.device_name || 'Global'} · {categoryLabel(row.category, categories)}
 								</span>
-								{#if row.guide_count > 0}
-									<span class="guide-nav-count">
-										{row.guide_count}
-										{row.guide_count === 1 ? 'guide' : 'guides'}
-									</span>
-								{/if}
 							</button>
 						{/each}
 					</nav>
 
 					<Pagination
+						class="sidebar-pagination"
 						variant="rail"
 						pageSizeLabel={`${pageSize} / page, Page size`}
 						{page}
@@ -570,20 +574,6 @@
 					Retry
 				</Button>
 			</div>
-		{:else if groupGuides.length > 0}
-			<nav aria-label="Guides in selected group" class="variant-nav">
-				{#each groupGuides as guide (guide.id)}
-					<Button
-						variant={selectedId === guide.id ? 'secondary' : 'ghost'}
-						size="sm"
-						class="max-w-full min-w-0"
-						title={guide.title}
-						onclick={() => selectGuide(guide.id)}
-					>
-						<span class="truncate">{guide.title}</span>
-					</Button>
-				{/each}
-			</nav>
 		{/if}
 		{#if loadingDetail}
 			<p class="banner-empty" role="status">Loading step-by-step guide…</p>
@@ -646,6 +636,29 @@
 					<a href="#guide-notes">Notes</a>
 				{/if}
 				<a href="#guide-resolution">Resolution guide</a>
+				{#if relatedGuides.length > 0}
+					<a href="#guide-alternatives">Alternative solutions</a>
+					<div class="outline-related" aria-label="Alternative solution shortcuts">
+						<p>Alternative solutions</p>
+						{#each relatedGuides.slice(0, 4) as sibling (sibling.id)}
+							<button
+								type="button"
+								class="outline-related-button"
+								title={sibling.title}
+								onclick={() => selectGuide(sibling.id)}
+							>
+								<span class="outline-related-title">{sibling.title}</span>
+								<span class="outline-related-meta">
+									{sibling.step_count}
+									{sibling.step_count === 1 ? 'step' : 'steps'}
+								</span>
+							</button>
+						{/each}
+						<a class="outline-related-more" href="#guide-alternatives">
+							View all {relatedGuides.length}
+						</a>
+					</div>
+				{/if}
 			</div>
 		{/if}
 	</aside>
@@ -749,27 +762,28 @@
 	.sidebar-inner {
 		display: grid;
 		align-content: start;
-		gap: 18px;
-		padding: 24px 16px 28px 20px;
+		gap: 12px;
+		padding: 16px 14px 20px 18px;
 	}
 	.sidebar-heading {
 		display: flex;
-		align-items: flex-end;
+		align-items: center;
 		justify-content: space-between;
 		gap: 10px;
+		padding-bottom: 8px;
 	}
 	.sidebar-kicker {
-		margin: 0 0 4px;
+		margin: 0 0 2px;
 		color: var(--device-badge-foreground);
-		font-size: 11px;
-		font-weight: 760;
-		letter-spacing: 0.04em;
+		font-size: 10px;
+		font-weight: 700;
+		letter-spacing: 0.06em;
 		text-transform: uppercase;
 	}
 	.sidebar-heading h2 {
 		margin: 0;
-		font-size: 14px;
-		font-weight: 720;
+		font-size: 13px;
+		font-weight: 680;
 	}
 	.sidebar-heading > span {
 		color: var(--muted-foreground);
@@ -778,21 +792,28 @@
 	.sidebar-actions,
 	.docs-filter-controls {
 		display: grid;
-		gap: 9px;
+		gap: 7px;
+		padding-bottom: 11px;
+		border-bottom: 1px solid var(--border);
 	}
 	.sidebar-actions :global(button) {
 		justify-content: center;
 	}
+	:global(.new-guide-button) {
+		height: 30px;
+		font-size: 12px;
+	}
 	.sidebar-action-row {
-		display: flex;
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
 		align-items: center;
-		justify-content: space-between;
 		gap: 2px;
 	}
 	.sidebar-action-row :global(button) {
-		padding-inline: 6px;
+		height: 24px;
+		padding-inline: 4px;
 		color: var(--muted-foreground);
-		font-size: 11px;
+		font-size: 10px;
 	}
 	.guide-search {
 		position: relative;
@@ -800,31 +821,31 @@
 	}
 	.guide-search :global(svg) {
 		position: absolute;
-		left: 10px;
-		top: 10px;
+		left: 9px;
+		top: 8px;
 		color: var(--muted-foreground);
 	}
 	.guide-search :global(input) {
-		height: 34px;
-		padding-left: 32px;
-		border-color: transparent;
-		background: var(--secondary);
-		font-size: 12px;
+		height: 30px;
+		padding-left: 29px;
+		border-color: var(--border);
+		background: transparent;
+		font-size: 11px;
 	}
 	.sidebar-filter {
 		display: grid;
-		gap: 4px;
+		gap: 3px;
 		color: var(--muted-foreground);
-		font-size: 10px;
-		font-weight: 700;
-		letter-spacing: 0.04em;
+		font-size: 9px;
+		font-weight: 650;
+		letter-spacing: 0.05em;
 		text-transform: uppercase;
 	}
 	.sidebar-filter :global(button) {
-		height: 34px;
-		border-color: transparent;
-		background: var(--secondary);
-		font-size: 12px;
+		height: 30px;
+		border-color: var(--border);
+		background: transparent;
+		font-size: 11px;
 	}
 	:global(.clear-filters) {
 		justify-self: start;
@@ -840,18 +861,31 @@
 		border-radius: 8px;
 		font-size: 11px;
 	}
+	.guide-nav-list {
+		display: grid;
+		min-width: 0;
+		gap: 5px;
+	}
+	.sidebar-section-label {
+		margin: 0;
+		color: var(--muted-foreground);
+		font-size: 9px;
+		font-weight: 700;
+		letter-spacing: 0.07em;
+		text-transform: uppercase;
+	}
 	.guide-nav-list nav {
 		display: grid;
-		gap: 2px;
+		gap: 1px;
 	}
 	.guide-nav-item {
+		box-sizing: border-box;
 		display: grid;
-		gap: 2px;
-		width: 100%;
+		gap: 1px;
 		min-width: 0;
-		padding: 7px 9px;
+		padding: 6px 7px 6px 9px;
 		border: 0;
-		border-radius: 7px;
+		border-radius: 5px;
 		background: transparent;
 		text-align: left;
 		cursor: pointer;
@@ -861,11 +895,20 @@
 	}
 	.guide-nav-item.chosen {
 		background: var(--device-soft);
+		box-shadow: inset 2px 0 0 var(--device-accent);
+	}
+	.guide-nav-main {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 8px;
+		min-width: 0;
 	}
 	.guide-nav-title {
+		min-width: 0;
 		color: var(--foreground);
-		font-size: 12px;
-		font-weight: 620;
+		font-size: 11px;
+		font-weight: 600;
 		line-height: 1.3;
 		overflow-wrap: anywhere;
 	}
@@ -879,8 +922,34 @@
 		line-height: 1.3;
 	}
 	.guide-nav-count {
+		flex: none;
+		color: var(--muted-foreground);
+		font-weight: 600;
+	}
+	.guide-nav-item.chosen .guide-nav-count {
 		color: var(--device-badge-foreground);
-		font-weight: 650;
+	}
+	.guide-nav-list :global(.sidebar-pagination) {
+		min-width: 0;
+		margin-top: 5px;
+		padding: 6px 0 0;
+		border-color: var(--border);
+		background: transparent;
+		overflow: hidden;
+		font-size: 10px;
+	}
+	:global(.sidebar-pagination > span:first-child > span[aria-hidden='true']) {
+		display: none;
+	}
+	:global(.sidebar-pagination button[aria-required='false']) {
+		width: 82px;
+		height: 26px;
+		padding-inline: 6px;
+		font-size: 10px;
+	}
+	:global(.sidebar-pagination > button) {
+		width: 26px;
+		height: 26px;
 	}
 	.docs-content {
 		min-width: 0;
@@ -888,15 +957,6 @@
 		overflow-y: auto;
 		padding: 30px 48px 84px;
 		scroll-behavior: smooth;
-	}
-	.variant-nav {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 7px;
-		max-width: 760px;
-		max-height: 116px;
-		margin-bottom: 22px;
-		overflow-y: auto;
 	}
 	.empty-document {
 		max-width: 760px;
@@ -945,6 +1005,56 @@
 	}
 	.outline-inner a:hover {
 		color: var(--device-badge-foreground);
+	}
+	.outline-related {
+		display: grid;
+		gap: 5px;
+		margin-top: 14px;
+		padding-top: 12px;
+		border-top: 1px solid var(--border);
+	}
+	.outline-related > p {
+		margin: 0 0 3px;
+		color: var(--foreground);
+		font-size: 11px;
+		font-weight: 700;
+	}
+	.outline-related-button {
+		display: grid;
+		gap: 1px;
+		width: 100%;
+		min-width: 0;
+		padding: 5px 0;
+		border: 0;
+		border-bottom: 1px solid var(--border);
+		background: transparent;
+		text-align: left;
+		cursor: pointer;
+	}
+	.outline-related-button:hover .outline-related-title {
+		color: var(--device-badge-foreground);
+	}
+	.outline-related-button:focus-visible {
+		outline: 2px solid var(--ring);
+		outline-offset: 1px;
+	}
+	.outline-related-title {
+		overflow: hidden;
+		color: var(--foreground);
+		font-size: 11px;
+		font-weight: 620;
+		line-height: 1.3;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.outline-related-meta,
+	.outline-related-more {
+		color: var(--muted-foreground);
+		font-size: 10px;
+		line-height: 1.3;
+	}
+	.outline-related-more {
+		margin-top: 3px;
 	}
 	.banner-empty,
 	.banner-error {

@@ -119,53 +119,6 @@
 		</div>
 	</header>
 
-	{#if loadingRelated}
-		<section aria-label="Alternative Solutions" class="doc-section alternative-section">
-			<p class="text-muted-foreground text-xs" role="status">Loading alternative solutions…</p>
-		</section>
-	{:else if relatedGuides.length > 0}
-		<section aria-label="Alternative Solutions" class="doc-section alternative-section">
-			<div class="flex flex-col gap-1">
-				<div class="flex items-center gap-2">
-					<Layers size={15} class="text-primary shrink-0" />
-					<h3
-						class="alternative-solutions-title text-foreground text-xs font-semibold tracking-wide uppercase"
-					>
-						Alternative Solutions ({relatedGuides.length})
-					</h3>
-				</div>
-				<p class="text-muted-foreground text-xs">
-					Choose another solution in this group if needed.
-				</p>
-			</div>
-			<div class="alternative-list">
-				{#each relatedGuides as sibling (sibling.id)}
-					<button
-						type="button"
-						class="alternative-button"
-						onclick={() => onSelectGuide(sibling.id)}
-					>
-						<div class="flex w-full items-center justify-between gap-2">
-							<span class="text-foreground line-clamp-1 text-xs font-semibold">
-								{sibling.title}
-							</span>
-						</div>
-						<p class="text-muted-foreground line-clamp-1 text-xs">{sibling.symptom}</p>
-						<div class="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px]">
-							{#if sibling.function_name}
-								<span class="text-muted-foreground font-mono">{sibling.function_name}</span>
-							{/if}
-							<span class="text-muted-foreground">
-								· {sibling.step_count}
-								{sibling.step_count === 1 ? 'step' : 'steps'}
-							</span>
-						</div>
-					</button>
-				{/each}
-			</div>
-		</section>
-	{/if}
-
 	<div class="documentation-body">
 		<div class="documentation-sections">
 			<section id="guide-symptom" class="doc-section">
@@ -283,6 +236,61 @@
 				{/each}
 			</ol>
 		</section>
+		{#if loadingRelated}
+			<section
+				id="guide-alternatives"
+				aria-label="Alternative Solutions"
+				class="doc-section alternative-section"
+			>
+				<p class="text-muted-foreground text-xs" role="status">Loading alternative solutions…</p>
+			</section>
+		{:else if relatedGuides.length > 0}
+			<section
+				id="guide-alternatives"
+				aria-label="Alternative Solutions"
+				class="doc-section alternative-section"
+			>
+				<div class="flex flex-col gap-1">
+					<div class="flex items-center gap-2">
+						<Layers size={15} class="text-primary shrink-0" />
+						<h3
+							class="alternative-solutions-title text-foreground text-xs font-semibold tracking-wide uppercase"
+						>
+							Alternative Solutions ({relatedGuides.length})
+						</h3>
+					</div>
+					<p class="text-muted-foreground text-xs">
+						Choose another solution in this group if needed.
+					</p>
+				</div>
+				<div class="alternative-list">
+					{#each relatedGuides as sibling (sibling.id)}
+						<button
+							type="button"
+							class="alternative-button"
+							onclick={() => onSelectGuide(sibling.id)}
+						>
+							<div class="flex w-full items-center justify-between gap-2">
+								<span class="text-foreground line-clamp-1 text-xs font-semibold">
+									{sibling.title}
+								</span>
+							</div>
+							<p class="text-muted-foreground line-clamp-1 text-xs">{sibling.symptom}</p>
+							<div class="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px]">
+								{#if sibling.function_name}
+									<span class="text-muted-foreground font-mono">{sibling.function_name}</span>
+								{/if}
+								<span class="text-muted-foreground">
+									{#if sibling.function_name}·
+									{/if}{sibling.step_count}
+									{sibling.step_count === 1 ? 'step' : 'steps'}
+								</span>
+							</div>
+						</button>
+					{/each}
+				</div>
+			</section>
+		{/if}
 	</div>
 </article>
 
@@ -376,9 +384,7 @@
 	}
 	.alternative-list {
 		display: grid;
-		max-height: 280px;
 		margin-top: 10px;
-		overflow-y: auto;
 		border-top: 1px solid var(--border);
 	}
 	.alternative-button {

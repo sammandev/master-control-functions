@@ -89,6 +89,14 @@ describe('TroubleshootingDetail', () => {
 		expect(onSelectGuide).toHaveBeenCalledWith(8);
 	});
 
+	it('omits the function separator for unassigned alternate guides', async () => {
+		renderDetail(guide(), [{ ...alternateGuide, function_name: '' }]);
+
+		const alternatives = page.getByRole('region', { name: 'Alternative Solutions' });
+		await expect.element(alternatives).toMatchTextContent('2 steps');
+		await expect.element(alternatives).not.toMatchTextContent('· 2 steps');
+	});
+
 	it('shows the debug log when no normal log is recorded', async () => {
 		renderDetail(guide({ test_log_normal: '', test_log_debug: 'Debug detail' }));
 		await expect.element(page.getByRole('radio', { name: 'Debug Log' })).toBeChecked();

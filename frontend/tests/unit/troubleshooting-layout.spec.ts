@@ -26,13 +26,19 @@ describe('Troubleshooting documentation layout', () => {
 		expect(page.split('New Guide')).toHaveLength(2);
 		expect(page).toContain('class="docs-filter-controls"');
 		expect(page).toContain('class="guide-nav-list"');
-		expect(page).toContain('aria-label="Guides in selected group"');
+		expect(page).toContain('class="sidebar-section-label">Guide groups');
+		expect(page).toContain('class="guide-nav-main"');
+		expect(page).toContain('box-shadow: inset 2px 0 0 var(--device-accent);');
+		expect(page).toContain('padding: 16px 14px 20px 18px;');
+		expect(page).toContain('grid-template-columns: repeat(3, minmax(0, 1fr));');
+		expect(page).toContain('box-sizing: border-box;');
+		expect(page).toContain('width: 82px;');
+		expect(page).toContain('min-width: 0;');
 		expect(page).toContain("url.searchParams.set('guide', String(id))");
 		expect(page).toContain('shallow: true');
 		expect(page).toContain('url.href !== window.location.href');
-		expect(page).toContain("variant={selectedId === guide.id ? 'secondary' : 'ghost'}");
-		expect(page).toContain('max-height: 116px;');
 		expect(page).toContain('background: var(--background);\n\t}\n\t.docs-sidebar');
+		expect(page).not.toContain('class="variant-nav"');
 	});
 
 	test('adds a contextual right-hand outline for the selected guide', () => {
@@ -41,6 +47,10 @@ describe('Troubleshooting documentation layout', () => {
 		expect(page).toContain('href="#guide-symptom"');
 		expect(page).toContain('href="#guide-root-cause"');
 		expect(page).toContain('href="#guide-resolution"');
+		expect(page).toContain('href="#guide-alternatives"');
+		expect(page).toContain('class="outline-related"');
+		expect(page).toContain('relatedGuides.slice(0, 4)');
+		expect(page).toContain('View all');
 		expect(detail).toContain('id="guide-symptom"');
 		expect(detail).toContain('id="guide-root-cause"');
 		expect(detail).toContain('id="guide-resolution"');
@@ -58,6 +68,11 @@ describe('Troubleshooting documentation layout', () => {
 		expect(detail).toContain('class="documentation-body"');
 		expect(detail).toContain('class="doc-section alternative-section"');
 		expect(detail).toContain('class="alternative-button"');
+		expect(detail).toContain('id="guide-alternatives"');
+		expect(detail.indexOf('id="guide-alternatives"')).toBeGreaterThan(
+			detail.indexOf('id="guide-resolution"')
+		);
+		expect(detail).not.toContain('max-height: 280px;');
 		expect(detail).not.toContain('border-primary/25 bg-primary/5 rounded-lg border p-3.5');
 		expect(detail).toContain('max-width: 760px;');
 		expect(detail).not.toContain('diagnostic-grid');
