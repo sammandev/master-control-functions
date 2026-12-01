@@ -16,4 +16,6 @@ test('removes the footer and exposes mobile sidebar controls', () => {
 	expect(layout).toContain('aria-controls="primary-sidebar"');
 	expect(layout).toContain('aria-expanded');
 	expect(layout).toContain('aria-label="Toggle navigation"');
+	expect(layout).toContain('visibility: hidden;');
+	expect(layout).toContain('visibility: visible;');
 });

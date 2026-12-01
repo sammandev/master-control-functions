@@ -205,7 +205,11 @@
 				<span>Device-owned function catalog</span>
 			</div>
 		</aside>
-		{#if navOpen}<button class="nav-scrim" aria-label="Close navigation" onclick={closeNavigation}
+		{#if navOpen}<button
+				type="button"
+				class="nav-scrim"
+				aria-label="Close navigation"
+				onclick={closeNavigation}
 			></button>{/if}
 		<main
 			id="main-content"
@@ -442,12 +446,17 @@
 			z-index: 45;
 			width: min(304px, calc(100vw - 56px));
 			height: auto;
+			visibility: hidden;
 			transform: translateX(-102%);
-			transition: transform 160ms ease;
+			transition:
+				transform 160ms ease,
+				visibility 0s linear 160ms;
 			box-shadow: 20px 0 54px rgb(0 0 0/0.16);
 		}
 		.side-nav.open {
+			visibility: visible;
 			transform: translateX(0);
+			transition: transform 160ms ease;
 		}
 		.nav-scrim {
 			position: fixed;
