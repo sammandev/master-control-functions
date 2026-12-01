@@ -843,7 +843,7 @@
 		position: sticky;
 		top: 0;
 		z-index: 2;
-		background: transparent;
+		background: var(--background);
 	}
 	.rail-heading {
 		display: flex;

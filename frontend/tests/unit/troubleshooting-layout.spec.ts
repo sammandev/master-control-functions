@@ -25,6 +25,7 @@ describe('Troubleshooting documentation layout', () => {
 		expect(page).toContain('aria-label="Guides in selected group"');
 		expect(page).toContain('class="detail-pane guide-document"');
 		expect(page).toContain('grid-template-columns: minmax(240px, 300px) minmax(0, 1fr);');
+		expect(page).toContain('background: var(--background);\n\t}\n\t.rail-heading');
 	});
 
 	test('renders the selected guide as a document with separated metadata and actions', () => {
