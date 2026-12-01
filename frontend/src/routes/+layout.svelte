@@ -16,6 +16,7 @@
 	import './layout.css';
 	import type { Path } from '$app/types';
 	import { dev } from '$app/env';
+	import { afterNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { locales, localizeHref } from '#lib/paraglide/runtime.js';
@@ -30,6 +31,10 @@
 	let dark = $state(false);
 	let manualTheme = false;
 	let navOpen = $state(false);
+
+	afterNavigate(() => {
+		navOpen = false;
+	});
 
 	onMount(() => {
 		const navMq = matchMedia('(max-width: 900px)');

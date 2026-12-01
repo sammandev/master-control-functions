@@ -196,3 +196,13 @@ test('closing or leaving mobile navigation re-enables the content canvas', async
 	await page.setViewportSize({ width: 1280, height: 900 });
 	await expect(page.locator('#main-content')).toHaveJSProperty('inert', false);
 });
+
+test('header navigation closes the mobile drawer', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 800 });
+	await page.goto('/review');
+	await page.getByRole('button', { name: 'Toggle navigation' }).click();
+	await expect(page.locator('#main-content')).toHaveJSProperty('inert', true);
+	await page.getByRole('link', { name: 'MasterControl Functions Database' }).click();
+	await expect(page).toHaveURL(/\/$/);
+	await expect(page.locator('#main-content')).toHaveJSProperty('inert', false);
+});
