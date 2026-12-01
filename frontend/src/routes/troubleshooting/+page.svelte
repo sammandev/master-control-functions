@@ -886,7 +886,9 @@
 		flex-wrap: wrap;
 		gap: 7px;
 		max-width: 760px;
+		max-height: 116px;
 		margin-bottom: 22px;
+		overflow-y: auto;
 	}
 	.empty-document {
 		max-width: 760px;
