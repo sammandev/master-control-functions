@@ -50,11 +50,12 @@ test('home renders Device cards and opens the WIFI_TEST workspace', async ({ pag
 
 	await page.goto('/');
 	await expect(page.getByRole('heading', { name: 'Devices' })).toBeVisible();
-	const card = page.getByRole('link', { name: /WIFI_TEST/ });
+	const card = page.locator('.device-tile').filter({ hasText: 'WIFI_TEST' });
 	await expect(card).toContainText(`${wifi!.functions}`);
-	await card.click();
+	await card.getByRole('link', { name: 'WIFI_TEST', exact: true }).click();
 	await expect(page).toHaveURL(/\/devices\/WIFI_TEST/);
 	await expect(page.getByRole('heading', { name: 'WIFI_TEST', exact: true })).toBeVisible();
+	await page.getByRole('textbox', { name: 'Filter functions' }).fill('TX_MULTI_VERIFICATION');
 	await expect(page.getByRole('button', { name: /TX_MULTI_VERIFICATION/ })).toBeVisible();
 });
 
@@ -112,12 +113,28 @@ test('compose emits a script and saves it as a Function example', async ({ page,
 	const fields = (await (await request.get(`/api/functions/${fn.id}/parameters`)).json()) as {
 		items: Array<{ name: string; required: boolean; type: string; default_value: string | null }>;
 	};
+	const criteria = (await (await request.get(`/api/functions/${fn.id}/criteria`)).json()) as {
+		items: Array<{ name: string; required: boolean; type: string; default_value: string | null }>;
+	};
 	await page.goto(`/devices/WIFI_TEST?function=${fn.id}&tab=compose`);
-	for (const field of fields.items.filter((item) => item.required)) {
-		const input = page.locator('.compose-field', { hasText: field.name }).locator('input').first();
-		await input.fill(
-			field.default_value || (field.type === 'int' ? '1' : field.type === 'double' ? '1.5' : 'AUTO')
-		);
+	const columns = page.locator('.field-column');
+	for (const [column, rows] of [
+		[columns.nth(0), fields.items],
+		[columns.nth(1), criteria.items]
+	] as const) {
+		for (const field of rows.filter((item) => item.required)) {
+			const input = column
+				.locator('.compose-field', { hasText: field.name })
+				.locator('input')
+				.first();
+			const numeric = field.type === 'int' ? /^-?\d+$/ : /^-?\d+(\.\d+)?$/;
+			const fallback = field.type === 'int' ? '1' : field.type === 'double' ? '1.5' : 'AUTO';
+			const value =
+				field.type === 'string' || numeric.test(field.default_value ?? '')
+					? field.default_value || fallback
+					: fallback;
+			await input.fill(value);
+		}
 	}
 	await expect(page.locator('code').filter({ hasText: `|TX_MULTI_VERIFICATION|` })).toBeVisible({
 		timeout: 10_000
@@ -132,7 +149,8 @@ test('compose emits a script and saves it as a Function example', async ({ page,
 test('header search navigates to a function deep link', async ({ page, request }) => {
 	const fn = await fixtureFunction(request);
 	await page.goto('/');
-	await page.getByLabel('Search catalog').fill('TX_MULTI_VERIFICATION');
+	await page.getByRole('button', { name: /Search catalog/ }).click();
+	await page.getByRole('combobox', { name: 'Search catalog' }).fill('TX_MULTI_VERIFICATION');
 	const result = page.getByRole('option', { name: /TX_MULTI_VERIFICATION/ }).first();
 	await expect(result).toBeVisible();
 	await result.click();
