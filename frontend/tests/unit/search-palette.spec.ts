@@ -34,4 +34,29 @@ describe('search navigation helpers', () => {
 		expect(nextIndex(-1, -1, 3)).toBe(2);
 		expect(nextIndex(0, 1, 0)).toBe(-1);
 	});
+
+	it('exposes discovery UI structure in the command palette', async () => {
+		const { readFile } = await import('node:fs/promises');
+		const source = await readFile('src/lib/components/CommandSearch.svelte', 'utf8');
+		for (const expected of [
+			'search-type-chip',
+			'hit.snippet',
+			'splitHighlight',
+			'<mark>',
+			'↑↓ Navigate',
+			'Enter Open',
+			'Esc Close',
+			'Clear recents',
+			'device',
+			'function',
+			'parameter',
+			'criterion',
+			'example',
+			'sequence',
+			'troubleshooting',
+			'review'
+		]) {
+			expect(source).toContain(expected);
+		}
+	});
 });

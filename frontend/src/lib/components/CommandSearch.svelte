@@ -2,7 +2,8 @@
 	import { onMount, tick, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { searchCatalog, type SearchResponse, type SearchHit } from '#lib/search.ts';
-	import { flattenGroups, nextIndex } from '#lib/search-palette.ts';
+	import { flattenGroups, nextIndex, splitHighlight } from '#lib/search-palette.ts';
+	import { clearRecentSearches, loadRecentSearches, rememberSearch } from '#lib/search-history.ts';
 	import Dialog from '#lib/components/ui/dialog.svelte';
 	import { Search, CornerDownLeft } from '@lucide/svelte';
 
@@ -11,12 +12,30 @@
 		open = $state(false),
 		loading = $state(false),
 		activeIndex = $state(-1),
+		selectedTypes = $state<string[]>([]),
+		recents = $state<string[]>([]),
 		inputEl = $state<HTMLInputElement | null>(null);
 	let controller: AbortController | undefined,
 		timer: ReturnType<typeof setTimeout> | undefined,
 		requestToken = 0;
 	const flat = $derived(flattenGroups(result?.groups ?? []));
-	function schedule(value: string) {
+	const typeFilter = $derived(selectedTypes.join(','));
+	const searchTypes = [
+		'device',
+		'function',
+		'parameter',
+		'criterion',
+		'example',
+		'sequence',
+		'troubleshooting',
+		'review'
+	];
+	function toggleType(type: string) {
+		selectedTypes = selectedTypes.includes(type)
+			? selectedTypes.filter((item) => item !== type)
+			: [...selectedTypes, type];
+	}
+	function schedule(value: string, types: string) {
 		clearTimeout(timer);
 		controller?.abort();
 		activeIndex = -1;
@@ -30,7 +49,11 @@
 		timer = setTimeout(async () => {
 			controller = new AbortController();
 			try {
-				result = await searchCatalog(value, { limit: 5, signal: controller.signal });
+				result = await searchCatalog(value, {
+					limit: 5,
+					signal: controller.signal,
+					types: types ? types.split(',') : []
+				});
 			} catch (e) {
 				if ((e as Error).name !== 'AbortError') result = { query: value, groups: [] };
 			} finally {
@@ -40,7 +63,8 @@
 	}
 	$effect(() => {
 		const value = term;
-		untrack(() => schedule(value));
+		const types = typeFilter;
+		untrack(() => schedule(value, types));
 	});
 	onMount(() => {
 		const key = (event: KeyboardEvent) => {
@@ -55,6 +79,7 @@
 	function setOpen(next: boolean) {
 		open = next;
 		if (next) {
+			recents = loadRecentSearches();
 			void tick().then(() => inputEl?.focus());
 		} else {
 			controller?.abort();
@@ -78,6 +103,7 @@
 		}
 	}
 	async function visit(hit: SearchHit) {
+		rememberSearch(term);
 		setOpen(false);
 		term = '';
 		result = null;
@@ -110,6 +136,19 @@
 			onkeydown={keydown}
 		/>
 	</div>
+	<div class="type-chips" aria-label="Search type filters">
+		{#each searchTypes as type (type)}
+			<button
+				type="button"
+				class="search-type-chip"
+				class:active={selectedTypes.includes(type)}
+				aria-pressed={selectedTypes.includes(type)}
+				onclick={() => toggleType(type)}
+			>
+				{type}
+			</button>
+		{/each}
+	</div>
 	{#if term.trim() || loading}
 		<div id="catalog-search-results" class="results" role="listbox">
 			{#if loading}<p class="state">Searching…</p>{:else if !flat.length}<p class="state">
@@ -125,17 +164,44 @@
 							aria-selected={index === activeIndex}
 							onclick={() => void visit(hit)}
 						>
-							<strong>{hit.title}</strong><small>{hit.subtitle || hit.device}</small><CornerDownLeft
-								size={13}
-							/>
+							<strong>
+								{#each splitHighlight(hit.title, term) as part, index (index)}
+									{#if part.match}<mark>{part.text}</mark>{:else}{part.text}{/if}
+								{/each}
+							</strong>
+							<small>
+								{#each splitHighlight(hit.snippet || hit.subtitle || hit.device, term) as part, index (index)}
+									{#if part.match}<mark>{part.text}</mark>{:else}{part.text}{/if}
+								{/each}
+							</small><CornerDownLeft size={13} />
 						</button>
 					{/each}
 				{/each}
 			{/if}
 		</div>
-	{:else}<p class="state empty-state">
-			Type to search the catalog. Enter opens the selected result.
-		</p>{/if}
+	{:else}<div class="state empty-state">
+			<p>Type to search the catalog. Enter opens the selected result.</p>
+			{#if recents.length}
+				<div class="recent-searches" aria-label="Recent searches">
+					{#each recents as recent (recent)}
+						<button type="button" onclick={() => (term = recent)}>{recent}</button>
+					{/each}
+					<button
+						type="button"
+						class="clear-recents"
+						onclick={() => {
+							clearRecentSearches();
+							recents = [];
+						}}
+					>
+						Clear recents
+					</button>
+				</div>
+			{/if}
+		</div>{/if}
+	<div class="palette-footer" aria-label="Keyboard shortcuts">
+		<span>↑↓ Navigate</span><span>Enter Open</span><span>Esc Close</span>
+	</div>
 </Dialog>
 
 <style>
@@ -245,6 +311,65 @@
 		white-space: nowrap;
 		color: var(--muted-foreground);
 		font-size: 11px;
+	}
+	.type-chips {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 5px;
+		margin-top: 8px;
+	}
+	.search-type-chip {
+		padding: 3px 7px;
+		border: 1px solid var(--border);
+		border-radius: 999px;
+		background: var(--background);
+		color: var(--muted-foreground);
+		cursor: pointer;
+		font-size: 10px;
+	}
+	.search-type-chip.active {
+		border-color: var(--primary);
+		background: var(--primary);
+		color: var(--primary-foreground);
+	}
+	.results mark {
+		border-radius: 2px;
+		background: color-mix(in srgb, var(--primary) 24%, transparent);
+		color: inherit;
+		padding: 0 1px;
+	}
+	.empty-state {
+		padding: 12px;
+	}
+	.empty-state p {
+		margin: 0 0 8px;
+	}
+	.recent-searches {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 5px;
+	}
+	.recent-searches button {
+		padding: 4px 8px;
+		border: 1px solid var(--border);
+		border-radius: 999px;
+		background: var(--background);
+		color: var(--foreground);
+		cursor: pointer;
+		font-size: 11px;
+	}
+	.recent-searches .clear-recents {
+		color: var(--muted-foreground);
+	}
+	.palette-footer {
+		display: flex;
+		justify-content: flex-end;
+		gap: 14px;
+		margin-top: 8px;
+		padding-top: 8px;
+		border-top: 1px solid var(--border);
+		color: var(--muted-foreground);
+		font-size: 10px;
 	}
 	@media (max-width: 900px) {
 		kbd {
