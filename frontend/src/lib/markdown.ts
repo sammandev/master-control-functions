@@ -17,7 +17,7 @@ export type MarkdownBlock =
 			kind: 'callout';
 			variant: 'note' | 'tip' | 'important' | 'warning' | 'caution';
 			children: MarkdownBlock[];
-		}
+	  }
 	| { kind: 'table'; header: MarkdownInline[][]; rows: MarkdownInline[][][] }
 	| { kind: 'rule' };
 
@@ -26,7 +26,8 @@ type CalloutVariant = (typeof CALLOUT_VARIANTS)[number];
 
 export function safeMarkdownHref(href: string): string | null {
 	const value = href.trim();
-	if (!value || /[\u0000-\u0020]/.test(value)) return null;
+	if (!value || [...value].some((char) => char.charCodeAt(0) <= 32 || char.charCodeAt(0) === 127))
+		return null;
 	if (value.startsWith('#')) return value;
 	if (value.startsWith('/') && !value.startsWith('//')) return value;
 	if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(value)) return value;
@@ -120,10 +121,17 @@ function blockTokens(tokens: MarkedBlockToken[] | undefined): MarkdownBlock[] {
 	const output: MarkdownBlock[] = [];
 	for (const token of tokens ?? []) {
 		if (token.type === 'paragraph') {
-			output.push({ kind: 'paragraph', children: inlineTokens(token.tokens as MarkedInlineToken[]) });
+			output.push({
+				kind: 'paragraph',
+				children: inlineTokens(token.tokens as MarkedInlineToken[])
+			});
 		} else if (token.type === 'heading') {
 			const level = Math.min(4, Math.max(1, token.depth ?? 1)) as 1 | 2 | 3 | 4;
-			output.push({ kind: 'heading', level, children: inlineTokens(token.tokens as MarkedInlineToken[]) });
+			output.push({
+				kind: 'heading',
+				level,
+				children: inlineTokens(token.tokens as MarkedInlineToken[])
+			});
 		} else if (token.type === 'list') {
 			output.push({
 				kind: 'list',
@@ -153,7 +161,10 @@ function blockTokens(tokens: MarkedBlockToken[] | undefined): MarkdownBlock[] {
 		} else if (token.type === 'hr') {
 			output.push({ kind: 'rule' });
 		} else if (token.type === 'html') {
-			output.push({ kind: 'paragraph', children: [{ kind: 'text', text: token.text ?? token.raw ?? '' }] });
+			output.push({
+				kind: 'paragraph',
+				children: [{ kind: 'text', text: token.text ?? token.raw ?? '' }]
+			});
 		}
 	}
 	return output;
