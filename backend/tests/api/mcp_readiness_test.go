@@ -341,3 +341,50 @@ func TestDefinitionValuePatternAndConstraintRules(t *testing.T) {
 		}
 	}
 }
+
+func TestMCPReadinessSummaryIncludesKeyGapCounts(t *testing.T) {
+	app, _ := newDictionaryTestApp(t)
+	id := createFunctionID(t, app, `{"source":"DLL","interface":"WIFI_TEST","name":"SUMMARY_KEYS","convention":2}`)
+	if resp, out := doJSON(t, app, "PUT", "/api/functions/"+id+"/grammar", `{"encoding":"named","scope":"line","audited_by":"tester"}`); resp.StatusCode != 200 {
+		t.Fatalf("save grammar: %d %s", resp.StatusCode, out)
+	}
+	for _, row := range []struct{ endpoint, name string }{
+		{"parameters", "P_LINE"}, {"parameters", "P_BUNDLE"}, {"parameters", "P_NONE"}, {"criteria", "C_NONE"},
+	} {
+		body := `{"name":"` + row.name + `","type":"int","value_pattern":"<v>"}`
+		if resp, out := postJSON(t, app, "/api/functions/"+id+"/"+row.endpoint, body); resp.StatusCode != 201 {
+			t.Fatalf("attach %s: %d %s", row.name, resp.StatusCode, out)
+		}
+	}
+	for _, row := range []struct{ name, scope string }{{"P_LINE", "line"}, {"P_BUNDLE", "bundle"}} {
+		body := `{"kind":"parameter","name":"` + row.name + `","scope":"` + row.scope + `","audited_by":"tester"}`
+		if resp, out := doJSON(t, app, "PUT", "/api/functions/"+id+"/script-keys", body); resp.StatusCode != 200 {
+			t.Fatalf("audit %s: %d %s", row.name, resp.StatusCode, out)
+		}
+	}
+	resp, out := doRequest(t, app, "GET", "/api/mcp-readiness")
+	if resp.StatusCode != 200 {
+		t.Fatalf("summary: %d %s", resp.StatusCode, out)
+	}
+	var body struct {
+		Items []struct {
+			Name                 string `json:"name"`
+			ParameterCount       int    `json:"parameter_count"`
+			CriteriaCount        int    `json:"criteria_count"`
+			UnauditedLineCount   int    `json:"unaudited_line_key_count"`
+			UnauditedBundleCount int    `json:"unaudited_bundle_key_count"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal([]byte(out), &body); err != nil {
+		t.Fatalf("decode summary: %v", err)
+	}
+	for _, item := range body.Items {
+		if item.Name == "SUMMARY_KEYS" {
+			if item.ParameterCount != 3 || item.CriteriaCount != 1 || item.UnauditedLineCount != 3 || item.UnauditedBundleCount != 2 {
+				t.Fatalf("counts = %+v, want 3/1/3/2", item)
+			}
+			return
+		}
+	}
+	t.Fatalf("SUMMARY_KEYS missing from summary")
+}

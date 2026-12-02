@@ -23,12 +23,11 @@
 	import SortHead from '#lib/components/SortHead.svelte';
 	import { nextSort, sortRows, type SortDir, type SortValue } from '#lib/table-sort.ts';
 
-	let { fnId }: { fnId: number } = $props();
+	let { fnId, auditor = $bindable() }: { fnId: number; auditor?: string } = $props();
 
 	let report = $state<Readiness | null>(null);
 	let error = $state('');
 	let loading = $state(false);
-	let auditor = $state('');
 	let encoding = $state<'raw' | 'named'>('named');
 	let scope = $state<GrammarScope>('bundle');
 	let note = $state('');
@@ -69,7 +68,7 @@
 	});
 
 	function requireAuditor(): boolean {
-		if (auditor.trim()) return true;
+		if ((auditor ?? '').trim()) return true;
 		toast.error('Enter who audited this before saving.');
 		return false;
 	}
@@ -88,7 +87,7 @@
 		event.preventDefault();
 		if (!requireAuditor()) return;
 		run(
-			() => saveGrammar(fnId, { encoding, scope, audited_by: auditor.trim(), note }),
+			() => saveGrammar(fnId, { encoding, scope, audited_by: (auditor ?? '').trim(), note }),
 			'Grammar saved'
 		);
 	}
@@ -101,7 +100,7 @@
 					kind,
 					name: field.name,
 					scope: keyScope,
-					audited_by: auditor.trim(),
+					audited_by: (auditor ?? '').trim(),
 					note: ''
 				}),
 			`${field.name} audited for ${keyScope}`

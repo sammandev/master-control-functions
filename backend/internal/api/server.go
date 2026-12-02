@@ -58,7 +58,7 @@ func New(d *sql.DB) *fiber.App {
 	registerDevices(app, q, d)
 	registerComposeRoutes(app, q)
 	registerSequenceRoutes(app, q, d)
-	registerMCPRoutes(app, q)
+	registerMCPRoutes(app, q, d)
 	registerTroubleshootingRegistryRoutes(app, q, d)
 	registerTroubleshootingTransferRoutes(app, q, d)
 	registerTroubleshootingRoutes(app, q, d)

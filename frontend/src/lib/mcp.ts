@@ -48,7 +48,88 @@ export interface Readiness {
 	warnings: ScriptIssue[];
 }
 
+export interface McpReadinessSummaryItem {
+	function_id: number;
+	source: string;
+	interface: string;
+	name: string;
+	status: ReadinessStatus;
+	grammar_encoding: '' | 'raw' | 'named';
+	grammar_scope: '' | GrammarScope;
+	line_issue_count: number;
+	bundle_issue_count: number;
+	warning_count: number;
+	parameter_count: number;
+	criteria_count: number;
+	unaudited_line_key_count: number;
+	unaudited_bundle_key_count: number;
+}
+
+export interface McpReadinessSummary {
+	items: McpReadinessSummaryItem[];
+	counts: Record<ReadinessStatus, number>;
+	total: number;
+}
+
+export interface BulkKeyRef {
+	kind: ScriptKey['kind'];
+	name: string;
+}
+
+export interface BulkKeyResult {
+	function_id: number;
+	function: string;
+	status: 'eligible' | 'audited' | 'skipped';
+	reason: string;
+	grammar_encoding: '' | 'raw' | 'named';
+	grammar_scope: '' | GrammarScope;
+	key_count: number;
+	keys: BulkKeyRef[];
+}
+
+export interface BulkKeyPreviewResponse {
+	eligible_function_count: number;
+	skipped_function_count: number;
+	candidate_key_count: number;
+	results: BulkKeyResult[];
+}
+
+export interface BulkKeyCommitResponse {
+	audited_function_count: number;
+	skipped_function_count: number;
+	applied_key_count: number;
+	results: BulkKeyResult[];
+}
+
 const json = { 'Content-Type': 'application/json' };
+
+export function listReadinessSummary(): Promise<McpReadinessSummary> {
+	return request('/api/mcp-readiness');
+}
+
+export function previewBulkScriptKeys(input: {
+	function_ids: number[];
+	scope: GrammarScope;
+}): Promise<BulkKeyPreviewResponse> {
+	return request('/api/mcp-readiness/script-keys/preview', {
+		method: 'POST',
+		headers: json,
+		body: JSON.stringify(input)
+	});
+}
+
+export function bulkAuditScriptKeys(input: {
+	function_ids: number[];
+	scope: GrammarScope;
+	audited_by: string;
+	note?: string;
+}): Promise<BulkKeyCommitResponse> {
+	return request('/api/mcp-readiness/script-keys/bulk', {
+		method: 'POST',
+		headers: json,
+		body: JSON.stringify(input)
+	});
+}
 
 export function getReadiness(fnId: number, device = ''): Promise<Readiness> {
 	const qs = device ? `?device=${encodeURIComponent(device)}` : '';
