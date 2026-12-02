@@ -76,3 +76,20 @@ func TestTroubleshootingGuideMarkdownFallbacksAndOptionalSections(t *testing.T) 
 		t.Fatalf("missing root-cause fallback:\n%s", got)
 	}
 }
+
+func TestTroubleshootingGuideMarkdownEscapesEmbeddedFence(t *testing.T) {
+	got := troubleshootingGuideMarkdown(troubleshootingGuideResponse{
+		Title:   "Fence fixture",
+		Symptom: "Failure",
+		Steps: []troubleshootingStepResponse{{
+			Position: 1, Title: "Inspect", Instruction: "After the block", ScriptSnippet: "before\n```\nafter",
+		}},
+	}, nil)
+	if !strings.Contains(got, "````text\nbefore\n```\nafter\n````") {
+		t.Fatalf("embedded fence terminated script block:\n%s", got)
+	}
+	closing := strings.Index(got, "after\n````")
+	if closing < 0 || closing < strings.Index(got, "After the block") {
+		t.Fatalf("script fence does not close after embedded content:\n%s", got)
+	}
+}

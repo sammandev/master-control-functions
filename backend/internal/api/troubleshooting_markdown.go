@@ -11,6 +11,30 @@ import (
 	"webprogfndb/internal/store"
 )
 
+func markdownFence(text string) string {
+	longest := 0
+	current := 0
+	for _, r := range text {
+		if r == '`' {
+			current++
+			if current > longest {
+				longest = current
+			}
+		} else {
+			current = 0
+		}
+	}
+	if longest < 3 {
+		return "```"
+	}
+	return strings.Repeat("`", longest+1)
+}
+
+func markdownCodeBlock(language, text string) string {
+	fence := markdownFence(text)
+	return fence + language + "\n" + text + "\n" + fence + "\n\n"
+}
+
 func markdownMetadata(label, value string) string {
 	if strings.TrimSpace(value) == "" {
 		return ""
@@ -44,10 +68,10 @@ func troubleshootingGuideMarkdown(guide troubleshootingGuideResponse, alternativ
 	if guide.TestLogNormal != "" || guide.TestLogDebug != "" {
 		out.WriteString("## Test Log Indication\n\n")
 		if guide.TestLogNormal != "" {
-			out.WriteString("### Normal Log\n\n```text\n" + guide.TestLogNormal + "\n```\n\n")
+			out.WriteString("### Normal Log\n\n" + markdownCodeBlock("text", guide.TestLogNormal))
 		}
 		if guide.TestLogDebug != "" {
-			out.WriteString("### Debug Log\n\n```text\n" + guide.TestLogDebug + "\n```\n\n")
+			out.WriteString("### Debug Log\n\n" + markdownCodeBlock("text", guide.TestLogDebug))
 		}
 	}
 	if guide.Notes != "" {
@@ -58,7 +82,7 @@ func troubleshootingGuideMarkdown(guide troubleshootingGuideResponse, alternativ
 		out.WriteString("### Step " + strconv.FormatInt(step.Position, 10) + ": " + step.Title + "\n\n")
 		out.WriteString(step.Instruction + "\n\n")
 		if step.ScriptSnippet != "" {
-			out.WriteString("```text\n" + step.ScriptSnippet + "\n```\n\n")
+			out.WriteString(markdownCodeBlock("text", step.ScriptSnippet))
 		}
 		if step.Verification != "" {
 			out.WriteString("**Expected verification:**\n\n" + step.Verification + "\n\n")
