@@ -109,6 +109,20 @@ describe('TroubleshootingDetail', () => {
 		expect(document.querySelector('.step-card pre')?.textContent).toBe('LINE 1\n  INDENTED\n\nEND');
 	});
 
+	it('copies canonical Markdown and guide links from document actions', async () => {
+		const fetchMock = vi.fn<(input: RequestInfo | URL) => Promise<Response>>(
+			async () => new Response('# RX timeout\n', { status: 200 })
+		);
+		vi.stubGlobal('fetch', fetchMock);
+		renderDetail(guide());
+
+		await expect.element(page.getByRole('button', { name: 'Copy Markdown' })).toBeVisible();
+		await expect.element(page.getByRole('button', { name: 'Copy link' })).toBeVisible();
+		await page.getByRole('button', { name: 'Copy Markdown' }).click();
+		await expect.poll(() => fetchMock.mock.calls.length).toBe(1);
+		expect(String(fetchMock.mock.calls[0][0])).toBe('/api/troubleshooting/7/markdown');
+	});
+
 	it('selects an alternate guide', async () => {
 		const onSelectGuide = vi.fn();
 		renderDetail(guide(), [alternateGuide], onSelectGuide);

@@ -235,6 +235,19 @@ export async function getTroubleshootingGuide(id: number): Promise<Troubleshooti
 	return request<TroubleshootingGuideDetail>(`/api/troubleshooting/${id}`);
 }
 
+export async function fetchTroubleshootingGuideMarkdown(id: number): Promise<string> {
+	const res = await fetch(`/api/troubleshooting/${id}/markdown`);
+	if (res.ok) return res.text();
+	let message = `request failed (${res.status})`;
+	try {
+		const body = (await res.json()) as { error?: string };
+		if (body.error) message = body.error;
+	} catch {
+		// keep the generic message for non-JSON errors
+	}
+	throw new ApiError(res.status, message);
+}
+
 export async function listRelatedTroubleshootingGuides(
 	id: number
 ): Promise<TroubleshootingRegistryListResult> {

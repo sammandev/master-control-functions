@@ -8,13 +8,16 @@
 		FileCode2,
 		GitBranchPlus,
 		Layers,
+		Link2,
 		Pencil,
 		Sparkles,
 		Trash2
 	} from '@lucide/svelte';
+	import { toast } from 'svelte-sonner';
 	import { copyText } from '#lib/clipboard.ts';
 	import {
 		categoryLabel,
+		fetchTroubleshootingGuideMarkdown,
 		formatTroubleshootingAiContext,
 		type TroubleshootingGuideDetail,
 		type TroubleshootingGuideListItem
@@ -63,6 +66,18 @@
 		const text = formatTroubleshootingAiContext(guide, relatedGuides);
 		await copyText(text);
 	}
+
+	async function copyMarkdown() {
+		try {
+			await copyText(await fetchTroubleshootingGuideMarkdown(guide.id));
+		} catch (error) {
+			toast.error(error instanceof Error ? error.message : String(error));
+		}
+	}
+
+	async function copyGuideLink() {
+		await copyText(`${window.location.origin}/troubleshooting?guide=${guide.id}`);
+	}
 </script>
 
 <article class="detail-stack documentation-page">
@@ -101,6 +116,24 @@
 			>
 				<Sparkles size={14} />
 				<span>Copy AI Context</span>
+			</Button>
+			<Button
+				variant="secondary"
+				size="sm"
+				title="Copy canonical Markdown for this guide"
+				onclick={copyMarkdown}
+			>
+				<Copy size={14} />
+				<span>Copy Markdown</span>
+			</Button>
+			<Button
+				variant="secondary"
+				size="sm"
+				title="Copy a link to this guide"
+				onclick={copyGuideLink}
+			>
+				<Link2 size={14} />
+				<span>Copy link</span>
 			</Button>
 			<Button
 				variant="secondary"
