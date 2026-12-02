@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { page as appPage } from '$app/state';
+	import { resolve } from '$app/paths';
 	import { toast } from 'svelte-sonner';
 	import { formatApiError } from '#lib/client.ts';
 	import {
@@ -184,11 +185,12 @@
 		description="Legacy parameters, criteria, examples and Global Functions stay visible here until a person places or discards them."
 	/>
 	<div class="workflow-actions" aria-label="Review actions">
-		<Button variant="outline" onclick={load}><RefreshCw size={14} /> Refresh</Button><Button
-			variant="destructive"
-			disabled={!checked.length}
-			onclick={discard}
+		<a class="button-link" href={resolve('/review/mcp-readiness')}>MCP readiness</a><Button
+			variant="outline"
+			onclick={load}
 		>
+			<RefreshCw size={14} /> Refresh
+		</Button><Button variant="destructive" disabled={!checked.length} onclick={discard}>
 			<Trash2 size={14} /> Discard selected ({checked.length})
 		</Button>
 	</div>
@@ -546,5 +548,16 @@
 			border-right: 0;
 			border-bottom: 1px solid var(--border);
 		}
+	}
+
+	.button-link {
+		display: inline-flex;
+		height: 2rem;
+		align-items: center;
+		border: 1px solid var(--border);
+		border-radius: 4px;
+		padding: 0 0.75rem;
+		font-size: 0.875rem;
+		font-weight: 500;
 	}
 </style>
