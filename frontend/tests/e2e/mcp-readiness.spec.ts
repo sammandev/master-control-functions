@@ -74,4 +74,12 @@ test('guides a guarded bulk script-key audit from review', async ({ page, reques
 	const stored = await request.get(`/api/functions/${fn.id}/mcp-readiness`);
 	const readiness = (await stored.json()) as { status: string };
 	expect(readiness.status).toBe('ready');
+
+	await page.setViewportSize({ width: 390, height: 800 });
+	await page.reload();
+	await expect(page.getByRole('heading', { name: 'MCP readiness' })).toBeVisible();
+	const overflow = await page.evaluate(
+		() => document.documentElement.scrollWidth - document.documentElement.clientWidth
+	);
+	expect(overflow).toBeLessThanOrEqual(1);
 });
