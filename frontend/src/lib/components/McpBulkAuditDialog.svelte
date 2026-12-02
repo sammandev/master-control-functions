@@ -48,6 +48,7 @@
 		const token = ++requestToken;
 		loading = true;
 		error = '';
+		preview = null;
 		try {
 			const result = await previewBulkScriptKeys({ function_ids: ids, scope });
 			if (token === requestToken) preview = result;
