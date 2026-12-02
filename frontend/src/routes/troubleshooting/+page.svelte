@@ -27,6 +27,9 @@
 		type TroubleshootingProject
 	} from '#lib/troubleshooting-registry.ts';
 	import DevicePicker from '#lib/components/DevicePicker.svelte';
+	import ContentOutline from '#lib/components/docs/ContentOutline.svelte';
+	import { createScrollSpy } from '#lib/docs-scrollspy.ts';
+	import type { OutlineItem } from '#lib/docs-navigation.ts';
 	import TroubleshootingDetail from '#lib/components/TroubleshootingDetail.svelte';
 	import TroubleshootingDialog, {
 		type TroubleshootingDialogMode
@@ -82,6 +85,34 @@
 
 	let deleteTarget = $state<TroubleshootingGuideDetail | null>(null);
 	let deleteBusy = $state(false);
+
+	let activeOutlineId = $state('');
+	const outlineItems = $derived<OutlineItem[]>(
+		selectedDetail
+			? [
+					{ id: 'guide-symptom', label: 'Observed symptom' },
+					{ id: 'guide-root-cause', label: 'Root cause' },
+					...(selectedDetail.test_log_normal || selectedDetail.test_log_debug
+						? [{ id: 'guide-test-log', label: 'Test log indication' }]
+						: []),
+					...(selectedDetail.notes ? [{ id: 'guide-notes', label: 'Notes' }] : []),
+					{ id: 'guide-resolution', label: 'Resolution guide' },
+					...(relatedGuides.length > 0
+						? [{ id: 'guide-alternatives', label: 'Alternative solutions' }]
+						: [])
+				]
+			: []
+	);
+	$effect(() => {
+		const ids = outlineItems.map((item) => item.id);
+		activeOutlineId = ids[0] ?? '';
+		if (!ids.length) return;
+		const spy = createScrollSpy(ids, (id) => {
+			activeOutlineId = id;
+		});
+		spy.start();
+		return () => spy.stop();
+	});
 
 	let searchTimer: ReturnType<typeof setTimeout> | undefined;
 	function handleSearchInput(value: string) {
@@ -646,18 +677,8 @@
 	<aside aria-label="Guide outline" class="docs-outline">
 		{#if selectedDetail}
 			<div class="outline-inner">
-				<p>On this page</p>
-				<a href="#guide-symptom">Observed symptom</a>
-				<a href="#guide-root-cause">Root cause</a>
-				{#if selectedDetail.test_log_normal || selectedDetail.test_log_debug}
-					<a href="#guide-test-log">Test log indication</a>
-				{/if}
-				{#if selectedDetail.notes}
-					<a href="#guide-notes">Notes</a>
-				{/if}
-				<a href="#guide-resolution">Resolution guide</a>
+				<ContentOutline items={outlineItems} activeId={activeOutlineId} />
 				{#if relatedGuides.length > 0}
-					<a href="#guide-alternatives">Alternative solutions</a>
 					<div class="outline-related" aria-label="Alternative solution shortcuts">
 						<p>Alternative solutions</p>
 						{#each relatedGuides.slice(0, 4) as sibling (sibling.id)}

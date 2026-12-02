@@ -5,6 +5,10 @@ const page = readFileSync(
 	new URL('../../src/routes/troubleshooting/+page.svelte', import.meta.url),
 	'utf8'
 );
+const sharedOutline = readFileSync(
+	new URL('../../src/lib/components/docs/ContentOutline.svelte', import.meta.url),
+	'utf8'
+);
 const detail = readFileSync(
 	new URL('../../src/lib/components/TroubleshootingDetail.svelte', import.meta.url),
 	'utf8'
@@ -50,17 +54,29 @@ describe('Troubleshooting documentation layout', () => {
 
 	test('adds a contextual right-hand outline for the selected guide', () => {
 		expect(page).toContain('aria-label="Guide outline"');
-		expect(page).toContain('On this page');
-		expect(page).toContain('href="#guide-symptom"');
-		expect(page).toContain('href="#guide-root-cause"');
-		expect(page).toContain('href="#guide-resolution"');
-		expect(page).toContain('href="#guide-alternatives"');
+		expect(sharedOutline).toContain('On this page');
+		expect(page).toContain("id: 'guide-symptom'");
+		expect(page).toContain("id: 'guide-root-cause'");
+		expect(page).toContain("id: 'guide-resolution'");
+		expect(page).toContain("id: 'guide-alternatives'");
+		expect(sharedOutline).toContain('href={`#${item.id}`}');
 		expect(page).toContain('class="outline-related"');
 		expect(page).toContain('relatedGuides.slice(0, 4)');
 		expect(page).toContain('View all');
 		expect(detail).toContain('id="guide-symptom"');
 		expect(detail).toContain('id="guide-root-cause"');
 		expect(detail).toContain('id="guide-resolution"');
+	});
+
+	test('uses the shared scroll-aware content outline with accessible active state', () => {
+		expect(page).toContain("from '#lib/components/docs/ContentOutline.svelte'");
+		expect(page).toContain("from '#lib/docs-scrollspy.ts'");
+		expect(page).toContain('<ContentOutline');
+		expect(page).toContain('activeOutlineId');
+		expect(page).toContain('createScrollSpy(');
+		expect(page).toContain('outlineItems');
+		expect(sharedOutline).toContain('Back to top');
+		expect(sharedOutline).toContain('aria-current');
 	});
 
 	test('renders the selected guide as a readable documentation page', () => {
