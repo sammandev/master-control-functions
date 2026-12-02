@@ -141,11 +141,15 @@ func validateTroubleshootingScriptSnippet(snippet string) string {
 	for i, raw := range lines {
 		lineNumber := i + 1
 		line := strings.TrimSpace(raw)
-		if line == "" || strings.HasPrefix(line, ";") || strings.HasPrefix(line, "#") {
+		if line == "" || strings.HasPrefix(line, ";") || strings.HasPrefix(line, "//") || strings.HasPrefix(line, "#") {
 			continue
 		}
 		if strings.HasPrefix(line, "[") {
-			if !strings.HasSuffix(line, "]") || len(line) < 3 || strings.Count(line, "[") != 1 || strings.Count(line, "]") != 1 {
+			bracketedShellCommand := len(line) > 1 && (line[1] == ' ' || line[1] == '\t')
+			if bracketedShellCommand && !inSection {
+				continue
+			}
+			if !bracketedShellCommand && (!strings.HasSuffix(line, "]") || len(line) < 3 || strings.Count(line, "[") != 1 || strings.Count(line, "]") != 1) {
 				return "line " + strconv.Itoa(lineNumber) + ": INI section headers must use [name]"
 			}
 			if inSection && !sectionHasEntry {

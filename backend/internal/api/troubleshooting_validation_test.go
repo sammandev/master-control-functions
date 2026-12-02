@@ -110,6 +110,8 @@ func TestValidateTroubleshootingScriptSnippet(t *testing.T) {
 		"[SSH]\nPROMPT=root@OpenWrt:~#",
 		"[TX_5G_HE20]\nPOWER=-1.5~1.5\nEVM=-99~-35",
 		"[DUT]\n; Operator note\nIP=192.168.1.1",
+		"[DUT]\n// Legacy INI comment\nIP=192.168.1.1",
+		"[ -f config.ini ] && echo found",
 	} {
 		if got := validateTroubleshootingScriptSnippet(valid); got != "" {
 			t.Errorf("valid snippet %q rejected: %s", valid, got)
