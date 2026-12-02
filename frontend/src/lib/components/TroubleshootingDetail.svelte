@@ -454,6 +454,7 @@
 		gap: 24px;
 	}
 	.doc-section {
+		min-width: 0;
 		scroll-margin-top: 24px;
 	}
 	.doc-section + .doc-section {
@@ -477,6 +478,7 @@
 		line-height: 1.65;
 	}
 	.log-reference-card {
+		min-width: 0;
 		overflow: hidden;
 		border: 1px solid var(--border);
 		border-radius: 8px;
@@ -542,6 +544,7 @@
 		outline-offset: 1px;
 	}
 	.log-output {
+		min-width: 0;
 		margin: 0;
 		overflow-x: auto;
 		padding: 10px;

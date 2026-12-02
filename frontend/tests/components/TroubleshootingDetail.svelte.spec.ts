@@ -188,6 +188,20 @@ describe('TroubleshootingDetail', () => {
 		await expect.element(page.getByRole('button', { name: 'Copy' })).toBeVisible();
 	});
 
+	it('keeps long log lines scrolling inside the card on narrow layouts', async () => {
+		renderDetail(guide({ test_log_normal: ` ${'x'.repeat(900)}`, test_log_debug: '' }));
+
+		const article = document.querySelector('article');
+		expect(article).not.toBeNull();
+		article!.style.width = '320px';
+		const card = document.querySelector('.log-reference-card');
+		const output = card?.querySelector('pre');
+		expect(card).not.toBeNull();
+		expect(output).not.toBeNull();
+		await expect.poll(() => card!.getBoundingClientRect().width).toBeLessThanOrEqual(320);
+		expect(output!.scrollWidth).toBeGreaterThan(output!.clientWidth);
+	});
+
 	it('shows the debug log when no normal log is recorded', async () => {
 		renderDetail(guide({ test_log_normal: '', test_log_debug: 'Debug detail' }));
 		await expect.element(page.getByRole('radio', { name: 'Debug Log' })).toBeChecked();
