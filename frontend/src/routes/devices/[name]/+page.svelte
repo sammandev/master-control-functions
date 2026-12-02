@@ -2,11 +2,13 @@
 	import { untrack } from 'svelte';
 	import { SvelteURLSearchParams } from 'svelte/reactivity';
 	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { listDeviceFunctions, type DeviceFunctionsResult } from '#lib/devices.ts';
 	import type { FunctionRow } from '#lib/api.ts';
 	import { formatApiError } from '#lib/client.ts';
 	import FunctionWorkspace from '#lib/components/FunctionWorkspace.svelte';
+	import PageHeader from '#lib/components/docs/PageHeader.svelte';
 	import FunctionDialog from '#lib/components/FunctionDialog.svelte';
 	import Button from '#lib/components/ui/button.svelte';
 	import Input from '#lib/components/ui/input.svelte';
@@ -25,9 +27,19 @@
 		createOpen = $state(false),
 		currentPage = $state(1),
 		pageSize = $state(50);
+	const deviceLabel = $derived(deviceName || 'Global');
 	const selectedId = $derived(Number(page.url.searchParams.get('function') || 0));
 	const selected = $derived(
 		result?.items.find((row) => row.id === selectedId) ?? result?.selected ?? null
+	);
+	const breadcrumbs = $derived(
+		selected
+			? [
+					{ label: 'Home', href: resolve('/') },
+					{ label: deviceLabel, href: page.url.pathname },
+					{ label: selected.name }
+				]
+			: [{ label: 'Home', href: resolve('/') }, { label: deviceLabel }]
 	);
 	async function load() {
 		loading = true;
@@ -83,53 +95,63 @@
 	}
 </script>
 
-<div class="device-shell">
-	<aside class="function-rail">
-		<header>
-			<div>
-				<p>Device</p>
-				<h1>{deviceName || 'Global'}</h1>
-			</div>
-			<Button size="sm" onclick={() => (createOpen = true)}><Plus size={14} /> Function</Button>
-		</header>
-		<label class="searchbox">
-			<Search size={14} /><Input
-				bind:value={search}
-				oninput={() => (currentPage = 1)}
-				placeholder="Filter functions"
-				aria-label="Filter functions"
-			/>
-		</label>
-		{#if loading}<p class="muted">Loading…</p>{:else if error}<p class="error">{error}</p>{:else}
-			<div class="function-list">
-				{#each result?.items ?? [] as row (row.id)}
-					<button class:selected={row.id === selectedId} onclick={() => void select(row.id)}>
-						<span class="fn-name">{row.name}</span><span class="fn-meta">
-							<Badge variant="outline">{row.source}</Badge>{#if row.category}<span>
-									{row.category}
-								</span>{/if}
-						</span>
-						{#if row.description}<small>{row.description}</small>{/if}
-					</button>
-				{:else}<div class="empty-list">No Functions match.</div>{/each}
-			</div>
-		{/if}
-		{#if (result?.total ?? 0) > pageSize}<Pagination
-				variant="rail"
-				bind:page={currentPage}
-				total={result?.total ?? 0}
-				bind:pageSize
-				pageSizeOptions={[25, 50, 100]}
-			/>{/if}
-	</aside>
-	<main>
-		<FunctionWorkspace
-			fn={selected}
-			{deviceName}
-			onDeleted={afterDelete}
-			onChanged={() => void load()}
+<div class="device-page">
+	<div class="page-breadcrumbs">
+		<PageHeader
+			{breadcrumbs}
+			eyebrow="Device workspace"
+			title={deviceLabel}
+			description="Inspect owned Functions, fields, examples and MCP readiness without leaving the dense two-pane workspace."
 		/>
-	</main>
+	</div>
+	<div class="device-shell">
+		<aside class="function-rail">
+			<header>
+				<div>
+					<p>Function catalog</p>
+					<h2>Functions</h2>
+				</div>
+				<Button size="sm" onclick={() => (createOpen = true)}><Plus size={14} /> Function</Button>
+			</header>
+			<label class="searchbox">
+				<Search size={14} /><Input
+					bind:value={search}
+					oninput={() => (currentPage = 1)}
+					placeholder="Filter functions"
+					aria-label="Filter functions"
+				/>
+			</label>
+			{#if loading}<p class="muted">Loading…</p>{:else if error}<p class="error">{error}</p>{:else}
+				<div class="function-list">
+					{#each result?.items ?? [] as row (row.id)}
+						<button class:selected={row.id === selectedId} onclick={() => void select(row.id)}>
+							<span class="fn-name">{row.name}</span><span class="fn-meta">
+								<Badge variant="outline">{row.source}</Badge>{#if row.category}<span>
+										{row.category}
+									</span>{/if}
+							</span>
+							{#if row.description}<small>{row.description}</small>{/if}
+						</button>
+					{:else}<div class="empty-list">No Functions match.</div>{/each}
+				</div>
+			{/if}
+			{#if (result?.total ?? 0) > pageSize}<Pagination
+					variant="rail"
+					bind:page={currentPage}
+					total={result?.total ?? 0}
+					bind:pageSize
+					pageSizeOptions={[25, 50, 100]}
+				/>{/if}
+		</aside>
+		<main>
+			<FunctionWorkspace
+				fn={selected}
+				{deviceName}
+				onDeleted={afterDelete}
+				onChanged={() => void load()}
+			/>
+		</main>
+	</div>
 </div>
 {#if createOpen}<FunctionDialog
 		mode="create"
@@ -142,10 +164,29 @@
 	:global(.content-canvas:has(.device-shell)) {
 		padding: 0;
 	}
+	.device-page {
+		display: flex;
+		min-height: 0;
+		height: calc(100dvh - var(--app-chrome-height, 102px));
+		flex-direction: column;
+		overflow: hidden;
+	}
+	.device-page :global(.docs-page-header) {
+		padding: 12px 16px 8px;
+		margin: 0;
+	}
+	.device-page :global(.docs-title-row h1) {
+		font-size: 1.35rem;
+	}
+	.device-page :global(.docs-description) {
+		margin-top: 0.15rem;
+		font-size: 0.82rem;
+	}
 	.device-shell {
 		display: grid;
+		flex: 1;
+		min-height: 0;
 		grid-template-columns: 330px minmax(0, 1fr);
-		height: calc(100dvh - var(--app-chrome-height, 102px));
 		overflow: hidden;
 		border-top: 1px solid var(--border);
 		background: var(--background);
@@ -171,7 +212,7 @@
 		letter-spacing: 0.12em;
 		text-transform: uppercase;
 	}
-	.function-rail h1 {
+	.function-rail h2 {
 		margin: 0;
 		font-size: 22px;
 		letter-spacing: -0.03em;
@@ -247,10 +288,15 @@
 		padding: 0 22px 28px;
 	}
 	@media (max-width: 920px) {
+		.device-page {
+			height: auto;
+			min-height: calc(100dvh - var(--app-chrome-height, 58px));
+			overflow: visible;
+		}
 		.device-shell {
 			display: block;
 			height: auto;
-			min-height: calc(100dvh - var(--app-chrome-height, 58px));
+			min-height: 0;
 			overflow: visible;
 		}
 		.function-rail {

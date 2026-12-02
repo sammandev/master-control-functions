@@ -13,7 +13,7 @@ export function trimEmptyListItems(value: string): string {
 	while (lines.length && emptyListMarkerPattern.test(lines[lines.length - 1].trim())) {
 		lines.pop();
 	}
-	return lines.join('\n').trim();
+	return lines.join('\n').trimEnd();
 }
 
 export function parseStructuredText(value: string): StructuredTextBlock[] {

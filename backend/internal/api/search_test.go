@@ -1,6 +1,9 @@
 package api
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestRankHit(t *testing.T) {
 	cases := []struct {
@@ -33,6 +36,48 @@ func TestRankHitsStableByTitle(t *testing.T) {
 		if got[i].Title != want[i] {
 			t.Fatalf("order = %v, want %v", got, want)
 		}
+	}
+}
+
+func TestSnippetAround(t *testing.T) {
+	cases := []struct {
+		name, text, term string
+		want             string
+		matched          bool
+	}{
+		{"exact", "alpha beta", "alpha beta", "alpha beta", true},
+		{"prefix", "alpha beta gamma", "alpha", "alpha beta gamma", true},
+		{"substring", "before TARGET after", "target", "before TARGET after", true},
+		{"multiline", "first line\n\tsecond   line", "second", "first line second line", true},
+		{"wildcard literal", "rate 50%_a\\b done", "%_a", "rate 50%_a\\b done", true},
+		{"missing", "alpha beta", "zzz", "", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, matched := snippetAround(tc.text, tc.term, 120)
+			if got != tc.want || matched != tc.matched {
+				t.Fatalf("snippetAround = (%q,%v), want (%q,%v)", got, matched, tc.want, tc.matched)
+			}
+		})
+	}
+	long := strings.Repeat("prefix ", 30) + "needle phrase" + strings.Repeat(" suffix", 30)
+	got, matched := snippetAround(long, "NEEDLE", 80)
+	if !matched || !strings.Contains(got, "needle phrase") || !strings.HasPrefix(got, "…") || !strings.HasSuffix(got, "…") {
+		t.Fatalf("centered snippet = %q matched=%v", got, matched)
+	}
+}
+
+func TestSearchTypesValidation(t *testing.T) {
+	valid, err := parseSearchTypes("device,function,troubleshooting")
+	if err != nil || !valid["device"] || !valid["function"] || !valid["troubleshooting"] || valid["sequence"] {
+		t.Fatalf("valid types = %v err=%v", valid, err)
+	}
+	all, err := parseSearchTypes("  ")
+	if err != nil || len(all) != 0 {
+		t.Fatalf("blank types = %v err=%v", all, err)
+	}
+	if _, err := parseSearchTypes("device,unknown"); err == nil {
+		t.Fatal("unknown type accepted")
 	}
 }
 

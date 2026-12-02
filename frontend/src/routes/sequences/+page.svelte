@@ -7,6 +7,7 @@
 	import Pagination from '#lib/components/ui/pagination.svelte';
 	import SortHead from '#lib/components/SortHead.svelte';
 	import { createLatestRequestGuard } from '#lib/request-guard.ts';
+	import PageHeader from '#lib/components/docs/PageHeader.svelte';
 	import { nextSort, type SortDir } from '#lib/table-sort.ts';
 	import {
 		Table,
@@ -87,14 +88,11 @@
 	}
 </script>
 
-<h1 class="mt-2 mb-4 text-xl font-semibold">Sequences</h1>
-
-<p class="muted">
-	Named, ordered multi-function scripts built from the
-	<a href={resolve('functions')}>functions</a>
-	composer. Sequences live only in this app; the workbook's six sheets are untouched. Create one via a
-	function's "Compose script" → "Add to sequence".
-</p>
+<PageHeader
+	title="Sequences"
+	eyebrow="Script composition"
+	description="Named, ordered multi-function scripts built from the functions composer. Sequences live only in this app; create one via a function's Compose script action."
+/>
 
 <div class="filters" role="region" aria-label="Sequence filters">
 	<Input

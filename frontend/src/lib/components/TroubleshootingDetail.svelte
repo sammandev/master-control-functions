@@ -8,13 +8,16 @@
 		FileCode2,
 		GitBranchPlus,
 		Layers,
+		Link2,
 		Pencil,
 		Sparkles,
 		Trash2
 	} from '@lucide/svelte';
+	import { toast } from 'svelte-sonner';
 	import { copyText } from '#lib/clipboard.ts';
 	import {
 		categoryLabel,
+		fetchTroubleshootingGuideMarkdown,
 		formatTroubleshootingAiContext,
 		type TroubleshootingGuideDetail,
 		type TroubleshootingGuideListItem
@@ -23,7 +26,8 @@
 		TroubleshootingCategory,
 		TroubleshootingProject
 	} from '#lib/troubleshooting-registry.ts';
-	import StructuredText from '#lib/components/StructuredText.svelte';
+	import GuideFeedback from '#lib/components/docs/GuideFeedback.svelte';
+	import MarkdownRenderer from '#lib/components/markdown/MarkdownRenderer.svelte';
 	import Badge from '#lib/components/ui/badge.svelte';
 	import Button from '#lib/components/ui/button.svelte';
 
@@ -58,10 +62,35 @@
 	const documentScopeLabel = $derived(
 		`${guide.device_name || 'Global'}/ ${guide.function_name || categoryLabel(guide.category, categories)}`
 	);
+	const updatedLabel = $derived.by(() => {
+		const updated = new Date(guide.updated_at);
+		if (Number.isNaN(updated.getTime())) return guide.updated_at;
+		const days = Math.floor((Date.now() - updated.getTime()) / 86400000);
+		if (days <= 0) return 'today';
+		if (days === 1) return 'yesterday';
+		if (days < 14) return `${days} days ago`;
+		return updated.toLocaleDateString(undefined, {
+			year: 'numeric',
+			month: 'short',
+			day: 'numeric'
+		});
+	});
 
 	async function copyAiContext() {
 		const text = formatTroubleshootingAiContext(guide, relatedGuides);
 		await copyText(text);
+	}
+
+	async function copyMarkdown() {
+		try {
+			await copyText(await fetchTroubleshootingGuideMarkdown(guide.id));
+		} catch (error) {
+			toast.error(error instanceof Error ? error.message : String(error));
+		}
+	}
+
+	async function copyGuideLink() {
+		await copyText(`${window.location.origin}/troubleshooting?guide=${guide.id}`);
 	}
 </script>
 
@@ -75,7 +104,7 @@
 		</div>
 
 		{#if guide.description}
-			<p class="guide-description">{guide.description}</p>
+			<div class="guide-description"><MarkdownRenderer text={guide.description} /></div>
 		{/if}
 
 		<div class="document-metadata badge-row">
@@ -90,6 +119,10 @@
 				<Badge variant="outline"><span class="font-mono">{guide.function_name}</span></Badge>
 			{/if}
 		</div>
+		<p class="freshness-metadata" title={guide.updated_at}>
+			<span>Last updated</span>
+			{updatedLabel}
+		</p>
 
 		<div class="document-actions action-row">
 			<Button
@@ -101,6 +134,24 @@
 			>
 				<Sparkles size={14} />
 				<span>Copy AI Context</span>
+			</Button>
+			<Button
+				variant="secondary"
+				size="sm"
+				title="Copy canonical Markdown for this guide"
+				onclick={copyMarkdown}
+			>
+				<Copy size={14} />
+				<span>Copy Markdown</span>
+			</Button>
+			<Button
+				variant="secondary"
+				size="sm"
+				title="Copy a link to this guide"
+				onclick={copyGuideLink}
+			>
+				<Link2 size={14} />
+				<span>Copy link</span>
 			</Button>
 			<Button
 				variant="secondary"
@@ -135,7 +186,7 @@
 						Observed Symptom / Log Signature
 					</h3>
 				</div>
-				<StructuredText text={guide.symptom} class="mt-2" />
+				<MarkdownRenderer text={guide.symptom} class="mt-2" />
 			</section>
 
 			<section id="guide-root-cause" class="doc-section">
@@ -145,33 +196,61 @@
 						Root Cause
 					</h3>
 				</div>
-				<StructuredText text={guide.root_cause || 'No root cause recorded yet.'} class="mt-2" />
+				<MarkdownRenderer text={guide.root_cause || 'No root cause recorded yet.'} class="mt-2" />
 			</section>
 		</div>
 
 		{#if guide.test_log_normal || guide.test_log_debug}
 			<section id="guide-test-log" aria-label="Test Log Indication" class="doc-section">
-				<h3>Test Log Indication</h3>
-				<div role="radiogroup" aria-label="Test log">
-					<label>
-						<input type="radio" name="test-log-{guide.id}" value="normal" bind:group={logTab} /> Normal
-						Log
-					</label>
-					<label>
-						<input type="radio" name="test-log-{guide.id}" value="debug" bind:group={logTab} /> Debug
-						Log
-					</label>
+				<div class="log-reference-card">
+					<div class="log-reference-toolbar">
+						<div class="log-reference-controls">
+							<h3>Test Log Indication</h3>
+							<div class="log-segmented-control" role="radiogroup" aria-label="Test log">
+								<label class:active={logTab === 'normal'}>
+									<input
+										class="sr-only"
+										type="radio"
+										name="test-log-{guide.id}"
+										value="normal"
+										disabled={!guide.test_log_normal}
+										bind:group={logTab}
+									/>
+									<span>Normal Log</span>
+								</label>
+								<label class:active={logTab === 'debug'}>
+									<input
+										class="sr-only"
+										type="radio"
+										name="test-log-{guide.id}"
+										value="debug"
+										disabled={!guide.test_log_debug}
+										bind:group={logTab}
+									/>
+									<span>Debug Log</span>
+								</label>
+							</div>
+						</div>
+						<Button
+							variant="ghost"
+							size="sm"
+							class="h-6 px-2 text-xs"
+							disabled={!activeLog}
+							onclick={() => copyText(activeLog)}
+						>
+							<Copy size={12} />
+							<span>Copy</span>
+						</Button>
+					</div>
+					<pre
+						class="log-output text-foreground m-0 overflow-x-auto p-2.5 font-mono text-xs leading-relaxed whitespace-pre">{activeLog}</pre>
 				</div>
-				<pre class="overflow-auto whitespace-pre-wrap">{activeLog}</pre>
-				<Button variant="ghost" size="sm" disabled={!activeLog} onclick={() => copyText(activeLog)}>
-					Copy log
-				</Button>
 			</section>
 		{/if}
 		{#if guide.notes}
 			<section id="guide-notes" class="doc-section">
 				<h3>Notes</h3>
-				<StructuredText text={guide.notes} />
+				<MarkdownRenderer text={guide.notes} />
 			</section>
 		{/if}
 
@@ -200,7 +279,7 @@
 							</h4>
 						</div>
 
-						<StructuredText text={step.instruction} class="mt-1.5" />
+						<MarkdownRenderer text={step.instruction} class="mt-1.5" />
 
 						{#if step.script_snippet}
 							<div class="border-border bg-card mt-2.5 overflow-hidden rounded border">
@@ -232,7 +311,7 @@
 								<CheckCircle2 size={14} class="text-primary mt-0.5 shrink-0" />
 								<div class="min-w-0">
 									<p class="font-semibold">Expected Verification:</p>
-									<StructuredText
+									<MarkdownRenderer
 										text={step.verification}
 										class="text-muted-foreground mt-0.5 gap-1 text-xs"
 									/>
@@ -243,6 +322,8 @@
 				{/each}
 			</ol>
 		</section>
+
+		{#key guide.id}<GuideFeedback {guide} />{/key}
 		{#if loadingRelated}
 			<section
 				id="guide-alternatives"
@@ -303,6 +384,11 @@
 </article>
 
 <style>
+	.freshness-metadata {
+		margin: 8px 0 0;
+		color: var(--muted-foreground);
+		font-size: 11px;
+	}
 	.detail-stack {
 		display: grid;
 		gap: 18px;
@@ -368,6 +454,7 @@
 		gap: 24px;
 	}
 	.doc-section {
+		min-width: 0;
 		scroll-margin-top: 24px;
 	}
 	.doc-section + .doc-section {
@@ -389,6 +476,83 @@
 	}
 	.doc-section :global(p) {
 		line-height: 1.65;
+	}
+	.log-reference-card {
+		min-width: 0;
+		overflow: hidden;
+		border: 1px solid var(--border);
+		border-radius: 8px;
+		background: var(--card);
+	}
+	.log-reference-toolbar {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 10px;
+		padding: 6px 8px 6px 10px;
+		border-bottom: 1px solid var(--border);
+		background: color-mix(in srgb, var(--muted) 42%, transparent);
+	}
+	.log-reference-controls {
+		display: flex;
+		min-width: 0;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px 12px;
+	}
+	.log-reference-toolbar h3 {
+		margin: 0;
+		color: var(--muted-foreground);
+		font-family: var(--font-mono, monospace);
+		font-size: 11px;
+		font-weight: 650;
+		letter-spacing: 0;
+	}
+	.log-segmented-control {
+		display: inline-flex;
+		overflow: hidden;
+		border: 1px solid var(--border);
+		border-radius: 999px;
+		background: var(--background);
+	}
+	.log-segmented-control label {
+		display: inline-flex;
+		align-items: center;
+		padding: 3px 8px;
+		color: var(--muted-foreground);
+		cursor: pointer;
+		font-size: 11px;
+		font-weight: 600;
+		line-height: 1.2;
+		transition:
+			background 120ms ease,
+			color 120ms ease;
+	}
+	.log-segmented-control label + label {
+		border-left: 1px solid var(--border);
+	}
+	.log-segmented-control label.active {
+		background: var(--primary);
+		color: var(--primary-foreground);
+	}
+	.log-segmented-control label:has(input:disabled) {
+		cursor: not-allowed;
+		opacity: 0.48;
+	}
+	.log-segmented-control label:has(input:focus-visible) {
+		outline: 2px solid var(--ring);
+		outline-offset: 1px;
+	}
+	.log-output {
+		min-width: 0;
+		margin: 0;
+		overflow-x: auto;
+		padding: 10px;
+		color: var(--foreground);
+		font-family: var(--font-mono, monospace);
+		font-size: 12px;
+		line-height: 1.55;
+		white-space: pre;
 	}
 	.step-card {
 		min-width: 0;

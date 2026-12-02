@@ -103,6 +103,38 @@ func TestTroubleshootingCRUDAndMultiSolutionPerGroup(t *testing.T) {
 	}
 }
 
+
+func TestTroubleshootingGuideMarkdownEndpoint(t *testing.T) {
+	app, _ := newLinksTestApp(t)
+	payload := `{"title":"Markdown export fixture","description":"Operator summary","category":"connection","device_name":"WIFI_TEST","function_name":"TX_MULTI_VERIFICATION","symptom":"**Signal lost**","root_cause":"Cable mismatch","steps":[{"title":"Inspect","instruction":"Check cable","script_snippet":"LINE 1\n  INDENTED","verification":"Link returns"}]}`
+	resp, body := postJSON(t, app, "/api/troubleshooting", payload)
+	if resp.StatusCode != 201 {
+		t.Fatalf("create: %d %s", resp.StatusCode, body)
+	}
+	var created struct {
+		ID int64 `json:"id"`
+	}
+	if err := json.Unmarshal([]byte(body), &created); err != nil {
+		t.Fatal(err)
+	}
+	resp, body = doRequest(t, app, "GET", fmt.Sprintf("/api/troubleshooting/%d/markdown", created.ID))
+	if resp.StatusCode != 200 {
+		t.Fatalf("markdown status: %d %s", resp.StatusCode, body)
+	}
+	if got := resp.Header.Get("Content-Type"); got != "text/markdown; charset=utf-8" {
+		t.Fatalf("content type = %q", got)
+	}
+	for _, want := range []string{"# Markdown export fixture", "Operator summary", "## Observed Symptom", "**Signal lost**", "```text\nLINE 1\n  INDENTED\n```", "**Expected verification:**"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("markdown missing %q:\n%s", want, body)
+		}
+	}
+	resp, body = doRequest(t, app, "GET", "/api/troubleshooting/99999999/markdown")
+	if resp.StatusCode != 404 {
+		t.Fatalf("unknown guide status: %d %s", resp.StatusCode, body)
+	}
+}
+
 func TestTroubleshootingUpdateWithoutDescriptionPreservesExistingValue(t *testing.T) {
 	app, _ := newLinksTestApp(t)
 	payload := `{"title":"Description fixture","description":"Keep this operator summary","category":"connection","symptom":"Signal lost","steps":[{"title":"Inspect","instruction":"Check cable"}]}`

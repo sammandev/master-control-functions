@@ -407,6 +407,14 @@ type TroubleshootingCategory struct {
 	BuiltIn   bool
 }
 
+type TroubleshootingFeedback struct {
+	ID        int64
+	GuideID   int64
+	Helpful   bool
+	Note      string
+	CreatedAt string
+}
+
 type TroubleshootingGuide struct {
 	ID            int64
 	Title         string

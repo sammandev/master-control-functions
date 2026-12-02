@@ -26,13 +26,16 @@ const (
 )
 
 type searchHit struct {
-	Type       string `json:"type"`
-	ID         any    `json:"id"`
-	Title      string `json:"title"`
-	Subtitle   string `json:"subtitle"`
-	Device     string `json:"device"`
-	FunctionID *int64 `json:"function_id"`
-	Href       string `json:"href"`
+	Type         string `json:"type"`
+	ID           any    `json:"id"`
+	Title        string `json:"title"`
+	Subtitle     string `json:"subtitle"`
+	Device       string `json:"device"`
+	FunctionID   *int64 `json:"function_id"`
+	Href         string `json:"href"`
+	Snippet      string `json:"snippet"`
+	MatchedField string `json:"matched_field"`
+	Rank         int    `json:"rank"`
 }
 
 type searchGroup struct {
@@ -73,10 +76,12 @@ func rankHit(title, q string) int {
 // rankHits sorts by rank then title (stable, so equal titles keep the
 // query order) and keeps the first limit hits.
 func rankHits(hits []searchHit, q string, limit int) []searchHit {
+	for i := range hits {
+		hits[i].Rank = rankHit(hits[i].Title, q)
+	}
 	sort.SliceStable(hits, func(i, j int) bool {
-		ri, rj := rankHit(hits[i].Title, q), rankHit(hits[j].Title, q)
-		if ri != rj {
-			return ri < rj
+		if hits[i].Rank != hits[j].Rank {
+			return hits[i].Rank < hits[j].Rank
 		}
 		return strings.ToLower(hits[i].Title) < strings.ToLower(hits[j].Title)
 	})
@@ -127,6 +132,95 @@ func snippet(s string) string {
 	return s
 }
 
+// snippetAround returns a whitespace-collapsed excerpt centered on the first
+// case-insensitive literal occurrence of term. Ellipses mark truncated edges.
+func snippetAround(text, term string, maxRunes int) (string, bool) {
+	collapsed := strings.Join(strings.Fields(text), " ")
+	needle := strings.TrimSpace(term)
+	if collapsed == "" || needle == "" || maxRunes < 1 {
+		return "", false
+	}
+	byteIndex := strings.Index(strings.ToLower(collapsed), strings.ToLower(needle))
+	if byteIndex < 0 {
+		return "", false
+	}
+	runes := []rune(collapsed)
+	if len(runes) <= maxRunes {
+		return collapsed, true
+	}
+	matchIndex := len([]rune(collapsed[:byteIndex]))
+	matchRunes := len([]rune(needle))
+	room := maxRunes - matchRunes
+	if room < 0 {
+		room = 0
+	}
+	start := matchIndex - room/2
+	maxStart := len(runes) - maxRunes
+	if start < 0 {
+		start = 0
+	}
+	if start > maxStart {
+		start = maxStart
+	}
+	end := start + maxRunes
+	out := string(runes[start:end])
+	if start > 0 {
+		out = "…" + out
+	}
+	if end < len(runes) {
+		out += "…"
+	}
+	return out, true
+}
+
+type searchTextField struct {
+	name string
+	text string
+}
+
+func populateSearchSnippet(hit *searchHit, term string, fields ...searchTextField) {
+	for _, field := range fields {
+		if excerpt, ok := snippetAround(field.text, term, searchSnippetLen); ok {
+			hit.Snippet = excerpt
+			hit.MatchedField = field.name
+			return
+		}
+	}
+	for _, field := range fields {
+		if field.text != "" {
+			hit.Snippet = snippet(field.text)
+			hit.MatchedField = field.name
+			return
+		}
+	}
+}
+
+var validSearchTypes = map[string]bool{
+	"device": true, "function": true, "parameter": true, "criterion": true,
+	"example": true, "sequence": true, "troubleshooting": true, "review": true,
+}
+
+func parseSearchTypes(raw string) (map[string]bool, error) {
+	selected := map[string]bool{}
+	if strings.TrimSpace(raw) == "" {
+		return selected, nil
+	}
+	for _, part := range strings.Split(raw, ",") {
+		typ := strings.TrimSpace(part)
+		if !validSearchTypes[typ] {
+			return nil, errInvalidSearchType
+		}
+		selected[typ] = true
+	}
+	return selected, nil
+}
+
+var errInvalidSearchType = errSearchType("invalid search type")
+
+type errSearchType string
+
+func (e errSearchType) Error() string { return string(e) }
+
 func int64Ptr(v int64) *int64 { return &v }
 
 type searchSource struct {
@@ -140,8 +234,10 @@ var searchSources = []searchSource{
 		hits, total := make([]searchHit, 0, len(rows)), int64(0)
 		for _, r := range rows {
 			total = r.Total
-			hits = append(hits, searchHit{Type: "device", ID: r.Name, Title: r.Name, Subtitle: r.Source,
-				Device: r.Name, Href: deviceHrefFor(r.Name)})
+			hit := searchHit{Type: "device", ID: r.Name, Title: r.Name, Subtitle: r.Source,
+				Device: r.Name, Href: deviceHrefFor(r.Name)}
+			populateSearchSnippet(&hit, term, searchTextField{"name", r.Name}, searchTextField{"source", r.Source})
+			hits = append(hits, hit)
 		}
 		return hits, total, err
 	}},
@@ -150,8 +246,10 @@ var searchSources = []searchSource{
 		hits, total := make([]searchHit, 0, len(rows)), int64(0)
 		for _, r := range rows {
 			total = r.Total
-			hits = append(hits, searchHit{Type: "function", ID: r.ID, Title: r.Name, Subtitle: snippet(r.Description),
-				Device: r.Interface, FunctionID: int64Ptr(r.ID), Href: functionHref(r.Interface, r.ID)})
+			hit := searchHit{Type: "function", ID: r.ID, Title: r.Name, Subtitle: snippet(r.Description),
+				Device: r.Interface, FunctionID: int64Ptr(r.ID), Href: functionHref(r.Interface, r.ID)}
+			populateSearchSnippet(&hit, term, searchTextField{"name", r.Name}, searchTextField{"description", r.Description})
+			hits = append(hits, hit)
 		}
 		return hits, total, err
 	}},
@@ -160,9 +258,11 @@ var searchSources = []searchSource{
 		hits, total := make([]searchHit, 0, len(rows)), int64(0)
 		for _, r := range rows {
 			total = r.Total
-			hits = append(hits, searchHit{Type: "parameter", ID: r.ID, Title: r.Name, Subtitle: r.FunctionName,
+			hit := searchHit{Type: "parameter", ID: r.ID, Title: r.Name, Subtitle: r.FunctionName,
 				Device: r.Interface, FunctionID: int64Ptr(r.FunctionID),
-				Href: fieldHref(r.Interface, r.FunctionID, "parameters", r.ID)})
+				Href: fieldHref(r.Interface, r.FunctionID, "parameters", r.ID)}
+			populateSearchSnippet(&hit, term, searchTextField{"name", r.Name}, searchTextField{"description", r.Description})
+			hits = append(hits, hit)
 		}
 		return hits, total, err
 	}},
@@ -171,9 +271,11 @@ var searchSources = []searchSource{
 		hits, total := make([]searchHit, 0, len(rows)), int64(0)
 		for _, r := range rows {
 			total = r.Total
-			hits = append(hits, searchHit{Type: "criterion", ID: r.ID, Title: r.Name, Subtitle: r.FunctionName,
+			hit := searchHit{Type: "criterion", ID: r.ID, Title: r.Name, Subtitle: r.FunctionName,
 				Device: r.Interface, FunctionID: int64Ptr(r.FunctionID),
-				Href: fieldHref(r.Interface, r.FunctionID, "criteria", r.ID)})
+				Href: fieldHref(r.Interface, r.FunctionID, "criteria", r.ID)}
+			populateSearchSnippet(&hit, term, searchTextField{"name", r.Name}, searchTextField{"description", r.Description})
+			hits = append(hits, hit)
 		}
 		return hits, total, err
 	}},
@@ -182,9 +284,11 @@ var searchSources = []searchSource{
 		hits, total := make([]searchHit, 0, len(rows)), int64(0)
 		for _, r := range rows {
 			total = r.Total
-			hits = append(hits, searchHit{Type: "example", ID: r.ID, Title: r.Script, Subtitle: r.FunctionName,
+			hit := searchHit{Type: "example", ID: r.ID, Title: r.Script, Subtitle: r.FunctionName,
 				Device: r.Interface, FunctionID: int64Ptr(r.FunctionID),
-				Href: exampleHref(r.Interface, r.FunctionID, r.ID)})
+				Href: exampleHref(r.Interface, r.FunctionID, r.ID)}
+			populateSearchSnippet(&hit, term, searchTextField{"script", r.Script}, searchTextField{"meaning", r.Meaning})
+			hits = append(hits, hit)
 		}
 		return hits, total, err
 	}},
@@ -193,8 +297,10 @@ var searchSources = []searchSource{
 		hits, total := make([]searchHit, 0, len(rows)), int64(0)
 		for _, r := range rows {
 			total = r.Total
-			hits = append(hits, searchHit{Type: "sequence", ID: r.ID, Title: r.Name, Subtitle: snippet(r.Description),
-				Href: sequenceHref(r.ID)})
+			hit := searchHit{Type: "sequence", ID: r.ID, Title: r.Name, Subtitle: snippet(r.Description),
+				Href: sequenceHref(r.ID)}
+			populateSearchSnippet(&hit, term, searchTextField{"name", r.Name}, searchTextField{"description", r.Description})
+			hits = append(hits, hit)
 		}
 		return hits, total, err
 	}},
@@ -203,8 +309,10 @@ var searchSources = []searchSource{
 		hits, total := make([]searchHit, 0, len(rows)), int64(0)
 		for _, r := range rows {
 			total = r.Total
-			hits = append(hits, searchHit{Type: "troubleshooting", ID: r.ID, Title: r.Title, Subtitle: snippet(r.Symptom),
-				Device: r.DeviceName, Href: troubleshootingHref(r.ID)})
+			hit := searchHit{Type: "troubleshooting", ID: r.ID, Title: r.Title, Subtitle: snippet(r.Symptom),
+				Device: r.DeviceName, Href: troubleshootingHref(r.ID)}
+			populateSearchSnippet(&hit, term, searchTextField{"title", r.Title}, searchTextField{"description", r.Description}, searchTextField{"symptom", r.Symptom}, searchTextField{"root_cause", r.RootCause})
+			hits = append(hits, hit)
 		}
 		return hits, total, err
 	}},
@@ -217,8 +325,10 @@ var searchSources = []searchSource{
 			if r.FunctionName != "" {
 				subtitle += " · " + r.FunctionName
 			}
-			hits = append(hits, searchHit{Type: "review", ID: r.ID, Title: r.Name, Subtitle: subtitle,
-				Device: r.DeviceName, Href: reviewHref(r.ID)})
+			hit := searchHit{Type: "review", ID: r.ID, Title: r.Name, Subtitle: subtitle,
+				Device: r.DeviceName, Href: reviewHref(r.ID)}
+			populateSearchSnippet(&hit, term, searchTextField{"name", r.Name}, searchTextField{"function_name", r.FunctionName}, searchTextField{"reason", r.Reason})
+			hits = append(hits, hit)
 		}
 		return hits, total, err
 	}},
@@ -234,7 +344,17 @@ func searchHandler(q *store.Queries) fiber.Handler {
 			return c.JSON(fiber.Map{"query": "", "groups": groups})
 		}
 		limit := searchLimit(c.Query("limit"))
+		selectedTypes, err := parseSearchTypes(c.Query("types"))
+		if err != nil {
+			return c.Status(fiber.StatusUnprocessableEntity).JSON(fiber.Map{
+				"error":  "invalid search types",
+				"fields": fiber.Map{"types": "unknown type"},
+			})
+		}
 		for _, src := range searchSources {
+			if len(selectedTypes) > 0 && !selectedTypes[src.typ] {
+				continue
+			}
 			hits, total, err := src.run(c.Context(), q, term)
 			if err != nil {
 				return serverError(c, "search "+src.typ, err)
