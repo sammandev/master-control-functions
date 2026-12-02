@@ -31,10 +31,18 @@
 		'troubleshooting',
 		'review'
 	];
+	function focusInput() {
+		void tick().then(() => inputEl?.focus());
+	}
 	function toggleType(type: string) {
 		selectedTypes = selectedTypes.includes(type)
 			? selectedTypes.filter((item) => item !== type)
 			: [...selectedTypes, type];
+		focusInput();
+	}
+	function chooseRecent(value: string) {
+		term = value;
+		focusInput();
 	}
 	function schedule(value: string, types: string) {
 		clearTimeout(timer);
@@ -81,7 +89,7 @@
 		open = next;
 		if (next) {
 			recents = loadRecentSearches();
-			void tick().then(() => inputEl?.focus());
+			focusInput();
 		} else {
 			controller?.abort();
 			loading = false;
@@ -188,7 +196,7 @@
 			{#if recents.length}
 				<div class="recent-searches" aria-label="Recent searches">
 					{#each recents as recent (recent)}
-						<button type="button" onclick={() => (term = recent)}>{recent}</button>
+						<button type="button" onclick={() => chooseRecent(recent)}>{recent}</button>
 					{/each}
 					<button
 						type="button"
@@ -196,6 +204,7 @@
 						onclick={() => {
 							clearRecentSearches();
 							recents = [];
+							focusInput();
 						}}
 					>
 						Clear recents
