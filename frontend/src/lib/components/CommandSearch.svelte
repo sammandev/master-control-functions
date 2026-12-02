@@ -19,6 +19,7 @@
 		timer: ReturnType<typeof setTimeout> | undefined,
 		requestToken = 0;
 	const flat = $derived(flattenGroups(result?.groups ?? []));
+	const contextTypes = new Set(['parameter', 'criterion', 'example']);
 	const typeFilter = $derived(selectedTypes.join(','));
 	const searchTypes = [
 		'device',
@@ -164,6 +165,9 @@
 							aria-selected={index === activeIndex}
 							onclick={() => void visit(hit)}
 						>
+							{#if contextTypes.has(hit.type) && hit.snippet}
+								<span class="result-context">{hit.subtitle}</span>
+							{/if}
 							<strong>
 								{#each splitHighlight(hit.title, term) as part, index (index)}
 									{#if part.match}<mark>{part.text}</mark>{:else}{part.text}{/if}
@@ -297,6 +301,16 @@
 	.results button:hover,
 	.results button.active {
 		background: var(--accent);
+	}
+	.result-context {
+		display: block;
+		margin-bottom: 1px;
+		overflow: hidden;
+		color: var(--primary);
+		font-size: 10px;
+		font-weight: 650;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 	.results strong {
 		overflow: hidden;
