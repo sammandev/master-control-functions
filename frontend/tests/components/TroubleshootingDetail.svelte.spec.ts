@@ -176,6 +176,18 @@ describe('TroubleshootingDetail', () => {
 		await expect.element(alternatives).not.toMatchTextContent('· 2 steps');
 	});
 
+	it('presents test logs in a copyable reference card like step scripts', async () => {
+		renderDetail(guide());
+
+		const region = page.getByRole('region', { name: 'Test Log Indication' }).element();
+		expect(region.querySelector('.log-reference-card')).not.toBeNull();
+		expect(region.querySelector('.log-segmented-control')).not.toBeNull();
+		expect(region.querySelector('pre')?.className).toContain('font-mono');
+		expect(region.querySelector('pre')?.className).toContain('overflow-x-auto');
+		expect(region.querySelector('pre')?.className).toContain('whitespace-pre');
+		await expect.element(page.getByRole('button', { name: 'Copy' })).toBeVisible();
+	});
+
 	it('shows the debug log when no normal log is recorded', async () => {
 		renderDetail(guide({ test_log_normal: '', test_log_debug: 'Debug detail' }));
 		await expect.element(page.getByRole('radio', { name: 'Debug Log' })).toBeChecked();

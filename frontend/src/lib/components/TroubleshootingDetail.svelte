@@ -202,21 +202,49 @@
 
 		{#if guide.test_log_normal || guide.test_log_debug}
 			<section id="guide-test-log" aria-label="Test Log Indication" class="doc-section">
-				<h3>Test Log Indication</h3>
-				<div role="radiogroup" aria-label="Test log">
-					<label>
-						<input type="radio" name="test-log-{guide.id}" value="normal" bind:group={logTab} /> Normal
-						Log
-					</label>
-					<label>
-						<input type="radio" name="test-log-{guide.id}" value="debug" bind:group={logTab} /> Debug
-						Log
-					</label>
+				<div class="log-reference-card">
+					<div class="log-reference-toolbar">
+						<div class="log-reference-controls">
+							<h3>Test Log Indication</h3>
+							<div class="log-segmented-control" role="radiogroup" aria-label="Test log">
+								<label class:active={logTab === 'normal'}>
+									<input
+										class="sr-only"
+										type="radio"
+										name="test-log-{guide.id}"
+										value="normal"
+										disabled={!guide.test_log_normal}
+										bind:group={logTab}
+									/>
+									<span>Normal Log</span>
+								</label>
+								<label class:active={logTab === 'debug'}>
+									<input
+										class="sr-only"
+										type="radio"
+										name="test-log-{guide.id}"
+										value="debug"
+										disabled={!guide.test_log_debug}
+										bind:group={logTab}
+									/>
+									<span>Debug Log</span>
+								</label>
+							</div>
+						</div>
+						<Button
+							variant="ghost"
+							size="sm"
+							class="h-6 px-2 text-xs"
+							disabled={!activeLog}
+							onclick={() => copyText(activeLog)}
+						>
+							<Copy size={12} />
+							<span>Copy</span>
+						</Button>
+					</div>
+					<pre
+						class="log-output text-foreground m-0 overflow-x-auto p-2.5 font-mono text-xs leading-relaxed whitespace-pre">{activeLog}</pre>
 				</div>
-				<pre class="overflow-auto whitespace-pre-wrap">{activeLog}</pre>
-				<Button variant="ghost" size="sm" disabled={!activeLog} onclick={() => copyText(activeLog)}>
-					Copy log
-				</Button>
 			</section>
 		{/if}
 		{#if guide.notes}
@@ -447,6 +475,81 @@
 	}
 	.doc-section :global(p) {
 		line-height: 1.65;
+	}
+	.log-reference-card {
+		overflow: hidden;
+		border: 1px solid var(--border);
+		border-radius: 8px;
+		background: var(--card);
+	}
+	.log-reference-toolbar {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 10px;
+		padding: 6px 8px 6px 10px;
+		border-bottom: 1px solid var(--border);
+		background: color-mix(in srgb, var(--muted) 42%, transparent);
+	}
+	.log-reference-controls {
+		display: flex;
+		min-width: 0;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px 12px;
+	}
+	.log-reference-toolbar h3 {
+		margin: 0;
+		color: var(--muted-foreground);
+		font-family: var(--font-mono, monospace);
+		font-size: 11px;
+		font-weight: 650;
+		letter-spacing: 0;
+	}
+	.log-segmented-control {
+		display: inline-flex;
+		overflow: hidden;
+		border: 1px solid var(--border);
+		border-radius: 999px;
+		background: var(--background);
+	}
+	.log-segmented-control label {
+		display: inline-flex;
+		align-items: center;
+		padding: 3px 8px;
+		color: var(--muted-foreground);
+		cursor: pointer;
+		font-size: 11px;
+		font-weight: 600;
+		line-height: 1.2;
+		transition:
+			background 120ms ease,
+			color 120ms ease;
+	}
+	.log-segmented-control label + label {
+		border-left: 1px solid var(--border);
+	}
+	.log-segmented-control label.active {
+		background: var(--primary);
+		color: var(--primary-foreground);
+	}
+	.log-segmented-control label:has(input:disabled) {
+		cursor: not-allowed;
+		opacity: 0.48;
+	}
+	.log-segmented-control label:has(input:focus-visible) {
+		outline: 2px solid var(--ring);
+		outline-offset: 1px;
+	}
+	.log-output {
+		margin: 0;
+		overflow-x: auto;
+		padding: 10px;
+		color: var(--foreground);
+		font-family: var(--font-mono, monospace);
+		font-size: 12px;
+		line-height: 1.55;
+		white-space: pre;
 	}
 	.step-card {
 		min-width: 0;
