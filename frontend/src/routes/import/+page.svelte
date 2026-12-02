@@ -19,6 +19,7 @@
 		type ImportRun,
 		type ImportNormalization
 	} from '#lib/imports.ts';
+	import PageHeader from '#lib/components/docs/PageHeader.svelte';
 	import AlertDialog from '#lib/components/ui/alert-dialog.svelte';
 	import Button from '#lib/components/ui/button.svelte';
 	import Badge from '#lib/components/ui/badge.svelte';
@@ -261,8 +262,12 @@
 {/snippet}
 
 <div class="import-workspace">
-	<div class="import-heading">
-		<h1>Workbook import</h1>
+	<PageHeader
+		title="Workbook import"
+		eyebrow="Catalog transfer"
+		description="Import or export the Excel workbook while preserving app-only edits and flagging orphaned rows."
+	/>
+	<div class="workflow-actions" aria-label="Workbook actions">
 		<button type="button" class="export-action" disabled={exporting} onclick={performExport}>
 			{#if exporting}<LoaderCircle size={16} class="animate-spin" /> Exporting{:else}<Download
 					size={16}
@@ -421,22 +426,17 @@
 	.import-workspace {
 		min-width: 0;
 	}
-	.import-heading,
+	.workflow-actions {
+		display: flex;
+		justify-content: flex-end;
+		margin-bottom: 1rem;
+	}
 	.section-heading,
 	.import-actions {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 0.75rem;
-	}
-	.import-heading {
-		justify-content: space-between;
-		margin-bottom: 1rem;
-	}
-	h1 {
-		margin: 0;
-		font-size: 1.25rem;
-		font-weight: 600;
 	}
 	h2 {
 		margin: 0;
@@ -617,9 +617,6 @@
 		font-size: 0.8125rem;
 	}
 	@media (max-width: 600px) {
-		.import-heading {
-			align-items: flex-start;
-		}
 		.run-identity {
 			flex-direction: column;
 			gap: 0.25rem;

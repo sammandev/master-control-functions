@@ -20,6 +20,7 @@
 		type DeviceFunctionRow
 	} from '#lib/devices.ts';
 	import { updateFunction, type FunctionRow } from '#lib/api.ts';
+	import PageHeader from '#lib/components/docs/PageHeader.svelte';
 	import Button from '#lib/components/ui/button.svelte';
 	import Input from '#lib/components/ui/input.svelte';
 	import Badge from '#lib/components/ui/badge.svelte';
@@ -177,25 +178,20 @@
 </script>
 
 <div class="review-shell">
-	<header class="review-head">
-		<div>
-			<p class="eyebrow">Ownership recovery</p>
-			<h1>Review queue</h1>
-			<p>
-				Legacy parameters, criteria, examples and Global Functions stay visible here until a person
-				places or discards them.
-			</p>
-		</div>
-		<div class="head-actions">
-			<Button variant="outline" onclick={load}><RefreshCw size={14} /> Refresh</Button><Button
-				variant="destructive"
-				disabled={!checked.length}
-				onclick={discard}
-			>
-				<Trash2 size={14} /> Discard selected ({checked.length})
-			</Button>
-		</div>
-	</header>
+	<PageHeader
+		title="Review queue"
+		eyebrow="Ownership recovery"
+		description="Legacy parameters, criteria, examples and Global Functions stay visible here until a person places or discards them."
+	/>
+	<div class="workflow-actions" aria-label="Review actions">
+		<Button variant="outline" onclick={load}><RefreshCw size={14} /> Refresh</Button><Button
+			variant="destructive"
+			disabled={!checked.length}
+			onclick={discard}
+		>
+			<Trash2 size={14} /> Discard selected ({checked.length})
+		</Button>
+	</div>
 	<section class="summary-strip">
 		<div><strong>{counts.pending}</strong><span>pending fields/examples</span></div>
 		<div><strong>{counts.global_functions}</strong><span>legacy global Functions</span></div>
@@ -339,34 +335,11 @@
 		display: grid;
 		gap: 18px;
 	}
-	.review-head {
+	.workflow-actions {
 		display: flex;
-		justify-content: space-between;
-		gap: 18px;
-		align-items: end;
-	}
-	.eyebrow {
-		margin: 0 0 5px;
-		color: var(--primary);
-		font-size: 11px;
-		font-weight: 800;
-		letter-spacing: 0.13em;
-		text-transform: uppercase;
-	}
-	h1 {
-		margin: 0;
-		font-size: 34px;
-		letter-spacing: -0.04em;
-	}
-	.review-head p:not(.eyebrow) {
-		max-width: 660px;
-		margin: 6px 0 0;
-		color: var(--muted-foreground);
-		font-size: 13px;
-	}
-	.head-actions {
-		display: flex;
+		flex-wrap: wrap;
 		gap: 8px;
+		justify-content: flex-end;
 	}
 	.summary-strip {
 		display: grid;
@@ -561,12 +534,6 @@
 		}
 		.global-panel {
 			position: static;
-		}
-		.review-head {
-			display: grid;
-		}
-		.head-actions {
-			justify-content: start;
 		}
 	}
 	@media (max-width: 700px) {

@@ -191,19 +191,6 @@
 
 <svelte:head><title>Devices | MasterControl Functions Database</title></svelte:head>
 
-<div class="directory-heading">
-	<div class="title-copy">
-		<p class="eyebrow">Device catalog</p>
-		<div class="directory-title">
-			<h1>Devices</h1>
-			<span>{deviceItems.length} devices</span>
-		</div>
-		<p class="subtitle">
-			Choose a Device to inspect owned Functions, fields, examples and MCP readiness.
-		</p>
-	</div>
-	<Button onclick={openCreate}><Plus size={16} /> Create device</Button>
-</div>
 
 <div class="directory-tools">
 	<div class="device-search">
@@ -214,6 +201,7 @@
 			placeholder="Search devices"
 		/>
 	</div>
+	<Button onclick={openCreate}><Plus size={16} /> Create device</Button>
 	<div class="type-filter">
 		<Select
 			class="h-10"
@@ -447,61 +435,13 @@
 </Dialog>
 
 <style>
-	.directory-heading,
 	.directory-tools,
-	.directory-title,
 	.tile-header,
 	.tile-name,
 	.tile-actions {
 		display: flex;
 		align-items: center;
 		gap: 16px;
-	}
-	.directory-heading {
-		justify-content: space-between;
-		flex-wrap: wrap;
-		margin: 2px 0 24px;
-		padding-bottom: 22px;
-		border-bottom: 1px solid var(--border);
-	}
-	.title-copy {
-		display: grid;
-		gap: 6px;
-	}
-	.eyebrow {
-		margin: 0;
-		color: var(--device-badge-foreground);
-		font-size: 11px;
-		font-weight: 760;
-		letter-spacing: 0.11em;
-		text-transform: uppercase;
-	}
-	h1 {
-		margin: 0;
-		font-size: 32px;
-		font-weight: 720;
-		letter-spacing: -0.03em;
-		line-height: 1.16;
-	}
-	.subtitle {
-		max-width: 720px;
-		margin: 3px 0 0;
-		color: var(--muted-foreground);
-		font-size: 14px;
-		line-height: 1.5;
-	}
-	.directory-title {
-		gap: 10px;
-		align-items: baseline;
-	}
-	.directory-title span {
-		color: var(--device-badge-foreground);
-		font-size: 11px;
-		font-weight: 680;
-		background: var(--device-soft);
-		border: 1px solid color-mix(in oklab, var(--device-accent), transparent 78%);
-		border-radius: 999px;
-		padding: 3px 8px;
 	}
 	.directory-tools {
 		align-items: end;
@@ -653,10 +593,6 @@
 	@media (max-width: 680px) {
 		.device-grid {
 			grid-template-columns: minmax(0, 1fr);
-		}
-		.directory-heading {
-			align-items: flex-start;
-			flex-direction: column;
 		}
 	}
 </style>

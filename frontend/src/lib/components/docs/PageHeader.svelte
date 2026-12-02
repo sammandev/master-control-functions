@@ -21,21 +21,21 @@
 	} = $props();
 </script>
 
-<header class="docs-page-header">
+<header class="docs-page-header page-header">
 	<div class="docs-page-heading">
-		<Breadcrumbs items={breadcrumbs} />
+		<div class="page-breadcrumbs"><Breadcrumbs items={breadcrumbs} /></div>
 		{#if eyebrow}
 			<p class="docs-eyebrow">{eyebrow}</p>
 		{/if}
 		<div class="docs-title-row">
 			<div>
-				<h1>{title}</h1>
+				<h1 class="page-title">{title}</h1>
 				{#if description}
-					<p class="docs-description">{description}</p>
+					<p class="docs-description page-description">{description}</p>
 				{/if}
 			</div>
 			{#if actions}
-				<div class="docs-actions">
+				<div class="docs-actions page-actions">
 					{@render actions()}
 				</div>
 			{/if}

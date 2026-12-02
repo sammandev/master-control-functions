@@ -70,17 +70,10 @@ beforeEach(() => {
 
 afterEach(() => vi.restoreAllMocks());
 
-it('presents the directory as a dense documentation-style catalog', async () => {
+it('keeps device creation visible in the dense catalog controls', async () => {
 	render(Devices);
-	await expect.element(page.getByText('Device catalog', { exact: true })).toBeVisible();
-	await expect
-		.element(
-			page.getByText(
-				'Choose a Device to inspect owned Functions, fields, examples and MCP readiness.',
-				{ exact: true }
-			)
-		)
-		.toBeVisible();
+	await expect.element(page.getByRole('button', { name: 'Create device' })).toBeVisible();
+	await expect.element(page.getByRole('textbox', { name: 'Search devices' })).toBeVisible();
 });
 
 it('uses only search and a DLL/BUILT-IN type filter for the directory controls', async () => {

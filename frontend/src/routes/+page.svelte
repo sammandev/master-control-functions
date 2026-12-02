@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
 	import DeviceDirectory from '#lib/components/DeviceDirectory.svelte';
+	import PageHeader from '#lib/components/docs/PageHeader.svelte';
 	import { getReviewSummary } from '#lib/review.ts';
 
 	let review = $state({ pending: 0, global_functions: 0 });
@@ -15,6 +16,12 @@
 </script>
 
 <svelte:head><title>Devices | MasterControl Functions Database</title></svelte:head>
+
+<PageHeader
+	title="Devices"
+	eyebrow="Device catalog"
+	description="Choose a Device to inspect owned Functions, fields, examples and MCP readiness."
+/>
 
 {#if review.pending + review.global_functions > 0}
 	<a class="review-banner" href={resolve('/review')}>
