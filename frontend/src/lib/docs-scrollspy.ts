@@ -1,4 +1,7 @@
-export function createScrollSpy(ids: string[], onActive: (id: string) => void): {
+export function createScrollSpy(
+	ids: string[],
+	onActive: (id: string) => void
+): {
 	start(): void;
 	stop(): void;
 } {

@@ -191,7 +191,6 @@
 
 <svelte:head><title>Devices | MasterControl Functions Database</title></svelte:head>
 
-
 <div class="directory-tools">
 	<div class="device-search">
 		<Search size={16} /><Input

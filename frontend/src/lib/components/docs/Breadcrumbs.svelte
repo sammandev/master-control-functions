@@ -10,6 +10,7 @@
 			{#each items as item, index (item.label)}
 				<li>
 					{#if item.href && index < items.length - 1}
+						<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- breadcrumbs may be app-relative or externally supplied -->
 						<a href={item.href}>{item.label}</a>
 					{:else}
 						<span aria-current={index === items.length - 1 ? 'page' : undefined}>{item.label}</span>

@@ -1,12 +1,29 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
-import { createOutline, type BreadcrumbItem, type DocumentMetaItem, type OutlineItem } from '../../src/lib/docs-navigation';
+import {
+	createOutline,
+	type BreadcrumbItem,
+	type DocumentMetaItem,
+	type OutlineItem
+} from '../../src/lib/docs-navigation';
 import { createScrollSpy } from '../../src/lib/docs-scrollspy';
 
-const pageHeader = readFileSync(new URL('../../src/lib/components/docs/PageHeader.svelte', import.meta.url), 'utf8');
-const breadcrumbs = readFileSync(new URL('../../src/lib/components/docs/Breadcrumbs.svelte', import.meta.url), 'utf8');
-const outline = readFileSync(new URL('../../src/lib/components/docs/ContentOutline.svelte', import.meta.url), 'utf8');
-const meta = readFileSync(new URL('../../src/lib/components/docs/DocumentMeta.svelte', import.meta.url), 'utf8');
+const pageHeader = readFileSync(
+	new URL('../../src/lib/components/docs/PageHeader.svelte', import.meta.url),
+	'utf8'
+);
+const breadcrumbs = readFileSync(
+	new URL('../../src/lib/components/docs/Breadcrumbs.svelte', import.meta.url),
+	'utf8'
+);
+const outline = readFileSync(
+	new URL('../../src/lib/components/docs/ContentOutline.svelte', import.meta.url),
+	'utf8'
+);
+const meta = readFileSync(
+	new URL('../../src/lib/components/docs/DocumentMeta.svelte', import.meta.url),
+	'utf8'
+);
 
 test('documentation primitive source files expose the expected structure', () => {
 	for (const source of [pageHeader, breadcrumbs, outline, meta]) {

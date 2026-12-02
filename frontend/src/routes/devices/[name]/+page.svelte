@@ -78,6 +78,7 @@
 	async function select(id: number) {
 		const qs = new SvelteURLSearchParams(page.url.search);
 		qs.set('function', String(id));
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- preserves arbitrary existing query parameters on this dynamic route
 		await goto(`${page.url.pathname}?${qs}`, { replace: true });
 	}
 	async function afterCreate(row: FunctionRow | null) {
@@ -88,6 +89,7 @@
 	async function afterDelete() {
 		const qs = new SvelteURLSearchParams(page.url.search);
 		qs.delete('function');
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- preserves arbitrary existing query parameters on this dynamic route
 		await goto(`${page.url.pathname}?${qs}`, { replace: true });
 		await load();
 	}
@@ -103,52 +105,52 @@
 		/>
 	</div>
 	<div class="device-shell">
-	<aside class="function-rail">
-		<header>
-			<div>
-				<p>Function catalog</p>
-				<h2>Functions</h2>
-			</div>
-			<Button size="sm" onclick={() => (createOpen = true)}><Plus size={14} /> Function</Button>
-		</header>
-		<label class="searchbox">
-			<Search size={14} /><Input
-				bind:value={search}
-				oninput={() => (currentPage = 1)}
-				placeholder="Filter functions"
-				aria-label="Filter functions"
+		<aside class="function-rail">
+			<header>
+				<div>
+					<p>Function catalog</p>
+					<h2>Functions</h2>
+				</div>
+				<Button size="sm" onclick={() => (createOpen = true)}><Plus size={14} /> Function</Button>
+			</header>
+			<label class="searchbox">
+				<Search size={14} /><Input
+					bind:value={search}
+					oninput={() => (currentPage = 1)}
+					placeholder="Filter functions"
+					aria-label="Filter functions"
+				/>
+			</label>
+			{#if loading}<p class="muted">Loading…</p>{:else if error}<p class="error">{error}</p>{:else}
+				<div class="function-list">
+					{#each result?.items ?? [] as row (row.id)}
+						<button class:selected={row.id === selectedId} onclick={() => void select(row.id)}>
+							<span class="fn-name">{row.name}</span><span class="fn-meta">
+								<Badge variant="outline">{row.source}</Badge>{#if row.category}<span>
+										{row.category}
+									</span>{/if}
+							</span>
+							{#if row.description}<small>{row.description}</small>{/if}
+						</button>
+					{:else}<div class="empty-list">No Functions match.</div>{/each}
+				</div>
+			{/if}
+			{#if (result?.total ?? 0) > pageSize}<Pagination
+					variant="rail"
+					bind:page={currentPage}
+					total={result?.total ?? 0}
+					bind:pageSize
+					pageSizeOptions={[25, 50, 100]}
+				/>{/if}
+		</aside>
+		<main>
+			<FunctionWorkspace
+				fn={selected}
+				{deviceName}
+				onDeleted={afterDelete}
+				onChanged={() => void load()}
 			/>
-		</label>
-		{#if loading}<p class="muted">Loading…</p>{:else if error}<p class="error">{error}</p>{:else}
-			<div class="function-list">
-				{#each result?.items ?? [] as row (row.id)}
-					<button class:selected={row.id === selectedId} onclick={() => void select(row.id)}>
-						<span class="fn-name">{row.name}</span><span class="fn-meta">
-							<Badge variant="outline">{row.source}</Badge>{#if row.category}<span>
-									{row.category}
-								</span>{/if}
-						</span>
-						{#if row.description}<small>{row.description}</small>{/if}
-					</button>
-				{:else}<div class="empty-list">No Functions match.</div>{/each}
-			</div>
-		{/if}
-		{#if (result?.total ?? 0) > pageSize}<Pagination
-				variant="rail"
-				bind:page={currentPage}
-				total={result?.total ?? 0}
-				bind:pageSize
-				pageSizeOptions={[25, 50, 100]}
-			/>{/if}
-	</aside>
-	<main>
-		<FunctionWorkspace
-			fn={selected}
-			{deviceName}
-			onDeleted={afterDelete}
-			onChanged={() => void load()}
-		/>
-	</main>
+		</main>
 	</div>
 </div>
 {#if createOpen}<FunctionDialog
