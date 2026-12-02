@@ -43,6 +43,7 @@ test('a Device only named by an imported guide can be picked in the Troubleshoot
 	await bulk.getByRole('button', { name: 'Confirm import' }).click();
 	await expect(bulk).toBeHidden();
 
+	await page.getByRole('button', { name: 'Guide filters' }).click();
 	await page.getByRole('button', { name: 'Device / Interface: All Devices' }).click();
 	await page.getByRole('combobox', { name: 'Search devices' }).fill(device);
 	const screenshot = process.env.TROUBLESHOOTING_IMPORTED_DEVICE_SCREENSHOT;
@@ -52,7 +53,7 @@ test('a Device only named by an imported guide can be picked in the Troubleshoot
 	}
 	const filtered = page.waitForResponse((response) => {
 		const url = new URL(response.url());
-		return url.pathname === guides && url.searchParams.get('device') === device;
+		return url.pathname === `${guides}/groups` && url.searchParams.get('device') === device;
 	});
 	await page.getByRole('option', { name: device, exact: true }).click();
 	expect((await filtered).status()).toBe(200);

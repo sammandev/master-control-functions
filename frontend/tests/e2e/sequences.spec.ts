@@ -73,10 +73,10 @@ test('sorting by Steps orders every sequence before paging', async ({
 		function_interface: 'GPIB',
 		function_name: 'E2E_SEQUENCE_SORT'
 	};
-	const longest = 'ZZ Sort longest';
+	const longest = 'ZZ E2ESORT longest';
 	const sequences = [
 		...Array.from({ length: 20 }, (_, i) => ({
-			name: `Sort ${String(i + 1).padStart(2, '0')}`,
+			name: `E2ESORT ${String(i + 1).padStart(2, '0')}`,
 			steps: [step]
 		})),
 		{ name: longest, steps: [step, step, step] }
@@ -91,6 +91,8 @@ test('sorting by Steps orders every sequence before paging', async ({
 		}
 
 		await page.goto('/sequences');
+		const search = page.getByRole('searchbox', { name: 'Search sequences' });
+		await search.fill('E2ESORT');
 		await expect(page.getByText('21 sequences')).toBeVisible();
 		// The longest sequence's name sorts last, so it starts on page 2.
 		await expect(page.getByRole('link', { name: longest })).toBeHidden();
