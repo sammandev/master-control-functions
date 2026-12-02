@@ -83,6 +83,18 @@ describe('parseMarkdownDocument', () => {
 		expect(rendered).toContain('Second substep');
 	});
 
+	test('preserves text order around nested substeps', () => {
+		const [block] = parseMarkdownDocument(
+			'- Parent step\n  - Child substep\n  trailing parent note'
+		);
+		if (block.kind !== 'list') throw new Error('expected list');
+		const segments = JSON.stringify(block.segments);
+		expect(segments.indexOf('Parent step')).toBeLessThan(segments.indexOf('Child substep'));
+		expect(segments.indexOf('Child substep')).toBeLessThan(
+			segments.indexOf('trailing parent note')
+		);
+	});
+
 	test('rejects unsafe links and keeps raw HTML inert', () => {
 		expect(safeMarkdownHref('javascript:alert(1)')).toBeNull();
 		expect(safeMarkdownHref('https://example.com')).toBe('https://example.com');

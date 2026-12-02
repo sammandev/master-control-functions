@@ -29,3 +29,13 @@ it('never renders raw HTML or unsafe link hrefs', async () => {
 	await expect.element(page.getByText('bad')).toBeVisible();
 	expect(page.getByText('bad').element().closest('a')).toBeNull();
 });
+
+it('renders nested list content in source order', async () => {
+	render(MarkdownRenderer, {
+		text: '- Parent step\n  - Child substep\n  trailing parent note'
+	});
+	const item = page.getByRole('listitem').filter({ hasText: 'Parent step' }).element();
+	const text = item.textContent ?? '';
+	expect(text.indexOf('Parent step')).toBeLessThan(text.indexOf('Child substep'));
+	expect(text.indexOf('Child substep')).toBeLessThan(text.indexOf('trailing parent note'));
+});

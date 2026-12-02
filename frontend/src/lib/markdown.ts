@@ -15,6 +15,10 @@ export type MarkdownBlock =
 			ordered: boolean;
 			items: MarkdownInline[][];
 			children?: (MarkdownBlock[] | undefined)[];
+			segments?: (
+				| { kind: 'inline'; children: MarkdownInline[] }
+				| { kind: 'blocks'; children: MarkdownBlock[] }
+			)[][];
 	  }
 	| { kind: 'code'; language: string; text: string }
 	| { kind: 'quote'; children: MarkdownBlock[] }
@@ -92,19 +96,39 @@ function inlineTokens(tokens: MarkedInlineToken[] | undefined): MarkdownInline[]
 function itemContent(item: { tokens?: MarkedBlockToken[] }): {
 	inline: MarkdownInline[];
 	children: MarkdownBlock[];
+	segments: (
+		{ kind: 'inline'; children: MarkdownInline[] } | { kind: 'blocks'; children: MarkdownBlock[] }
+	)[];
 } {
 	const inline: MarkdownInline[] = [];
 	const children: MarkdownBlock[] = [];
+	const segments: (
+		{ kind: 'inline'; children: MarkdownInline[] } | { kind: 'blocks'; children: MarkdownBlock[] }
+	)[] = [];
+	let pendingInline: MarkdownInline[] = [];
+	const flushInline = () => {
+		if (!pendingInline.length) return;
+		segments.push({ kind: 'inline', children: pendingInline });
+		pendingInline = [];
+	};
 	for (const token of item.tokens ?? []) {
 		if (token.type === 'text' || token.type === 'paragraph') {
-			inline.push(...inlineTokens(token.tokens as MarkedInlineToken[]));
+			const tokens = inlineTokens(token.tokens as MarkedInlineToken[]);
+			pendingInline.push(...tokens);
+			inline.push(...tokens);
 		} else if (token.type === 'list') {
-			children.push(...blockTokens([token]));
+			flushInline();
+			const blocks = blockTokens([token]);
+			children.push(...blocks);
+			segments.push({ kind: 'blocks', children: blocks });
 		} else if (token.text) {
-			inline.push({ kind: 'text', text: token.text });
+			const text = { kind: 'text', text: token.text } as const;
+			pendingInline.push(text);
+			inline.push(text);
 		}
 	}
-	return { inline, children };
+	flushInline();
+	return { inline, children, segments };
 }
 
 function stripCalloutMarker(children: MarkdownBlock[], variant: string): MarkdownBlock[] {
@@ -150,7 +174,8 @@ function blockTokens(tokens: MarkedBlockToken[] | undefined): MarkdownBlock[] {
 				kind: 'list',
 				ordered: Boolean(token.ordered),
 				items: items.map((item) => item.inline),
-				...(children.some(Boolean) ? { children } : {})
+				...(children.some(Boolean) ? { children } : {}),
+				...(children.some(Boolean) ? { segments: items.map((item) => item.segments) } : {})
 			});
 		} else if (token.type === 'code') {
 			output.push({ kind: 'code', language: token.lang ?? '', text: token.text ?? '' });

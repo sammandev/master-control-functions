@@ -33,10 +33,15 @@
 				<ol>
 					{#each block.items as item, itemIndex (itemIndex)}
 						<li>
-							<MarkdownInline tokens={item} />{#if block.children?.[itemIndex]}<MarkdownRendererSelf
-									blocks={block.children[itemIndex]}
-									nested
-								/>{/if}
+							{#if block.segments?.[itemIndex]}
+								{#each block.segments[itemIndex] as segment, segmentIndex (segmentIndex)}
+									{#if segment.kind === 'inline'}<MarkdownInline
+											tokens={segment.children}
+										/>{:else}<MarkdownRendererSelf blocks={segment.children} nested />{/if}
+								{/each}
+							{:else}
+								<MarkdownInline tokens={item} />
+							{/if}
 						</li>
 					{/each}
 				</ol>
@@ -44,10 +49,15 @@
 				<ul>
 					{#each block.items as item, itemIndex (itemIndex)}
 						<li>
-							<MarkdownInline tokens={item} />{#if block.children?.[itemIndex]}<MarkdownRendererSelf
-									blocks={block.children[itemIndex]}
-									nested
-								/>{/if}
+							{#if block.segments?.[itemIndex]}
+								{#each block.segments[itemIndex] as segment, segmentIndex (segmentIndex)}
+									{#if segment.kind === 'inline'}<MarkdownInline
+											tokens={segment.children}
+										/>{:else}<MarkdownRendererSelf blocks={segment.children} nested />{/if}
+								{/each}
+							{:else}
+								<MarkdownInline tokens={item} />
+							{/if}
 						</li>
 					{/each}
 				</ul>
