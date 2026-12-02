@@ -32,13 +32,23 @@
 			{#if block.ordered}
 				<ol>
 					{#each block.items as item, itemIndex (itemIndex)}
-						<li><MarkdownInline tokens={item} /></li>
+						<li>
+							<MarkdownInline tokens={item} />{#if block.children?.[itemIndex]}<MarkdownRendererSelf
+									blocks={block.children[itemIndex]}
+									nested
+								/>{/if}
+						</li>
 					{/each}
 				</ol>
 			{:else}
 				<ul>
 					{#each block.items as item, itemIndex (itemIndex)}
-						<li><MarkdownInline tokens={item} /></li>
+						<li>
+							<MarkdownInline tokens={item} />{#if block.children?.[itemIndex]}<MarkdownRendererSelf
+									blocks={block.children[itemIndex]}
+									nested
+								/>{/if}
+						</li>
 					{/each}
 				</ul>
 			{/if}

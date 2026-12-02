@@ -10,7 +10,12 @@ export type MarkdownInline =
 export type MarkdownBlock =
 	| { kind: 'paragraph'; children: MarkdownInline[] }
 	| { kind: 'heading'; level: 1 | 2 | 3 | 4; children: MarkdownInline[] }
-	| { kind: 'list'; ordered: boolean; items: MarkdownInline[][] }
+	| {
+			kind: 'list';
+			ordered: boolean;
+			items: MarkdownInline[][];
+			children?: (MarkdownBlock[] | undefined)[];
+	  }
 	| { kind: 'code'; language: string; text: string }
 	| { kind: 'quote'; children: MarkdownBlock[] }
 	| {
@@ -84,16 +89,22 @@ function inlineTokens(tokens: MarkedInlineToken[] | undefined): MarkdownInline[]
 	return output;
 }
 
-function itemInlineTokens(item: { tokens?: MarkedBlockToken[] }): MarkdownInline[] {
-	const output: MarkdownInline[] = [];
+function itemContent(item: { tokens?: MarkedBlockToken[] }): {
+	inline: MarkdownInline[];
+	children: MarkdownBlock[];
+} {
+	const inline: MarkdownInline[] = [];
+	const children: MarkdownBlock[] = [];
 	for (const token of item.tokens ?? []) {
 		if (token.type === 'text' || token.type === 'paragraph') {
-			output.push(...inlineTokens(token.tokens as MarkedInlineToken[]));
+			inline.push(...inlineTokens(token.tokens as MarkedInlineToken[]));
+		} else if (token.type === 'list') {
+			children.push(...blockTokens([token]));
 		} else if (token.text) {
-			output.push({ kind: 'text', text: token.text });
+			inline.push({ kind: 'text', text: token.text });
 		}
 	}
-	return output;
+	return { inline, children };
 }
 
 function stripCalloutMarker(children: MarkdownBlock[], variant: string): MarkdownBlock[] {
@@ -133,10 +144,13 @@ function blockTokens(tokens: MarkedBlockToken[] | undefined): MarkdownBlock[] {
 				children: inlineTokens(token.tokens as MarkedInlineToken[])
 			});
 		} else if (token.type === 'list') {
+			const items = (token.items ?? []).map(itemContent);
+			const children = items.map((item) => (item.children.length ? item.children : undefined));
 			output.push({
 				kind: 'list',
 				ordered: Boolean(token.ordered),
-				items: (token.items ?? []).map(itemInlineTokens)
+				items: items.map((item) => item.inline),
+				...(children.some(Boolean) ? { children } : {})
 			});
 		} else if (token.type === 'code') {
 			output.push({ kind: 'code', language: token.lang ?? '', text: token.text ?? '' });
