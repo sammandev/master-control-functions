@@ -7,7 +7,7 @@
 {#if items.length}
 	<nav aria-label="Breadcrumb" class="docs-breadcrumbs">
 		<ol>
-			{#each items as item, index (item.label)}
+			{#each items as item, index (index)}
 				<li>
 					{#if item.href && index < items.length - 1}
 						<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- breadcrumbs may be app-relative or externally supplied -->
