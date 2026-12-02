@@ -278,6 +278,22 @@ func ownedFields(rows []store.FunctionParameter, f store.Function) []readinessFi
 	return fields
 }
 
+// unauditedKeyCount reports factual key-audit gaps. Line composition covers a
+// key only by a line audit; bundle composition covers it by either line or
+// bundle because line-valid keys remain valid inside INI bundles.
+func unauditedKeyCount(report readinessReport, scope string) int {
+	count := 0
+	for _, fields := range [][]readinessField{report.Parameters, report.Criteria} {
+		for _, field := range fields {
+			covered := field.ScriptKey == "line" || (scope == "bundle" && field.ScriptKey == "bundle")
+			if !covered {
+				count++
+			}
+		}
+	}
+	return count
+}
+
 // supportIssues mirrors script-audit-mcp grammar.rs
 // support_issues_with_bundle_keys with the grammar read from the database.
 func supportIssues(f store.Function, grammar *store.FunctionGrammar, params, criteria []readinessField, bundle bool) []scriptIssue {
@@ -378,7 +394,9 @@ func mcpReadinessSummary(q *store.Queries) fiber.Handler {
 				"function_id": f.ID, "source": f.Source, "interface": f.Interface, "name": f.Name,
 				"status": r.Status, "grammar_encoding": encoding, "grammar_scope": scope,
 				"line_issue_count": len(r.Line.Issues), "bundle_issue_count": len(r.Bundle.Issues),
-				"warning_count": len(r.Warnings),
+				"warning_count": len(r.Warnings), "parameter_count": len(r.Parameters), "criteria_count": len(r.Criteria),
+				"unaudited_line_key_count":   unauditedKeyCount(r, "line"),
+				"unaudited_bundle_key_count": unauditedKeyCount(r, "bundle"),
 			})
 		}
 		return c.JSON(fiber.Map{"items": items, "counts": counts, "total": len(items)})
