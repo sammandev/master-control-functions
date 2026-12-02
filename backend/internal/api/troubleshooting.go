@@ -174,6 +174,7 @@ type troubleshootingGuideResponse struct {
 	Steps         []troubleshootingStepResponse `json:"steps"`
 	CreatedAt     string                        `json:"created_at"`
 	UpdatedAt     string                        `json:"updated_at"`
+	Feedback      troubleshootingFeedbackCounts `json:"feedback"`
 }
 
 type troubleshootingListItem struct {
@@ -203,6 +204,7 @@ func registerTroubleshootingRoutes(app *fiber.App, q *store.Queries, d *sql.DB) 
 	app.Get("/api/troubleshooting/groups/guides", listTroubleshootingGroupGuides(q))
 	app.Get("/api/troubleshooting/:id/related", listRelatedTroubleshootingGuides(q))
 	app.Get("/api/troubleshooting/:id/markdown", getTroubleshootingGuideMarkdown(q))
+	app.Post("/api/troubleshooting/:id/feedback", postTroubleshootingFeedback(q))
 	app.Get("/api/troubleshooting/:id", getTroubleshootingGuide(q))
 	app.Put("/api/troubleshooting/:id", updateTroubleshootingGuide(q, d))
 	app.Delete("/api/troubleshooting/:id", deleteTroubleshootingGuide(q))
@@ -218,6 +220,10 @@ func troubleshootingDetail(c fiber.Ctx, q *store.Queries, id int64) (troubleshoo
 		return troubleshootingGuideResponse{}, err
 	}
 	rows, err := q.ListTroubleshootingSteps(c.Context(), id)
+	if err != nil {
+		return troubleshootingGuideResponse{}, err
+	}
+	feedback, err := feedbackCounts(c, q, id)
 	if err != nil {
 		return troubleshootingGuideResponse{}, err
 	}
@@ -248,6 +254,7 @@ func troubleshootingDetail(c fiber.Ctx, q *store.Queries, id int64) (troubleshoo
 		Steps:         steps,
 		CreatedAt:     g.CreatedAt,
 		UpdatedAt:     g.UpdatedAt,
+		Feedback:      feedback,
 	}, nil
 }
 
