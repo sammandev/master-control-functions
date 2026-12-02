@@ -26,6 +26,7 @@
 		TroubleshootingCategory,
 		TroubleshootingProject
 	} from '#lib/troubleshooting-registry.ts';
+	import GuideFeedback from '#lib/components/docs/GuideFeedback.svelte';
 	import MarkdownRenderer from '#lib/components/markdown/MarkdownRenderer.svelte';
 	import Badge from '#lib/components/ui/badge.svelte';
 	import Button from '#lib/components/ui/button.svelte';
@@ -61,6 +62,19 @@
 	const documentScopeLabel = $derived(
 		`${guide.device_name || 'Global'}/ ${guide.function_name || categoryLabel(guide.category, categories)}`
 	);
+	const updatedLabel = $derived.by(() => {
+		const updated = new Date(guide.updated_at);
+		if (Number.isNaN(updated.getTime())) return guide.updated_at;
+		const days = Math.floor((Date.now() - updated.getTime()) / 86400000);
+		if (days <= 0) return 'today';
+		if (days === 1) return 'yesterday';
+		if (days < 14) return `${days} days ago`;
+		return updated.toLocaleDateString(undefined, {
+			year: 'numeric',
+			month: 'short',
+			day: 'numeric'
+		});
+	});
 
 	async function copyAiContext() {
 		const text = formatTroubleshootingAiContext(guide, relatedGuides);
@@ -105,6 +119,10 @@
 				<Badge variant="outline"><span class="font-mono">{guide.function_name}</span></Badge>
 			{/if}
 		</div>
+		<p class="freshness-metadata" title={guide.updated_at}>
+			<span>Last updated</span>
+			{updatedLabel}
+		</p>
 
 		<div class="document-actions action-row">
 			<Button
@@ -276,6 +294,8 @@
 				{/each}
 			</ol>
 		</section>
+
+		{#key guide.id}<GuideFeedback {guide} />{/key}
 		{#if loadingRelated}
 			<section
 				id="guide-alternatives"
@@ -336,6 +356,11 @@
 </article>
 
 <style>
+	.freshness-metadata {
+		margin: 8px 0 0;
+		color: var(--muted-foreground);
+		font-size: 11px;
+	}
 	.detail-stack {
 		display: grid;
 		gap: 18px;

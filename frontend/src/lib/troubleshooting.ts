@@ -34,6 +34,7 @@ export interface TroubleshootingGuideDetail {
 	steps: TroubleshootingStep[];
 	created_at: string;
 	updated_at: string;
+	feedback?: { helpful_count: number; not_helpful_count: number };
 }
 
 export interface TroubleshootingGuideListItem {
@@ -233,6 +234,17 @@ export async function listTroubleshootingGroupGuides(group: TroubleshootingGroup
 
 export async function getTroubleshootingGuide(id: number): Promise<TroubleshootingGuideDetail> {
 	return request<TroubleshootingGuideDetail>(`/api/troubleshooting/${id}`);
+}
+
+export function postTroubleshootingFeedback(
+	id: number,
+	input: { helpful: boolean; note?: string }
+): Promise<{ helpful_count: number; not_helpful_count: number }> {
+	return request(`/api/troubleshooting/${id}/feedback`, {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify(input)
+	});
 }
 
 export async function fetchTroubleshootingGuideMarkdown(id: number): Promise<string> {
