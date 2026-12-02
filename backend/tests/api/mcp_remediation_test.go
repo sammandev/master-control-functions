@@ -153,7 +153,8 @@ func TestBulkScriptKeyCommitWritesExactAudits(t *testing.T) {
 	}
 	auditBulkKey(t, app, id, "parameter", "P_LINE", "line", "original")
 	auditBulkKey(t, app, id, "parameter", "P_BUNDLE", "bundle", "original")
-	resp, out := postJSON(t, app, "/api/mcp-readiness/script-keys/bulk", `{"function_ids":[`+id+`],"scope":"line","audited_by":"integration tester","note":"bulk reviewed"}`)
+	addBulkField(t, app, id, "parameters", "NEW_AFTER_PREVIEW")
+	resp, out := postJSON(t, app, "/api/mcp-readiness/script-keys/bulk", `{"function_ids":[`+id+`],"scope":"line","audited_by":"integration tester","note":"bulk reviewed","reviewed_keys":[{"function_id":`+id+`,"kind":"parameter","name":"P_BUNDLE"},{"function_id":`+id+`,"kind":"parameter","name":"P_NONE"},{"function_id":`+id+`,"kind":"criterion","name":"C_NONE"}]}`)
 	if resp.StatusCode != 200 {
 		t.Fatalf("commit: %d %s", resp.StatusCode, out)
 	}
@@ -171,6 +172,11 @@ func TestBulkScriptKeyCommitWritesExactAudits(t *testing.T) {
 	if err := d.QueryRow(`SELECT audited_by FROM script_key_audits WHERE function_name='BULK_COMMIT' AND kind='parameter' AND name='P_LINE'`).Scan(&actor); err != nil || actor != "original" {
 		t.Fatalf("line audit overwritten actor=%q err=%v", actor, err)
 	}
+	var unreviewed int
+	d.QueryRow(`SELECT COUNT(*) FROM script_key_audits WHERE function_name='BULK_COMMIT' AND name='NEW_AFTER_PREVIEW'`).Scan(&unreviewed)
+	if unreviewed != 0 {
+		t.Fatalf("unreviewed key was audited")
+	}
 }
 
 func TestBulkScriptKeyCommitRecomputesCandidates(t *testing.T) {
@@ -182,7 +188,7 @@ func TestBulkScriptKeyCommitRecomputesCandidates(t *testing.T) {
 		t.Fatalf("preview: %d %s", resp.StatusCode, out)
 	}
 	auditBulkKey(t, app, id, "parameter", "P_X", "line", "other actor")
-	resp, out = postJSON(t, app, "/api/mcp-readiness/script-keys/bulk", `{"function_ids":[`+id+`],"scope":"line","audited_by":"integration tester"}`)
+	resp, out = postJSON(t, app, "/api/mcp-readiness/script-keys/bulk", `{"function_ids":[`+id+`],"scope":"line","audited_by":"integration tester","reviewed_keys":[{"function_id":`+id+`,"kind":"parameter","name":"P_X"}]}`)
 	if resp.StatusCode != 200 {
 		t.Fatalf("commit: %d %s", resp.StatusCode, out)
 	}
@@ -208,7 +214,8 @@ func TestBulkScriptKeyCommitValidation(t *testing.T) {
 		{"duplicate", `{"function_ids":[1,1],"scope":"line","audited_by":"tester"}`},
 		{"too many", `{"function_ids":[` + strings.Join(ids, ",") + `],"scope":"line","audited_by":"tester"}`},
 		{"scope", `{"function_ids":[1],"scope":"sideways","audited_by":"tester"}`},
-		{"auditor", `{"function_ids":[1],"scope":"line","audited_by":" "}`},
+		{"auditor", `{"function_ids":[1],"scope":"line","audited_by":" ","reviewed_keys":[{"function_id":1,"kind":"parameter","name":"P"}]}`},
+		{"reviewed keys", `{"function_ids":[1],"scope":"line","audited_by":"tester"}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			resp, out := postJSON(t, app, "/api/mcp-readiness/script-keys/bulk", tc.body)
@@ -234,7 +241,7 @@ func TestBulkScriptKeyCommitRollsBackOnWriteError(t *testing.T) {
 	`); err != nil {
 		t.Fatal(err)
 	}
-	resp, out := postJSON(t, app, "/api/mcp-readiness/script-keys/bulk", `{"function_ids":[`+id+`],"scope":"line","audited_by":"integration tester"}`)
+	resp, out := postJSON(t, app, "/api/mcp-readiness/script-keys/bulk", `{"function_ids":[`+id+`],"scope":"line","audited_by":"integration tester","reviewed_keys":[{"function_id":`+id+`,"kind":"parameter","name":"FIRST_KEY"},{"function_id":`+id+`,"kind":"parameter","name":"FAIL_KEY"}]}`)
 	if resp.StatusCode != 500 {
 		t.Fatalf("forced write error: %d %s", resp.StatusCode, out)
 	}

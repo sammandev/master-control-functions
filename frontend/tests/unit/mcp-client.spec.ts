@@ -27,7 +27,8 @@ test('MCP remediation clients use exact API shapes', async () => {
 		function_ids: [1, 2],
 		scope: 'bundle',
 		audited_by: 'Hall Man',
-		note: 'reviewed'
+		note: 'reviewed',
+		reviewed_keys: [{ function_id: 1, kind: 'parameter', name: 'P' }]
 	});
 	expect(fetchMock).toHaveBeenNthCalledWith(3, '/api/mcp-readiness/script-keys/bulk', {
 		method: 'POST',
@@ -36,7 +37,8 @@ test('MCP remediation clients use exact API shapes', async () => {
 			function_ids: [1, 2],
 			scope: 'bundle',
 			audited_by: 'Hall Man',
-			note: 'reviewed'
+			note: 'reviewed',
+			reviewed_keys: [{ function_id: 1, kind: 'parameter', name: 'P' }]
 		})
 	});
 });

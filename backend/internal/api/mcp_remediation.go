@@ -14,11 +14,18 @@ import (
 
 var errBulkRequestHandled = errors.New("bulk request already handled")
 
+type reviewedBulkKey struct {
+	FunctionID int64  `json:"function_id"`
+	Kind       string `json:"kind"`
+	Name       string `json:"name"`
+}
+
 type bulkKeysRequest struct {
-	FunctionIDs []int64 `json:"function_ids"`
-	Scope       string  `json:"scope"`
-	AuditedBy   string  `json:"audited_by"`
-	Note        string  `json:"note"`
+	FunctionIDs  []int64           `json:"function_ids"`
+	ReviewedKeys []reviewedBulkKey `json:"reviewed_keys"`
+	Scope        string            `json:"scope"`
+	AuditedBy    string            `json:"audited_by"`
+	Note         string            `json:"note"`
 }
 
 type bulkKeyRef struct {
@@ -63,6 +70,9 @@ func validateBulkKeyRequest(body *bulkKeysRequest, requireAuditor bool) map[stri
 	}
 	if requireAuditor && body.AuditedBy == "" {
 		fields["audited_by"] = "is required"
+	}
+	if requireAuditor && len(body.ReviewedKeys) == 0 {
+		fields["reviewed_keys"] = "is required"
 	}
 	return fields
 }
@@ -196,10 +206,31 @@ func bulkAuditScriptKeys(q *store.Queries, d *sql.DB) fiber.Handler {
 		if err != nil {
 			return fail("recompute bulk key candidates", err)
 		}
+		reviewed := map[int64]map[string]bool{}
+		for _, key := range body.ReviewedKeys {
+			if reviewed[key.FunctionID] == nil {
+				reviewed[key.FunctionID] = map[string]bool{}
+			}
+			reviewed[key.FunctionID][key.Kind+"\x00"+key.Name] = true
+		}
 		now := time.Now().UTC().Format(time.RFC3339)
 		applied, audited, skipped := 0, 0, 0
 		for i := range candidates {
 			row := &candidates[i].Result
+			if row.Status == "eligible" {
+				kept := row.Keys[:0]
+				for _, key := range row.Keys {
+					if reviewed[row.FunctionID][key.Kind+"\x00"+key.Name] {
+						kept = append(kept, key)
+					}
+				}
+				row.Keys = kept
+				row.KeyCount = len(kept)
+				if len(kept) == 0 {
+					row.Status = "skipped"
+					row.Reason = "no_reviewed_keys"
+				}
+			}
 			if row.Status != "eligible" {
 				skipped++
 				continue

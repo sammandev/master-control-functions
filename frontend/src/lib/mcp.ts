@@ -123,6 +123,7 @@ export function bulkAuditScriptKeys(input: {
 	scope: GrammarScope;
 	audited_by: string;
 	note?: string;
+	reviewed_keys: Array<{ function_id: number; kind: ScriptKey['kind']; name: string }>;
 }): Promise<BulkKeyCommitResponse> {
 	return request('/api/mcp-readiness/script-keys/bulk', {
 		method: 'POST',

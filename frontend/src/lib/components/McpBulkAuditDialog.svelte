@@ -81,7 +81,10 @@
 				function_ids: ids,
 				scope,
 				audited_by: auditor.trim(),
-				note: note.trim()
+				note: note.trim(),
+				reviewed_keys: (preview?.results ?? []).flatMap((row) =>
+					row.keys.map((key) => ({ function_id: row.function_id, kind: key.kind, name: key.name }))
+				)
 			});
 			toast.success(
 				`Audited ${result.applied_key_count} keys across ${result.audited_function_count} Functions; ${result.skipped_function_count} skipped`

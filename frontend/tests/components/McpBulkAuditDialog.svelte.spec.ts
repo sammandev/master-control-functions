@@ -85,7 +85,11 @@ it('previews exact server keys and commits only after auditor confirmation', asy
 		function_ids: [1, 2],
 		scope: 'line',
 		audited_by: 'Hall Man',
-		note: ''
+		note: '',
+		reviewed_keys: [
+			{ function_id: 1, kind: 'parameter', name: 'P_ONE' },
+			{ function_id: 1, kind: 'criterion', name: 'C_ONE' }
+		]
 	});
 	expect(completed).toBe(1);
 });
