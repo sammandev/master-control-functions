@@ -62,6 +62,34 @@ describe('TroubleshootingDialog accessibility', () => {
 		]);
 	});
 
+	it('previews markdown for rich prose fields without changing the source text', async () => {
+		await renderDialog();
+		for (const id of [
+			'guide-symptom',
+			'guide-root-cause',
+			'guide-notes',
+			'step-instruction-0',
+			'step-verification-0'
+		]) {
+			const editor = document.getElementById(id)?.closest('.structured-text-editor');
+			expect(editor?.querySelector('[role="tab"][aria-label="Write"]')).not.toBeNull();
+			expect(editor?.querySelector('[role="tab"][aria-label="Preview"]')).not.toBeNull();
+		}
+
+		const source = '**Power loss** causes retries\n\n```sh\necho ok\n```';
+		const symptom = page.getByRole('textbox', { name: /Observed Symptom/ });
+		await symptom.fill(source);
+		const editor = document.getElementById('guide-symptom')?.closest('.structured-text-editor');
+		const preview = editor?.querySelector<HTMLButtonElement>('[aria-label="Preview"]');
+		expect(preview).not.toBeNull();
+		preview?.click();
+		await expect.element(page.getByText('Power loss')).toBeVisible();
+		await expect.element(page.getByText('echo ok')).toBeVisible();
+		const write = editor?.querySelector<HTMLButtonElement>('[aria-label="Write"]');
+		write?.click();
+		await expect.element(symptom).toHaveValue(source);
+	});
+
 	it('drops empty list items in prose but preserves the script snippet exactly', async () => {
 		const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () =>
 			Response.json({ id: 1 })

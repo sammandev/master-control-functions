@@ -420,6 +420,7 @@
 						Observed Symptom / Log Signature <span class="text-destructive">*</span>
 					</label>
 					<StructuredTextEditor
+						enablePreview
 						id="guide-symptom"
 						rows={3}
 						bind:value={symptom}
@@ -440,6 +441,7 @@
 						Root Cause Explanation
 					</label>
 					<StructuredTextEditor
+						enablePreview
 						id="guide-root-cause"
 						rows={3}
 						bind:value={rootCause}
@@ -460,7 +462,12 @@
 					/>
 				</div>
 				<div class="grid gap-1.5">
-					<label for="guide-notes">Notes</label><Textarea id="guide-notes" bind:value={notes} />
+					<label for="guide-notes">Notes</label><StructuredTextEditor
+						id="guide-notes"
+						rows={3}
+						bind:value={notes}
+						enablePreview
+					/>
 				</div>
 			</div>
 		</section>
@@ -554,6 +561,7 @@
 									Detailed Instruction <span class="text-destructive">*</span>
 								</label>
 								<StructuredTextEditor
+									enablePreview
 									id="step-instruction-{idx}"
 									rows={3}
 									bind:value={step.instruction}
@@ -593,6 +601,7 @@
 										Expected Verification Result (optional)
 									</label>
 									<StructuredTextEditor
+										enablePreview
 										id="step-verification-{idx}"
 										rows={2}
 										bind:value={step.verification}
