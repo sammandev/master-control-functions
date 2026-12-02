@@ -19,8 +19,10 @@ import (
 // script-audit-mcp server composes with, and reports per Function whether the
 // MCP can compose it, using the MCP's own field-selection and support rules.
 
-func registerMCPRoutes(app *fiber.App, q *store.Queries) {
+func registerMCPRoutes(app *fiber.App, q *store.Queries, d *sql.DB) {
 	app.Get("/api/mcp-readiness", mcpReadinessSummary(q))
+	app.Post("/api/mcp-readiness/script-keys/preview", previewBulkScriptKeys(q))
+	app.Post("/api/mcp-readiness/script-keys/bulk", bulkAuditScriptKeys(q, d))
 	app.Get("/api/functions/:id/mcp-readiness", functionMCPReadiness(q))
 	app.Get("/api/functions/:id/grammar", getGrammar(q))
 	app.Put("/api/functions/:id/grammar", putGrammar(q))
