@@ -183,7 +183,7 @@ func bulkAuditScriptKeys(q *store.Queries, d *sql.DB) fiber.Handler {
 			}
 			return err
 		}
-		tx, err := d.BeginTx(c.Context(), nil)
+		tx, err := d.BeginTx(c.Context(), &sql.TxOptions{Isolation: sql.LevelSerializable})
 		if err != nil {
 			return serverError(c, "begin bulk key audit", err)
 		}
