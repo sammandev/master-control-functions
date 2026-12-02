@@ -288,10 +288,15 @@
 		padding: 0 22px 28px;
 	}
 	@media (max-width: 920px) {
+		.device-page {
+			height: auto;
+			min-height: calc(100dvh - var(--app-chrome-height, 58px));
+			overflow: visible;
+		}
 		.device-shell {
 			display: block;
 			height: auto;
-			min-height: calc(100dvh - var(--app-chrome-height, 58px));
+			min-height: 0;
 			overflow: visible;
 		}
 		.function-rail {
