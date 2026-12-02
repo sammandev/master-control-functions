@@ -109,7 +109,7 @@
 			{:else if active === 'criteria'}<FunctionFieldsPanel fnId={fn.id} kind="criteria" />
 			{:else if active === 'examples'}<FunctionExamplesPanel fnId={fn.id} />
 			{:else if active === 'compose'}{#key fn.id}<ComposePanel fnId={fn.id} />{/key}
-			{:else}<McpReadinessPanel fnId={fn.id} />{/if}
+			{:else}<McpReadinessPanel fnId={fn.id} auditor="" />{/if}
 		</div>
 		{#if dialog}<FunctionDialog
 				mode={dialog}
