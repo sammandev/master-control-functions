@@ -83,6 +83,32 @@ describe('TroubleshootingDetail', () => {
 		await expect.element(page.getByText('Inspect the prompt.')).toBeVisible();
 	});
 
+	it('renders markdown in guide fields while preserving script snippets exactly', async () => {
+		renderDetail(
+			guide({
+				symptom: '> [!WARNING]\n> **Power loss** causes retries\n\n- Check cable',
+				root_cause: 'Use `INI` quoting.',
+				steps: [
+					{
+						id: 1,
+						position: 1,
+						title: 'Inspect',
+						instruction: 'Run **carefully**.',
+						script_snippet: 'LINE 1\n  INDENTED\n\nEND',
+						verification: 'Prompt **returns**'
+					}
+				]
+			})
+		);
+
+		await expect.element(page.getByText('Power loss')).toBeVisible();
+		await expect.element(page.getByText('WARNING')).toBeVisible();
+		await expect.element(page.getByText('Check cable')).toBeVisible();
+		await expect.element(page.getByText('carefully')).toBeVisible();
+		await expect.element(page.getByText('returns')).toBeVisible();
+		expect(document.querySelector('.step-card pre')?.textContent).toBe('LINE 1\n  INDENTED\n\nEND');
+	});
+
 	it('selects an alternate guide', async () => {
 		const onSelectGuide = vi.fn();
 		renderDetail(guide(), [alternateGuide], onSelectGuide);

@@ -23,7 +23,7 @@
 		TroubleshootingCategory,
 		TroubleshootingProject
 	} from '#lib/troubleshooting-registry.ts';
-	import StructuredText from '#lib/components/StructuredText.svelte';
+	import MarkdownRenderer from '#lib/components/markdown/MarkdownRenderer.svelte';
 	import Badge from '#lib/components/ui/badge.svelte';
 	import Button from '#lib/components/ui/button.svelte';
 
@@ -75,7 +75,7 @@
 		</div>
 
 		{#if guide.description}
-			<p class="guide-description">{guide.description}</p>
+			<div class="guide-description"><MarkdownRenderer text={guide.description} /></div>
 		{/if}
 
 		<div class="document-metadata badge-row">
@@ -135,7 +135,7 @@
 						Observed Symptom / Log Signature
 					</h3>
 				</div>
-				<StructuredText text={guide.symptom} class="mt-2" />
+				<MarkdownRenderer text={guide.symptom} class="mt-2" />
 			</section>
 
 			<section id="guide-root-cause" class="doc-section">
@@ -145,7 +145,7 @@
 						Root Cause
 					</h3>
 				</div>
-				<StructuredText text={guide.root_cause || 'No root cause recorded yet.'} class="mt-2" />
+				<MarkdownRenderer text={guide.root_cause || 'No root cause recorded yet.'} class="mt-2" />
 			</section>
 		</div>
 
@@ -171,7 +171,7 @@
 		{#if guide.notes}
 			<section id="guide-notes" class="doc-section">
 				<h3>Notes</h3>
-				<StructuredText text={guide.notes} />
+				<MarkdownRenderer text={guide.notes} />
 			</section>
 		{/if}
 
@@ -200,7 +200,7 @@
 							</h4>
 						</div>
 
-						<StructuredText text={step.instruction} class="mt-1.5" />
+						<MarkdownRenderer text={step.instruction} class="mt-1.5" />
 
 						{#if step.script_snippet}
 							<div class="border-border bg-card mt-2.5 overflow-hidden rounded border">
@@ -232,7 +232,7 @@
 								<CheckCircle2 size={14} class="text-primary mt-0.5 shrink-0" />
 								<div class="min-w-0">
 									<p class="font-semibold">Expected Verification:</p>
-									<StructuredText
+									<MarkdownRenderer
 										text={step.verification}
 										class="text-muted-foreground mt-0.5 gap-1 text-xs"
 									/>
