@@ -613,6 +613,7 @@
 	</aside>
 
 	<div class="docs-content detail-pane guide-document">
+		<div id="top"></div>
 		{#if loadingGroup}
 			<p class="banner-empty" role="status">Loading group guides…</p>
 		{:else if groupError}
