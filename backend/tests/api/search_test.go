@@ -4,19 +4,24 @@ import (
 	"database/sql"
 	"encoding/json"
 	"net/url"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/gofiber/fiber/v3"
 )
 
 type searchHitJSON struct {
-	Type       string `json:"type"`
-	ID         any    `json:"id"`
-	Title      string `json:"title"`
-	Subtitle   string `json:"subtitle"`
-	Device     string `json:"device"`
-	FunctionID *int64 `json:"function_id"`
-	Href       string `json:"href"`
+	Type         string `json:"type"`
+	ID           any    `json:"id"`
+	Title        string `json:"title"`
+	Subtitle     string `json:"subtitle"`
+	Device       string `json:"device"`
+	FunctionID   *int64 `json:"function_id"`
+	Href         string `json:"href"`
+	Snippet      string `json:"snippet"`
+	MatchedField string `json:"matched_field"`
+	Rank         int    `json:"rank"`
 }
 
 type searchJSON struct {
@@ -124,6 +129,43 @@ func TestSearchAllTypes(t *testing.T) {
 	// limit=2 caps items while total stays the true count; exact, then prefix.
 	if p := got.Groups[2].Items; len(p) != 2 || p[1].Title != "ZEBRA_LEVEL" || p[0].FunctionID == nil || *p[0].FunctionID != fn {
 		t.Fatalf("parameter items: %+v", p)
+	}
+}
+
+func TestSearchSnippetsAndTypes(t *testing.T) {
+	app, _ := newLinksTestApp(t)
+	term := "unusually_specific_failure_phrase"
+	rootCause := strings.Repeat("context before ", 20) + term + strings.Repeat(" context after", 20)
+	payload := `{"title":"Plain guide","category":"connection","symptom":"ordinary symptom","root_cause":` + strconv.Quote(rootCause) + `,"steps":[{"title":"Check","instruction":"Look"}]}`
+	guide := createdID(t, app, "/api/troubleshooting", payload)
+	got := search(t, app, "q="+term+"&types=troubleshooting")
+	if len(got.Groups) != 1 || got.Groups[0].Type != "troubleshooting" || len(got.Groups[0].Items) == 0 {
+		t.Fatalf("troubleshooting-only search: %+v", got.Groups)
+	}
+	hit := got.Groups[0].Items[0]
+	if hit.Href != "/troubleshooting?guide="+itoa(guide) || hit.MatchedField != "root_cause" || hit.Rank != 3 {
+		t.Fatalf("hit metadata: %+v", hit)
+	}
+	if !strings.Contains(hit.Snippet, term) || !strings.HasPrefix(hit.Snippet, "…") || !strings.HasSuffix(hit.Snippet, "…") {
+		t.Fatalf("centered root-cause snippet: %+v", hit)
+	}
+	filtered := search(t, app, "q="+term+"&types=device,function")
+	for _, group := range filtered.Groups {
+		if group.Type == "troubleshooting" {
+			t.Fatalf("troubleshooting returned despite type filter: %+v", filtered.Groups)
+		}
+	}
+	literal := search(t, app, "q="+url.QueryEscape("100%")+"&types=troubleshooting")
+	for _, group := range literal.Groups {
+		for _, item := range group.Items {
+			if strings.Contains(strings.ToLower(item.Snippet), "100x") {
+				t.Fatalf("percent behaved as wildcard: %+v", item)
+			}
+		}
+	}
+	resp, body := doRequest(t, app, "GET", "/api/search?q=x&types=unknown")
+	if resp.StatusCode != 422 || !strings.Contains(body, `"types"`) {
+		t.Fatalf("unknown type validation: %d %s", resp.StatusCode, body)
 	}
 }
 
