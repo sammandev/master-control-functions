@@ -14,6 +14,8 @@ func TestNaturalCompare(t *testing.T) {
 		{"Bravo", "charlie", -1},
 		{"Run", "Run 1", -1},
 		{"step10b", "step10a", 1},
+		{"PIN_A", "PIN-A", -1},
+		{"PIN-A", "PIN_A", 1},
 		{"", "", 0},
 	} {
 		if got := naturalCompare(tc.a, tc.b); got != tc.want {

@@ -6,9 +6,12 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/gofiber/fiber/v3"
+	"golang.org/x/text/collate"
+	"golang.org/x/text/language"
 )
 
 // Paging parity: the SQL ordering behind list pages must produce exactly
@@ -24,9 +27,20 @@ func digitRun(s string) string {
 	return s[:i]
 }
 
-// naturalLess approximates the pages' former numeric, base-sensitivity
-// localeCompare for the ASCII letter and digit fixtures used below. It does
-// not implement general Unicode or punctuation collation.
+// naturalLess approximates the pages' former numeric, case-insensitive
+// localeCompare, including punctuation collation for fixtures such as
+// "PIN_A" before "PIN-A".
+
+var (
+	naturalCollator   = collate.New(language.English, collate.IgnoreCase)
+	naturalCollatorMu sync.Mutex
+)
+
+func naturalTextCompare(a, b string) int {
+	naturalCollatorMu.Lock()
+	defer naturalCollatorMu.Unlock()
+	return naturalCollator.CompareString(a, b)
+}
 
 func nonDigitRun(s string) string {
 	i := 0
@@ -48,7 +62,7 @@ func naturalLess(a, b string) int {
 			continue
 		}
 		sa, sb := nonDigitRun(a), nonDigitRun(b)
-		if c := strings.Compare(strings.ToLower(sa), strings.ToLower(sb)); c != 0 {
+		if c := naturalTextCompare(sa, sb); c != 0 {
 			return c
 		}
 		a, b = a[len(sa):], b[len(sb):]
