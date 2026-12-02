@@ -28,8 +28,8 @@ test('review queue summarizes pending ownership recovery work', async ({ page, r
 	};
 	await page.goto('/review');
 	await expect(page.getByRole('heading', { name: 'Review queue' })).toBeVisible();
-	await expect(page.getByText(String(summary.pending))).toBeVisible();
-	await expect(page.getByText(String(summary.global_functions))).toBeVisible();
+	await expect(page.getByText(String(summary.pending)).first()).toBeVisible();
+	await expect(page.getByText(String(summary.global_functions)).first()).toBeVisible();
 	if (summary.pending > 0) {
 		await expect(page.getByRole('button', { name: 'Place' }).first()).toBeVisible();
 	}

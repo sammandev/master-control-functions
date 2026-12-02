@@ -7,7 +7,7 @@ test('workbook export explains why a long description cannot be downloaded', asy
 	const name = `E2E_LONG_DESCRIPTION_${Date.now()}`;
 	const description = 'x'.repeat(32768);
 	const created = await request.post('/api/functions', {
-		data: { name, source: 'BUILT-IN', interface: '', description }
+		data: { name, source: 'BUILT-IN', interface: 'E2E', description }
 	});
 	expect(created.status()).toBe(201);
 	const { id } = (await created.json()) as { id: number };

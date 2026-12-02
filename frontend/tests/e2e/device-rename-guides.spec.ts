@@ -4,12 +4,12 @@ test('renaming a Device keeps its Troubleshooting guide under the new filter', a
 	page,
 	request
 }) => {
-	const original = 'RADIO BENCH';
-	const renamed = 'RADIO STATION';
+	const suffix = Date.now().toString(36).toUpperCase();
+	const original = `RADIO BENCH ${suffix}`;
+	const renamed = `RADIO STATION ${suffix}`;
 	const guide = {
 		title: 'RADIO BENCH loses connection',
 		category: 'connection',
-		severity: 'warning',
 		device_name: original,
 		symptom: 'RADIO BENCH disconnects during startup.',
 		root_cause: 'Loose Ethernet cable at RADIO BENCH.',
@@ -31,11 +31,12 @@ test('renaming a Device keeps its Troubleshooting guide under the new filter', a
 
 	async function filterByDevice(name: string) {
 		await page.goto('/troubleshooting');
+		await page.getByRole('button', { name: 'Guide filters' }).click();
 		await page.getByRole('button', { name: 'Device / Interface: All Devices' }).click();
 		await page.getByRole('combobox', { name: 'Search devices' }).fill(name);
 		const filtered = page.waitForResponse((response) => {
 			const url = new URL(response.url());
-			return url.pathname === guides && url.searchParams.get('device') === name;
+			return url.pathname === `${guides}/groups` && url.searchParams.get('device') === name;
 		});
 		await page.getByRole('option', { name, exact: true }).click();
 		expect((await filtered).status()).toBe(200);
