@@ -117,8 +117,58 @@ func (b *troubleshootingBody) validateWithTextNormalization(trimText bool) map[s
 		if strings.TrimSpace(s.Instruction) == "" {
 			fields["steps."+strconv.Itoa(i)+".instruction"] = "step " + strconv.Itoa(i+1) + ": instruction is required"
 		}
+		if problem := validateTroubleshootingScriptSnippet(s.ScriptSnippet); problem != "" {
+			fields["steps."+strconv.Itoa(i)+".script_snippet"] = problem
+		}
 	}
 	return fields
+}
+
+// validateTroubleshootingScriptSnippet applies the legacy INI-shape guard
+// while leaving script lines and free-form operational snippets intact. Once
+// a bracketed INI section starts, it must contain at least one key=value row;
+// rows inside the section must use key=value. This keeps seeded legacy script
+// references editable while rejecting incomplete snippets such as "[SSH]".
+func validateTroubleshootingScriptSnippet(snippet string) string {
+	trimmed := strings.TrimSpace(snippet)
+	if trimmed == "" {
+		return ""
+	}
+	lines := strings.Split(strings.ReplaceAll(trimmed, "\r\n", "\n"), "\n")
+	inSection := false
+	sectionLine := 0
+	sectionHasEntry := false
+	for i, raw := range lines {
+		lineNumber := i + 1
+		line := strings.TrimSpace(raw)
+		if line == "" || strings.HasPrefix(line, ";") || strings.HasPrefix(line, "#") {
+			continue
+		}
+		if strings.HasPrefix(line, "[") {
+			if !strings.HasSuffix(line, "]") || len(line) < 3 || strings.Count(line, "[") != 1 || strings.Count(line, "]") != 1 {
+				return "line " + strconv.Itoa(lineNumber) + ": INI section headers must use [name]"
+			}
+			if inSection && !sectionHasEntry {
+				return "line " + strconv.Itoa(sectionLine) + ": INI section must contain at least one key=value entry"
+			}
+			inSection = true
+			sectionLine = lineNumber
+			sectionHasEntry = false
+			continue
+		}
+		if !inSection {
+			continue
+		}
+		key, _, found := strings.Cut(line, "=")
+		if !found || strings.TrimSpace(key) == "" {
+			return "line " + strconv.Itoa(lineNumber) + ": INI entries must use key=value"
+		}
+		sectionHasEntry = true
+	}
+	if inSection && !sectionHasEntry {
+		return "line " + strconv.Itoa(sectionLine) + ": INI section must contain at least one key=value entry"
+	}
+	return ""
 }
 
 func validateTroubleshootingRegistryKeys(c fiber.Ctx, q *store.Queries, category string, projects []string) (map[string]string, error) {

@@ -419,14 +419,13 @@ func TestExportReimportIdempotent(t *testing.T) {
 }
 
 func TestExportResetRestoresGlobalFunctions(t *testing.T) {
-	app := newImportTestApp(t)
-	for _, input := range []string{
-		`{"source":"DLL","interface":"","name":"GLOBAL_FN","description":"Global function"}`,
-		`{"source":"DLL","interface":"WIFI_TEST","name":"SCOPED_FN"}`,
-	} {
-		if resp, body := postJSON(t, app, "/api/functions", input); resp.StatusCode != http.StatusCreated {
-			t.Fatalf("create function: %d (body: %s)", resp.StatusCode, body)
-		}
+	app, database := newImportTestAppWithDB(t)
+	if _, err := database.Exec(`INSERT INTO functions (source, interface, name, description, created_at, updated_at)
+		VALUES ('DLL', '', 'GLOBAL_FN', 'Global function', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`); err != nil {
+		t.Fatalf("seed legacy Global Function: %v", err)
+	}
+	if resp, body := postJSON(t, app, "/api/functions", `{"source":"DLL","interface":"WIFI_TEST","name":"SCOPED_FN"}`); resp.StatusCode != http.StatusCreated {
+		t.Fatalf("create function: %d (body: %s)", resp.StatusCode, body)
 	}
 
 	xlsx, resp := exportWorkbookBytes(t, app)

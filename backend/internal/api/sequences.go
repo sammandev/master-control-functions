@@ -9,9 +9,12 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gofiber/fiber/v3"
+	"golang.org/x/text/collate"
+	"golang.org/x/text/language"
 
 	"webprogfndb/internal/store"
 )
@@ -249,10 +252,19 @@ var sequenceSortColumns = map[string]func(a, b store.ListSequencesRow) int{
 	"updated_at":  func(a, b store.ListSequencesRow) int { return strings.Compare(a.UpdatedAt, b.UpdatedAt) },
 }
 
-// naturalCompare orders digit runs by value and compares other text
-// case-insensitively, without relying on an external collation package.
+// naturalCompare orders digit runs by value and compares other text with
+// English collation, matching the localeCompare ordering the former client
+// used for punctuation such as "_" before "-". Collator comparison keeps
+// internal iteration state, so serialize access to the shared instance.
+var (
+	looseCollator   = collate.New(language.English, collate.IgnoreCase)
+	looseCollatorMu sync.Mutex
+)
+
 func looseCompare(a, b string) int {
-	return strings.Compare(strings.ToLower(a), strings.ToLower(b))
+	looseCollatorMu.Lock()
+	defer looseCollatorMu.Unlock()
+	return looseCollator.CompareString(a, b)
 }
 
 func naturalCompare(a, b string) int {

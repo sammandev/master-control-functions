@@ -17,15 +17,20 @@ import (
 // "_global" addresses the blank device (pending Global Functions).
 func seedDeviceData(t *testing.T, post func(path, body string)) {
 	t.Helper()
-	post("/api/functions", `{"source":"DLL","interface":"WIFI_TEST","name":"TX_MULTI_VERIFICATION"}`)
-	post("/api/functions", `{"source":"DLL","interface":"WIFI_TEST","name":"RX_SENSITIVITY"}`)
+	seedDeviceDataFor(t, post, "WIFI_TEST")
+}
+
+func seedDeviceDataFor(t *testing.T, post func(path, body string), deviceName string) {
+	t.Helper()
+	post("/api/functions", `{"source":"DLL","interface":"`+deviceName+`","name":"TX_MULTI_VERIFICATION"}`)
+	post("/api/functions", `{"source":"DLL","interface":"`+deviceName+`","name":"RX_SENSITIVITY"}`)
 	post("/api/devices", `{"device_name":"OSP"}`)
 	post("/api/functions/1/parameters", `{"name":"ANT","type":"string","cardinality":"SINGLE","position":1}`)
 	post("/api/functions/1/parameters", `{"name":"GAIN","type":"string","cardinality":"SINGLE","position":2}`)
 	post("/api/functions/2/parameters", `{"name":"BW","type":"double","cardinality":"SINGLE","position":1}`)
 	post("/api/functions/1/criteria", `{"name":"CRIT_A","type":"string","cardinality":"SINGLE"}`)
 	post("/api/functions/2/criteria", `{"name":"CRIT_B","type":"string","cardinality":"SINGLE"}`)
-	post("/api/functions/1/examples", `{"script":"DLLWIFI_TEST|TX_MULTI_VERIFICATION|ANT=15|10000|NEXT|FAIL","meaning":"device test"}`)
+	post("/api/functions/1/examples", `{"script":"DLL`+deviceName+`|TX_MULTI_VERIFICATION|ANT=15|10000|NEXT|FAIL","meaning":"device test"}`)
 }
 
 type deviceSummary struct {
@@ -138,22 +143,25 @@ func TestDeviceRenamePreservesStructuredReferences(t *testing.T) {
 	for _, registered := range []bool{false, true} {
 		t.Run(strconv.FormatBool(registered), func(t *testing.T) {
 			app, _ := newDictionaryTestApp(t)
+			deviceName := "UNREGISTERED_RENAME"
 			var original registryDevice
 			if registered {
-				resp, body := registerDevice(t, app, "WIFI_TEST")
+				deviceName = "REGISTERED_RENAME"
+				resp, body := registerDevice(t, app, deviceName)
 				if resp.StatusCode != 201 || json.Unmarshal([]byte(body), &original) != nil {
 					t.Fatalf("register: %d %s", resp.StatusCode, body)
 				}
 			}
-			seedDeviceData(t, func(path, body string) {
+			seedDeviceDataFor(t, func(path, body string) {
 				if resp, result := postJSON(t, app, path, body); resp.StatusCode != 201 {
 					t.Fatalf("seed %s: %d %s", path, resp.StatusCode, result)
 				}
-			})
-			if resp, body := postJSON(t, app, "/api/sequences", `{"name":"rename sequence","steps":[{"function_source":"DLL","function_interface":"WIFI_TEST","function_name":"TX_MULTI_VERIFICATION","device_name":"WIFI_TEST","parameters":{},"criteria":{},"timeout_ms":"1000","flow":"NEXT","on_fail":"FAIL"}]}`); resp.StatusCode != 201 {
+			}, deviceName)
+			sequence := `{"name":"rename sequence","steps":[{"function_source":"DLL","function_interface":"` + deviceName + `","function_name":"TX_MULTI_VERIFICATION","device_name":"` + deviceName + `","parameters":{},"criteria":{},"timeout_ms":"1000","flow":"NEXT","on_fail":"FAIL"}]}`
+			if resp, body := postJSON(t, app, "/api/sequences", sequence); resp.StatusCode != 201 {
 				t.Fatalf("seed sequence: %d %s", resp.StatusCode, body)
 			}
-			resp, body := doJSON(t, app, "PUT", "/api/devices/WIFI_TEST", `{"device_name":" renamed_device "}`)
+			resp, body := doJSON(t, app, "PUT", "/api/devices/"+deviceName, `{"device_name":" renamed_device "}`)
 			var renamed registryDevice
 			if resp.StatusCode != 200 || json.Unmarshal([]byte(body), &renamed) != nil || renamed.DeviceName != "RENAMED_DEVICE" {
 				t.Fatalf("rename: %d %s", resp.StatusCode, body)
@@ -163,7 +171,16 @@ func TestDeviceRenamePreservesStructuredReferences(t *testing.T) {
 			}
 			for _, path := range []string{"/api/functions/1", "/api/sequences/1"} {
 				resp, result := doRequest(t, app, "GET", path)
-				if resp.StatusCode != 200 || strings.Contains(result, `"device_name":"WIFI_TEST"`) || strings.Contains(result, `"interface":"WIFI_TEST"`) || strings.Contains(result, `"function_interface":"WIFI_TEST"`) || !strings.Contains(result, "RENAMED_DEVICE") {
+				oldRefs := []string{
+					`"device_name":"` + deviceName + `"`,
+					`"interface":"` + deviceName + `"`,
+					`"function_interface":"` + deviceName + `"`,
+				}
+				changed := false
+				for _, oldRef := range oldRefs {
+					changed = changed || strings.Contains(result, oldRef)
+				}
+				if resp.StatusCode != 200 || changed || !strings.Contains(result, "RENAMED_DEVICE") {
 					t.Fatalf("reference %s: %d %s", path, resp.StatusCode, result)
 				}
 				if path == "/api/sequences/1" && !strings.Contains(result, `"function_exists":true`) {
@@ -174,7 +191,7 @@ func TestDeviceRenamePreservesStructuredReferences(t *testing.T) {
 			for path, want := range map[string]string{
 				"/api/functions/1/parameters": `"name":"GAIN"`,
 				"/api/functions/1/criteria":   `"name":"CRIT_A"`,
-				"/api/functions/1/examples":   "DLLWIFI_TEST|TX_MULTI_VERIFICATION|ANT=15|10000|NEXT|FAIL",
+				"/api/functions/1/examples":   "DLL" + deviceName + "|TX_MULTI_VERIFICATION|ANT=15|10000|NEXT|FAIL",
 			} {
 				if resp, result := doRequest(t, app, "GET", path); resp.StatusCode != 200 || !strings.Contains(result, want) {
 					t.Fatalf("owned rows %s: %d %s", path, resp.StatusCode, result)
@@ -189,7 +206,7 @@ func TestDeviceRenamePreservesStructuredReferences(t *testing.T) {
 			}
 			found := false
 			for _, device := range index.Items {
-				if device.DeviceName == "WIFI_TEST" {
+				if device.DeviceName == deviceName {
 					t.Fatalf("old device retained: %s", body)
 				}
 				if device.DeviceName == "RENAMED_DEVICE" {
@@ -208,14 +225,15 @@ func TestDeviceRenamePreservesStructuredReferences(t *testing.T) {
 
 func TestDeviceRenameRollsBackAllReferencesOnFailure(t *testing.T) {
 	app, database := newDictionaryTestApp(t)
-	if resp, body := registerDevice(t, app, "WIFI_TEST"); resp.StatusCode != 201 {
+	const deviceName = "ROLLBACK_DEVICE"
+	if resp, body := registerDevice(t, app, deviceName); resp.StatusCode != 201 {
 		t.Fatalf("register: %d %s", resp.StatusCode, body)
 	}
-	seedDeviceData(t, func(path, body string) {
+	seedDeviceDataFor(t, func(path, body string) {
 		if resp, result := postJSON(t, app, path, body); resp.StatusCode != 201 {
 			t.Fatalf("seed: %d %s", resp.StatusCode, result)
 		}
-	})
+	}, deviceName)
 	before := map[string]string{}
 	for _, path := range []string{"/api/devices", "/api/functions/1", "/api/functions/1/parameters", "/api/functions/1/criteria", "/api/functions/1/examples"} {
 		resp, body := doRequest(t, app, "GET", path)
@@ -229,7 +247,7 @@ func TestDeviceRenameRollsBackAllReferencesOnFailure(t *testing.T) {
 	if _, err := database.Exec(`ALTER TABLE devices ADD CONSTRAINT reject_test_device_rename CHECK (name <> 'RENAMED_DEVICE')`); err != nil {
 		t.Fatal(err)
 	}
-	if resp, body := doJSON(t, app, "PUT", "/api/devices/WIFI_TEST", `{"device_name":"RENAMED_DEVICE"}`); resp.StatusCode != 500 {
+	if resp, body := doJSON(t, app, "PUT", "/api/devices/"+deviceName, `{"device_name":"RENAMED_DEVICE"}`); resp.StatusCode != 500 {
 		t.Fatalf("forced failure: %d %s", resp.StatusCode, body)
 	}
 	for path, original := range before {
@@ -367,7 +385,7 @@ func registerDevice(t *testing.T, app *fiber.App, name string) (*http.Response, 
 func TestDeviceRegistryCreateNormalizesAndLists(t *testing.T) {
 	app, _ := newDictionaryTestApp(t)
 
-	resp, body := registerDevice(t, app, " wifi_test ")
+	resp, body := registerDevice(t, app, " registry_only ")
 	if resp.StatusCode != 201 {
 		t.Fatalf("create status = %d (body: %s)", resp.StatusCode, body)
 	}
@@ -376,8 +394,8 @@ func TestDeviceRegistryCreateNormalizesAndLists(t *testing.T) {
 		t.Fatalf("decode: %v (body: %s)", err, body)
 	}
 	// ADR-0002 rule: the stored device_name is uppercase.
-	if got.DeviceName != "WIFI_TEST" {
-		t.Fatalf("device_name = %q, want WIFI_TEST (body: %s)", got.DeviceName, body)
+	if got.DeviceName != "REGISTRY_ONLY" {
+		t.Fatalf("device_name = %q, want REGISTRY_ONLY (body: %s)", got.DeviceName, body)
 	}
 	if got.CreatedAt == "" || got.UpdatedAt == "" {
 		t.Fatalf("timestamps missing: %s", body)
@@ -389,7 +407,7 @@ func TestDeviceRegistryCreateNormalizesAndLists(t *testing.T) {
 	if resp.StatusCode != 200 {
 		t.Fatalf("list status = %d", resp.StatusCode)
 	}
-	if !strings.Contains(body, `"device_name":"WIFI_TEST"`) || !strings.Contains(body, `"total":1`) {
+	if !strings.Contains(body, `"device_name":"REGISTRY_ONLY"`) || !strings.Contains(body, `"total":1`) {
 		t.Fatalf("registry device missing from index: %s", body)
 	}
 	// The blank device is never registrable and never listed.

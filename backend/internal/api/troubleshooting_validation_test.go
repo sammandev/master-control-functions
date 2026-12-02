@@ -101,3 +101,29 @@ func TestTroubleshootingBodyPreservesScriptSnippet(t *testing.T) {
 		t.Fatalf("script_snippet = %q, want %q", got, snippet)
 	}
 }
+
+func TestValidateTroubleshootingScriptSnippet(t *testing.T) {
+	for _, valid := range []string{
+		"",
+		"DLLIOT|RX_VERIFY_PER||criteria|100000|PASS|FAIL",
+		"BUILT-IN:SSH,OPEN,*V:DUT-IP#,*V:DUT-PORT#,,5000,NEXT,FAIL",
+		"[SSH]\nPROMPT=root@OpenWrt:~#",
+		"[TX_5G_HE20]\nPOWER=-1.5~1.5\nEVM=-99~-35",
+		"[DUT]\n; Operator note\nIP=192.168.1.1",
+	} {
+		if got := validateTroubleshootingScriptSnippet(valid); got != "" {
+			t.Errorf("valid snippet %q rejected: %s", valid, got)
+		}
+	}
+	for input, want := range map[string]string{
+		"[SSH]":                   "line 1",
+		"[SSH":                    "line 1",
+		"[SSH] garbage":           "line 1",
+		"[SSH]\nPROMPT":           "line 2",
+		"[SSH]\n\n; only comment": "line 1",
+	} {
+		if got := validateTroubleshootingScriptSnippet(input); !strings.Contains(got, want) {
+			t.Errorf("invalid snippet %q error = %q, want substring %q", input, got, want)
+		}
+	}
+}

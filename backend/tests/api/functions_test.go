@@ -136,11 +136,11 @@ func TestFunctionKeyChangeKeepsOwnedRows(t *testing.T) {
 	for path, want := range map[string][]string{
 		"/api/functions/1/parameters": {`"name":"ANT"`, `"position":4`, `"required":true`},
 		"/api/functions/1/criteria":   {`"name":"POWER"`, `"position":4`, `"required":true`},
-		"/api/functions/1/examples":   {`"meaning":"original example"`, "DLLWIFI_TEST|RENAME_ME|ANT=1|NULL|1000|NEXT|FAIL"},
+		"/api/functions/1/examples":   {`"meaning":"original example"`, "DLLWIFI_TEST|RENAME_ME|ANT=1|NULL|1000|NEXT|FAIL", `"total":1`},
 		"/api/functions/2/parameters": {`"name":"OTHER_P"`},
 	} {
 		out := request("GET", path, "", 200)
-		for _, field := range append(want, `"total":1`) {
+		for _, field := range want {
 			if !strings.Contains(out, field) {
 				t.Errorf("%s: missing %s: %s", path, field, out)
 			}

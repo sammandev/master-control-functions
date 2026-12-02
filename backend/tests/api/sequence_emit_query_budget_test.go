@@ -17,6 +17,10 @@ func TestSequenceEmitQueryBudget(t *testing.T) {
 		`{"source":"DLL","interface":"GPIB","name":"FN_A"}`); resp.StatusCode != 201 {
 		t.Fatalf("seed FN_A on GPIB: %d (body: %s)", resp.StatusCode, body)
 	}
+	if resp, body := postJSON(t, app, "/api/functions/3/parameters",
+		`{"name":"FREQ","type":"int","allowed_values":"{10,20}","cardinality":"SINGLE","required":true,"position":1}`); resp.StatusCode != 201 {
+		t.Fatalf("seed GPIB FREQ parameter: %d (body: %s)", resp.StatusCode, body)
+	}
 	stepOnGPIB := strings.Replace(seqStepA, `"TELNET"`, `"GPIB"`, 1)
 	stepWithOtherValue := strings.Replace(seqStepA, `"FREQ":"10"`, `"FREQ":"20"`, 1)
 	if resp, body := postJSON(t, app, "/api/sequences", `{"name":"repeat","steps":[`+
@@ -47,9 +51,11 @@ func TestSequenceEmitQueryBudget(t *testing.T) {
 	for request := 1; request <= 2; request++ {
 		expectedText := wantText
 		if request == 2 {
-			if resp, body := doJSON(t, app, "PUT", "/api/functions/1/parameters/1",
-				`{"name":"FREQ","type":"int","allowed_values":"{20,30}","cardinality":"SINGLE","required":true,"position":1}`); resp.StatusCode != 200 {
-				t.Fatalf("update FREQ parameter: %d (body: %s)", resp.StatusCode, body)
+			for _, path := range []string{"/api/functions/1/parameters/1", "/api/functions/3/parameters/2"} {
+				if resp, body := doJSON(t, app, "PUT", path,
+					`{"name":"FREQ","type":"int","allowed_values":"{20,30}","cardinality":"SINGLE","required":true,"position":1}`); resp.StatusCode != 200 {
+					t.Fatalf("update FREQ parameter %s: %d (body: %s)", path, resp.StatusCode, body)
+				}
 			}
 			expectedText = `"text":"DLLTELNET|FN_A|FREQ=20|NULL|1000|NEXT|FAIL"`
 		}
