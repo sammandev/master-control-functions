@@ -21,7 +21,7 @@
 	import Select from '#lib/components/ui/select.svelte';
 	import Textarea from '#lib/components/ui/textarea.svelte';
 	import Pagination from '#lib/components/ui/pagination.svelte';
-	import { ArrowUpDown, Pencil, Search, Trash2 } from '@lucide/svelte';
+	import { ArrowUpDown, Pencil, Plus, Search, Trash2 } from '@lucide/svelte';
 
 	// Device home: full-width onboarding surface shown while no Function is
 	// selected. The card grid reuses the page's server-side search/pagination;
@@ -40,7 +40,8 @@
 		pageSize = $bindable(50),
 		sortBy = $bindable('default'),
 		onSelect,
-		onChanged
+		onChanged,
+		onCreate
 	}: {
 		deviceName: string;
 		deviceLabel: string;
@@ -56,6 +57,7 @@
 		sortBy?: 'default' | 'updated';
 		onSelect: (id: number) => void;
 		onChanged: () => void;
+		onCreate?: () => void;
 	} = $props();
 
 	const isGlobal = $derived(deviceName === '');
@@ -149,16 +151,17 @@
 				{#if registered?.source} · {registered.source}{/if}
 			</p>
 		</div>
-		{#if !isGlobal}
-			<div class="head-actions">
+		<div class="head-actions">
+			{#if onCreate}<Button size="sm" onclick={onCreate}><Plus size={14} /> New Function</Button>{/if}
+			{#if !isGlobal}
 				<Button variant="outline" size="sm" onclick={openEdit}>
 					<Pencil size={14} /> Edit
 				</Button>
 				<Button variant="outline" size="sm" onclick={() => (deleteOpen = true)}>
 					<Trash2 size={14} /> Delete
 				</Button>
-			</div>
-		{/if}
+			{/if}
+		</div>
 	</header>
 
 	<div class="overview-tools">

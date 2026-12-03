@@ -126,7 +126,7 @@
 			<header>
 				<div>
 					<p>Function catalog</p>
-					<h2>Functions</h2>
+					<h2>{deviceLabel}</h2>
 				</div>
 				<Button size="sm" onclick={() => (createOpen = true)}><Plus size={14} /> Function</Button>
 			</header>
@@ -182,6 +182,7 @@
 			bind:sortBy
 			onSelect={(id: number) => void select(id)}
 			onChanged={() => void load()}
+			onCreate={() => (createOpen = true)}
 		/>
 	{/if}
 </div>
