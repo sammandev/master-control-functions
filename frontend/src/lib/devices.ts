@@ -73,20 +73,32 @@ export async function createDevice(
 	});
 }
 
+// Names that cannot survive a URL path segment: "." and ".." collapse
+// during dot-segment normalization, so writes for them go to the
+// collection endpoints carrying device_name in the body instead.
+const pathUnsafeDeviceNames = new Set(['.', '..']);
+
 export async function deleteDevice(deviceName: string, confirmation: string): Promise<void> {
-	await request<void>(`/api/devices/${devicePath(deviceName)}`, {
+	const unsafe = pathUnsafeDeviceNames.has(deviceName);
+	await request<void>(unsafe ? '/api/devices' : `/api/devices/${devicePath(deviceName)}`, {
 		method: 'DELETE',
 		headers: { 'Content-Type': 'application/json' },
-		body: JSON.stringify({ confirmation })
+		body: JSON.stringify(unsafe ? { device_name: deviceName, confirmation } : { confirmation })
 	});
 }
 
 export async function renameDevice(deviceName: string, newName: string): Promise<RegisteredDevice> {
-	return request<RegisteredDevice>(`/api/devices/${devicePath(deviceName)}`, {
-		method: 'PUT',
-		headers: { 'Content-Type': 'application/json' },
-		body: JSON.stringify({ device_name: newName })
-	});
+	const unsafe = pathUnsafeDeviceNames.has(deviceName);
+	return request<RegisteredDevice>(
+		unsafe ? '/api/devices' : `/api/devices/${devicePath(deviceName)}`,
+		{
+			method: 'PUT',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify(
+				unsafe ? { device_name: deviceName, new_name: newName } : { device_name: newName }
+			)
+		}
+	);
 }
 
 export interface DeviceFunctionRow {

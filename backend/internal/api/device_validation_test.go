@@ -110,6 +110,60 @@ func TestRenameDeviceValidation(t *testing.T) {
 	}
 }
 
+func TestRenameDeviceByNameValidation(t *testing.T) {
+	app := fiber.New()
+	app.Put("/api/devices", renameDeviceByName(nil))
+	for _, testCase := range []struct {
+		body   string
+		status int
+	}{
+		{body: `{`, status: 400},
+		{body: `{"device_name":"","new_name":"NEW"}`, status: 422},
+		{body: `{"device_name":".","new_name":""}`, status: 422},
+		{body: `{"device_name":".","new_name":" global "}`, status: 422},
+		{body: `{"device_name":".","new_name":"_global"}`, status: 422},
+		{body: `{"device_name":".","new_name":"."}`, status: 422},
+		{body: `{"device_name":"..","new_name":"BAD\u0000NAME"}`, status: 422},
+	} {
+		request := httptest.NewRequest("PUT", "/api/devices", strings.NewReader(testCase.body))
+		request.Header.Set("Content-Type", "application/json")
+		response, err := app.Test(request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		response.Body.Close()
+		if response.StatusCode != testCase.status {
+			t.Fatalf("%s: status %d, want %d", testCase.body, response.StatusCode, testCase.status)
+		}
+	}
+}
+
+func TestDeleteDeviceByNameValidation(t *testing.T) {
+	app := fiber.New()
+	app.Delete("/api/devices", deleteDeviceByName(nil))
+	for _, testCase := range []struct {
+		body   string
+		status int
+	}{
+		{body: `{`, status: 400},
+		{body: `{"device_name":"","confirmation":"DELETE "}`, status: 422},
+		{body: `{"device_name":".","confirmation":"DELETE .."}`, status: 422},
+		{body: `{"device_name":".","confirmation":"delete ."}`, status: 422},
+		{body: `{"device_name":"..","confirmation":"DELETE ."}`, status: 422},
+	} {
+		request := httptest.NewRequest("DELETE", "/api/devices", strings.NewReader(testCase.body))
+		request.Header.Set("Content-Type", "application/json")
+		response, err := app.Test(request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		response.Body.Close()
+		if response.StatusCode != testCase.status {
+			t.Fatalf("%s: status %d, want %d", testCase.body, response.StatusCode, testCase.status)
+		}
+	}
+}
+
 func TestDeleteDeviceConfirmationValidation(t *testing.T) {
 	app := fiber.New()
 	app.Delete("/api/devices/:device", deleteDevice(nil))
