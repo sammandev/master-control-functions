@@ -485,7 +485,7 @@
 	}
 	.directory-tools {
 		position: sticky;
-		top: var(--app-chrome-height, 102px);
+		top: calc(var(--app-chrome-height, 102px) + 8px);
 		z-index: 20;
 		flex-wrap: wrap;
 		padding-bottom: 24px;
