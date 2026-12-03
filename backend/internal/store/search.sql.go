@@ -408,12 +408,13 @@ func (q *Queries) SearchSequences(ctx context.Context, arg SearchSequencesParams
 }
 
 const searchTroubleshootingGuides = `-- name: SearchTroubleshootingGuides :many
-SELECT g.id, g.title, g.description, g.symptom, g.root_cause, g.device_name, COUNT(*) OVER () AS total
+SELECT g.id, g.title, g.description, g.symptom, g.root_cause, g.final_solution, g.device_name, COUNT(*) OVER () AS total
 FROM troubleshooting_guides g
 WHERE strpos(lower(g.title), lower($1::text)) > 0
    OR strpos(lower(g.description), lower($1::text)) > 0
    OR strpos(lower(g.symptom), lower($1::text)) > 0
    OR strpos(lower(g.root_cause), lower($1::text)) > 0
+   OR strpos(lower(g.final_solution), lower($1::text)) > 0
 ORDER BY lower(g.title) = lower($1::text) DESC,
          strpos(lower(g.title), lower($1::text)) = 1 DESC,
          g.title, g.id
@@ -426,13 +427,14 @@ type SearchTroubleshootingGuidesParams struct {
 }
 
 type SearchTroubleshootingGuidesRow struct {
-	ID          int64
-	Title       string
-	Description string
-	Symptom     string
-	RootCause   string
-	DeviceName  string
-	Total       int64
+	ID            int64
+	Title         string
+	Description   string
+	Symptom       string
+	RootCause     string
+	FinalSolution string
+	DeviceName    string
+	Total         int64
 }
 
 func (q *Queries) SearchTroubleshootingGuides(ctx context.Context, arg SearchTroubleshootingGuidesParams) ([]SearchTroubleshootingGuidesRow, error) {
@@ -450,6 +452,7 @@ func (q *Queries) SearchTroubleshootingGuides(ctx context.Context, arg SearchTro
 			&i.Description,
 			&i.Symptom,
 			&i.RootCause,
+			&i.FinalSolution,
 			&i.DeviceName,
 			&i.Total,
 		); err != nil {

@@ -26,6 +26,7 @@ func TestTroubleshootingCRUDAndMultiSolutionPerGroup(t *testing.T) {
 		"function_name": "TX_MULTI_VERIFICATION",
 		"symptom": "6GHz channels return -40 dBm while 2.4GHz and 5GHz pass.",
 		"root_cause": "DUT country code in nvram locks 6GHz band transmit chains.",
+		"final_solution": "Set the regulatory country code before initializing the DUT.",
 		"steps": [
 			{
 				"title": "Set regulatory country code before DUT_INITIALIZE",
@@ -41,6 +42,9 @@ func TestTroubleshootingCRUDAndMultiSolutionPerGroup(t *testing.T) {
 	}
 	if !strings.Contains(createdBody, `"device_name":"WIFI_TEST"`) {
 		t.Fatalf("expected normalized WIFI_TEST device_name: %s", createdBody)
+	}
+	if !strings.Contains(createdBody, `"final_solution":"Set the regulatory country code before initializing the DUT."`) {
+		t.Fatalf("expected final_solution in created guide: %s", createdBody)
 	}
 
 	resp, listBody := doRequest(t, app, "GET", "/api/troubleshooting?search=TX_MULTI_VERIFICATION")
@@ -64,6 +68,11 @@ func TestTroubleshootingCRUDAndMultiSolutionPerGroup(t *testing.T) {
 		}
 	}
 
+	resp, finalSolutionListBody := doRequest(t, app, "GET", "/api/troubleshooting?search=before%20initializing")
+	if resp.StatusCode != 200 || !strings.Contains(finalSolutionListBody, `"total":1`) || !strings.Contains(finalSolutionListBody, `"final_solution":"Set the regulatory country code before initializing the DUT."`) {
+		t.Fatalf("expected final-solution list search to return the created guide, got %d (%s)", resp.StatusCode, finalSolutionListBody)
+	}
+
 	var created struct {
 		ID int64 `json:"id"`
 	}
@@ -78,13 +87,14 @@ func TestTroubleshootingCRUDAndMultiSolutionPerGroup(t *testing.T) {
 		"function_name":"TX_MULTI_VERIFICATION",
 		"symptom":"Updated symptom",
 		"root_cause":"Updated root cause",
+		"final_solution":"Updated final solution",
 		"steps":[{"title":"Replacement step","instruction":"Run the replacement procedure","script_snippet":"[WIFI]\nCOUNTRY=US","verification":"Country includes 6GHz"}]
 	}`
 	resp, updatedBody := doJSON(t, app, "PUT", fmt.Sprintf("/api/troubleshooting/%d", created.ID), updatePayload)
 	if resp.StatusCode != 200 {
 		t.Fatalf("update guide: %d (%s)", resp.StatusCode, updatedBody)
 	}
-	for _, want := range []string{`"title":"Updated 6GHz troubleshooting guide"`, `"project_keys":[]`, `"Replacement step"`} {
+	for _, want := range []string{`"title":"Updated 6GHz troubleshooting guide"`, `"project_keys":[]`, `"final_solution":"Updated final solution"`, `"Replacement step"`} {
 		if !strings.Contains(updatedBody, want) {
 			t.Fatalf("updated guide missing %s: %s", want, updatedBody)
 		}
@@ -106,7 +116,7 @@ func TestTroubleshootingCRUDAndMultiSolutionPerGroup(t *testing.T) {
 
 func TestTroubleshootingGuideMarkdownEndpoint(t *testing.T) {
 	app, _ := newLinksTestApp(t)
-	payload := `{"title":"Markdown export fixture","description":"Operator summary","category":"connection","device_name":"WIFI_TEST","function_name":"TX_MULTI_VERIFICATION","symptom":"**Signal lost**","root_cause":"Cable mismatch","steps":[{"title":"Inspect","instruction":"Check cable","script_snippet":"LINE 1\n  INDENTED","verification":"Link returns"}]}`
+	payload := `{"title":"Markdown export fixture","description":"Operator summary","category":"connection","device_name":"WIFI_TEST","function_name":"TX_MULTI_VERIFICATION","symptom":"**Signal lost**","root_cause":"Cable mismatch","final_solution":"Replaced the mismatched cable","steps":[{"title":"Inspect","instruction":"Check cable","script_snippet":"LINE 1\n  INDENTED","verification":"Link returns"}]}`
 	resp, body := postJSON(t, app, "/api/troubleshooting", payload)
 	if resp.StatusCode != 201 {
 		t.Fatalf("create: %d %s", resp.StatusCode, body)
@@ -124,7 +134,7 @@ func TestTroubleshootingGuideMarkdownEndpoint(t *testing.T) {
 	if got := resp.Header.Get("Content-Type"); got != "text/markdown; charset=utf-8" {
 		t.Fatalf("content type = %q", got)
 	}
-	for _, want := range []string{"# Markdown export fixture", "Operator summary", "## Observed Symptom", "**Signal lost**", "```text\nLINE 1\n  INDENTED\n```", "**Expected verification:**"} {
+	for _, want := range []string{"# Markdown export fixture", "Operator summary", "## Observed Symptom", "**Signal lost**", "## Final Solution\n\nReplaced the mismatched cable", "```text\nLINE 1\n  INDENTED\n```", "**Expected verification:**"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("markdown missing %q:\n%s", want, body)
 		}
@@ -173,8 +183,8 @@ func TestTroubleshootingRelatedEndpointReturnsMoreThanOneHundredSiblings(t *test
 	const insertedGuides = 102
 	for i := 0; i < insertedGuides; i++ {
 		_, err := d.Exec(`INSERT INTO troubleshooting_guides
-			(title, category, device_name, function_name, symptom, root_cause, created_at, updated_at)
-			VALUES ($1, 'measurement', '', 'BULK_RELATED', $2, '', '2026-11-19T00:00:00Z', '2026-11-19T00:00:00Z')`,
+			(title, category, device_name, function_name, symptom, root_cause, final_solution, created_at, updated_at)
+			VALUES ($1, 'measurement', '', 'BULK_RELATED', $2, '', '', '2026-11-19T00:00:00Z', '2026-11-19T00:00:00Z')`,
 			fmt.Sprintf("Bulk sibling %03d", i), fmt.Sprintf("Symptom %03d", i))
 		if err != nil {
 			t.Fatalf("seed sibling %d: %v", i, err)

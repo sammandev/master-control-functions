@@ -13,8 +13,9 @@ func TestTroubleshootingBodyValidation(t *testing.T) {
 		ProjectKeys:  []string{" beta ", "alpha", "beta"},
 		DeviceName:   " wifi_test ",
 		FunctionName: " TX_MULTI_VERIFICATION ",
-		Symptom:      "  Measured TX power is 4 dB low across all channels. ",
-		RootCause:    "  Path loss table not calibrated. ",
+		Symptom:       "  Measured TX power is 4 dB low across all channels. ",
+		RootCause:     "  Path loss table not calibrated. ",
+		FinalSolution: "  Calibrated the station path loss table. ",
 		Steps: []troubleshootingStepBody{
 			{
 				Title:         " Check golden unit ",
@@ -42,6 +43,9 @@ func TestTroubleshootingBodyValidation(t *testing.T) {
 	if valid.DeviceName != "WIFI_TEST" {
 		t.Fatalf("device_name = %q, want WIFI_TEST", valid.DeviceName)
 	}
+	if valid.FinalSolution != "Calibrated the station path loss table." {
+		t.Fatalf("final_solution = %q", valid.FinalSolution)
+	}
 
 	registryManaged := troubleshootingBody{
 		Title:       "Registry Managed",
@@ -63,6 +67,9 @@ func TestTroubleshootingBodyValidation(t *testing.T) {
 		if fields[key] == "" {
 			t.Fatalf("expected error on %q, got %v", key, fields)
 		}
+	}
+	if fields["final_solution"] != "" {
+		t.Fatalf("final_solution must be optional, got %v", fields)
 	}
 
 	badStep := troubleshootingBody{

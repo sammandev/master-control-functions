@@ -4,8 +4,18 @@
 	import { onDestroy, onMount } from 'svelte';
 	import { page as appPage } from '$app/state';
 	import { toast } from 'svelte-sonner';
-	import { Download, Plus, RefreshCw, Search, SlidersHorizontal, Upload } from '@lucide/svelte';
+	import {
+		Download,
+		FileText,
+		Plus,
+		RefreshCw,
+		Search,
+		SlidersHorizontal,
+		Upload
+	} from '@lucide/svelte';
 	import { listDevices, type DeviceSummary } from '#lib/devices.ts';
+	import { failureToGuideDraft } from '#lib/test-log-draft.ts';
+	import type { LogFailure } from '#lib/test-log-parse.ts';
 	import { createLatestRequestGuard } from '#lib/request-guard.ts';
 	import {
 		categoryLabel,
@@ -36,6 +46,7 @@
 	import TroubleshootingRegistryDialog from '#lib/components/TroubleshootingRegistryDialog.svelte';
 	import TroubleshootingBulkImportDialog from '#lib/components/TroubleshootingBulkImportDialog.svelte';
 	import TroubleshootingExportDialog from '#lib/components/TroubleshootingExportDialog.svelte';
+	import TroubleshootingTestLogDialog from '#lib/components/TroubleshootingTestLogDialog.svelte';
 	import AlertDialog from '#lib/components/ui/alert-dialog.svelte';
 	import Button from '#lib/components/ui/button.svelte';
 	import Input from '#lib/components/ui/input.svelte';
@@ -80,6 +91,7 @@
 	let dialogOpen = $state(false);
 	let dialogMode = $state<TroubleshootingDialogMode>('create');
 	let dialogTarget = $state<TroubleshootingGuideDetail | null>(null);
+	let testLogOpen = $state(false);
 
 	let deleteTarget = $state<TroubleshootingGuideDetail | null>(null);
 	let deleteBusy = $state(false);
@@ -89,7 +101,8 @@
 		selectedDetail
 			? [
 					{ id: 'guide-symptom', label: 'Observed symptom' },
-					{ id: 'guide-root-cause', label: 'Root cause' },
+					{ id: 'guide-root-cause', label: 'Possible causes' },
+					{ id: 'guide-final-solution', label: 'Final solution' },
 					...(selectedDetail.test_log_normal || selectedDetail.test_log_debug
 						? [{ id: 'guide-test-log', label: 'Test log indication' }]
 						: []),
@@ -328,6 +341,16 @@
 		dialogOpen = true;
 	}
 
+	// The draft omits server-owned fields (id, timestamps); the dialog only
+	// reads the prefilled values in create mode, so the partial object is
+	// cast onto the detail type it declares.
+	function openCreateFromFailure(failure: LogFailure) {
+		testLogOpen = false;
+		dialogMode = 'create';
+		dialogTarget = failureToGuideDraft(failure) as TroubleshootingGuideDetail;
+		dialogOpen = true;
+	}
+
 	function openEdit(guide: TroubleshootingGuideDetail) {
 		dialogMode = 'edit';
 		dialogTarget = guide;
@@ -401,6 +424,15 @@
 				<Button size="sm" class="new-guide-button" onclick={openCreate}>
 					<Plus size={14} />
 					<span>New Guide</span>
+				</Button>
+				<Button
+					variant="secondary"
+					size="sm"
+					class="test-log-button"
+					onclick={() => (testLogOpen = true)}
+				>
+					<FileText size={14} />
+					<span>New from test log</span>
 				</Button>
 				<div class="sidebar-action-row">
 					<Button
@@ -694,6 +726,13 @@
 	/>
 {/if}
 
+{#if testLogOpen}
+	<TroubleshootingTestLogDialog
+		onClose={() => (testLogOpen = false)}
+		onPick={openCreateFromFailure}
+	/>
+{/if}
+
 {#if dialogOpen}
 	<TroubleshootingDialog
 		open={dialogOpen}
@@ -703,6 +742,7 @@
 		{categories}
 		{projects}
 		onRegistryChanged={loadMetadata}
+		onDevicesChanged={loadDeviceOptions}
 		onOpenChange={(o) => {
 			dialogOpen = o;
 		}}
@@ -808,7 +848,8 @@
 	.sidebar-actions :global(button) {
 		justify-content: center;
 	}
-	:global(.new-guide-button) {
+	:global(.new-guide-button),
+	:global(.test-log-button) {
 		height: 30px;
 		font-size: 12px;
 	}

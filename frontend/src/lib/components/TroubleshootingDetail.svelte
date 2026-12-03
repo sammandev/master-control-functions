@@ -174,10 +174,24 @@
 				<div class="doc-section-heading">
 					<FileCode2 size={15} class="text-primary shrink-0" />
 					<h3 class="text-muted-foreground text-xs font-semibold tracking-wider uppercase">
-						Root Cause
+						Possible Causes / Hypothesis
 					</h3>
 				</div>
 				<MarkdownRenderer text={guide.root_cause || 'No root cause recorded yet.'} class="mt-2" />
+			</section>
+
+			<section id="guide-final-solution" class="doc-section">
+				<div class="doc-section-heading">
+					<CheckCircle2 size={15} class="text-primary shrink-0" />
+					<h3 class="text-muted-foreground text-xs font-semibold tracking-wider uppercase">
+						Final Solution
+					</h3>
+				</div>
+				{#if guide.final_solution}
+					<MarkdownRenderer text={guide.final_solution} class="mt-2" />
+				{:else}
+					<p class="text-muted-foreground mt-2 text-sm">Not specified.</p>
+				{/if}
 			</section>
 		</div>
 
@@ -471,6 +485,9 @@
 		align-items: center;
 		gap: 8px;
 		margin-bottom: 8px;
+	}
+	.doc-section .doc-section-heading h3 {
+		margin: 0;
 	}
 	.doc-section h3 {
 		margin: 0 0 8px;

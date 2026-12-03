@@ -37,4 +37,57 @@ describe('DevicePicker', () => {
 		await expect.element(trigger).toHaveAttribute('aria-invalid', 'true');
 		await expect.element(trigger).toHaveAttribute('aria-describedby', 'device-error');
 	});
+
+	it('selects an existing device from the list', async () => {
+		const onValueChange = vi.fn();
+		render(DevicePicker, {
+			device: '',
+			summaries: [
+				{ device_name: '', functions: 0, parameters: 0, criteria: 0, examples: 0 },
+				{ device_name: 'WIFI_TEST', functions: 0, parameters: 0, criteria: 0, examples: 0 }
+			],
+			onValueChange
+		});
+
+		await page.getByRole('button', { name: 'Device: Legacy Global' }).click();
+		await page.getByRole('option', { name: 'WIFI_TEST' }).click();
+		expect(onValueChange).toHaveBeenCalledWith('WIFI_TEST');
+	});
+
+	it('creates a new device from an unmatched search term', async () => {
+		const onValueChange = vi.fn();
+		const onCreateDevice = vi.fn().mockResolvedValue(undefined);
+		render(DevicePicker, {
+			device: '',
+			summaries: [
+				{ device_name: 'WIFI_TEST', functions: 0, parameters: 0, criteria: 0, examples: 0 }
+			],
+			onValueChange,
+			onCreateDevice
+		});
+
+		await page.getByRole('button', { name: 'Device: Legacy Global' }).click();
+		await page.getByRole('combobox', { name: 'Search devices' }).fill('NEW_DEVICE');
+		await page.getByRole('button', { name: 'Create device “NEW_DEVICE”' }).click();
+		await page.getByRole('button', { name: 'Create', exact: true }).click();
+		expect(onCreateDevice).toHaveBeenCalledWith('NEW_DEVICE', undefined);
+		expect(onValueChange).toHaveBeenCalledWith('NEW_DEVICE');
+	});
+
+	it('offers no create row without an onCreateDevice handler', async () => {
+		render(DevicePicker, {
+			device: '',
+			summaries: [
+				{ device_name: 'WIFI_TEST', functions: 0, parameters: 0, criteria: 0, examples: 0 }
+			],
+			onValueChange: vi.fn()
+		});
+
+		await page.getByRole('button', { name: 'Device: Legacy Global' }).click();
+		await page.getByRole('combobox', { name: 'Search devices' }).fill('NEW_DEVICE');
+		await expect
+			.element(page.getByRole('button', { name: /Create device/ }))
+			.not.toBeInTheDocument();
+		await expect.element(page.getByText('No devices match your search.')).toBeVisible();
+	});
 });

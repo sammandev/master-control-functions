@@ -311,7 +311,7 @@ var searchSources = []searchSource{
 			total = r.Total
 			hit := searchHit{Type: "troubleshooting", ID: r.ID, Title: r.Title, Subtitle: snippet(r.Symptom),
 				Device: r.DeviceName, Href: troubleshootingHref(r.ID)}
-			populateSearchSnippet(&hit, term, searchTextField{"title", r.Title}, searchTextField{"description", r.Description}, searchTextField{"symptom", r.Symptom}, searchTextField{"root_cause", r.RootCause})
+			populateSearchSnippet(&hit, term, searchTextField{"title", r.Title}, searchTextField{"description", r.Description}, searchTextField{"symptom", r.Symptom}, searchTextField{"root_cause", r.RootCause}, searchTextField{"final_solution", r.FinalSolution})
 			hits = append(hits, hit)
 		}
 		return hits, total, err

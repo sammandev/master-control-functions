@@ -92,7 +92,7 @@ test('opens a deep-linked guide with documentation outline and rendered Markdown
 
 	await page
 		.getByRole('navigation', { name: 'Page outline' })
-		.getByRole('link', { name: 'Root cause' })
+		.getByRole('link', { name: 'Possible causes' })
 		.click();
 	await expect(page).toHaveURL(/#guide-root-cause$/);
 	await expect(page.locator('#guide-root-cause')).toContainText(`${marker} root cause marker`);

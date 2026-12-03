@@ -76,12 +76,13 @@ ORDER BY lower(s.name) = lower(sqlc.arg('q')::text) DESC,
 LIMIT sqlc.arg('max_rows')::bigint;
 
 -- name: SearchTroubleshootingGuides :many
-SELECT g.id, g.title, g.description, g.symptom, g.root_cause, g.device_name, COUNT(*) OVER () AS total
+SELECT g.id, g.title, g.description, g.symptom, g.root_cause, g.final_solution, g.device_name, COUNT(*) OVER () AS total
 FROM troubleshooting_guides g
 WHERE strpos(lower(g.title), lower(sqlc.arg('q')::text)) > 0
    OR strpos(lower(g.description), lower(sqlc.arg('q')::text)) > 0
    OR strpos(lower(g.symptom), lower(sqlc.arg('q')::text)) > 0
    OR strpos(lower(g.root_cause), lower(sqlc.arg('q')::text)) > 0
+   OR strpos(lower(g.final_solution), lower(sqlc.arg('q')::text)) > 0
 ORDER BY lower(g.title) = lower(sqlc.arg('q')::text) DESC,
          strpos(lower(g.title), lower(sqlc.arg('q')::text)) = 1 DESC,
          g.title, g.id

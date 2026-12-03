@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { SvelteMap } from 'svelte/reactivity';
 	import { ArrowDown, ArrowUp, GitBranchPlus, Plus, Trash2 } from '@lucide/svelte';
 	import {
 		ApiError,
@@ -18,7 +19,14 @@
 		type TroubleshootingCategory as RegistryCategory,
 		type TroubleshootingProject
 	} from '#lib/troubleshooting-registry.ts';
-	import type { DeviceSummary } from '#lib/devices.ts';
+	import { createDevice, listDevices, type DeviceSummary } from '#lib/devices.ts';
+	import { createFunction, listFunctions } from '#lib/api.ts';
+	import {
+		parseRow,
+		resolveDeviceToken,
+		validateSnippet,
+		type DeviceInfo
+	} from '#lib/ini-snippet.ts';
 	import { trimEmptyListItems } from '#lib/structured-text.ts';
 	import { formatApiError } from '#lib/client.ts';
 	import {
@@ -26,6 +34,7 @@
 		troubleshootingTransferFileTypes
 	} from '#lib/troubleshooting-transfer.ts';
 	import DevicePicker from '#lib/components/DevicePicker.svelte';
+	import FunctionNamePicker from '#lib/components/FunctionNamePicker.svelte';
 	import Badge from '#lib/components/ui/badge.svelte';
 	import Button from '#lib/components/ui/button.svelte';
 	import Dialog from '#lib/components/ui/dialog.svelte';
@@ -46,7 +55,8 @@
 		projects = [],
 		onOpenChange,
 		onSaved,
-		onRegistryChanged
+		onRegistryChanged,
+		onDevicesChanged
 	}: {
 		open: boolean;
 		mode: TroubleshootingDialogMode;
@@ -57,6 +67,9 @@
 		onOpenChange: (open: boolean) => void;
 		onSaved: (saved: TroubleshootingGuideDetail) => void;
 		onRegistryChanged: () => void | Promise<void>;
+		/** Called after a device is created from inside the dialog so the
+		 * parent can refresh its device summaries. */
+		onDevicesChanged?: () => void | Promise<void>;
 	} = $props();
 
 	let draftSequence = 0;
@@ -72,28 +85,41 @@
 		};
 	}
 
-	let title = $state(untrack(() => (mode === 'edit' ? (initialGuide?.title ?? '') : '')));
-	let description = $state(
-		untrack(() => (mode === 'edit' ? (initialGuide?.description ?? '') : ''))
+	// Edit mode always prefills from initialGuide. Create mode starts blank
+	// unless the caller passes a non-null initialGuide — an intentional draft
+	// (test-log extraction) — since plain create always passes null. Alternate
+	// mode also passes initialGuide but deliberately keeps these fields blank,
+	// so it stays excluded from prefill. Captured once like the field
+	// initializers below: the dialog remounts per opening.
+	const prefillDraft = untrack(
+		() => mode === 'edit' || (mode === 'create' && initialGuide !== null)
 	);
+
+	let title = $state(untrack(() => (prefillDraft ? (initialGuide?.title ?? '') : '')));
+	let description = $state(untrack(() => (prefillDraft ? (initialGuide?.description ?? '') : '')));
 	let category = $state<TroubleshootingCategory>(
 		untrack(() => initialGuide?.category ?? 'connection')
 	);
 	let projectKeys = $state<string[]>(untrack(() => [...(initialGuide?.project_keys ?? [])]));
 	let deviceName = $state(untrack(() => initialGuide?.device_name ?? ''));
 	let functionName = $state(untrack(() => initialGuide?.function_name ?? ''));
-	let symptom = $state(untrack(() => (mode === 'edit' ? (initialGuide?.symptom ?? '') : '')));
-	let rootCause = $state(untrack(() => (mode === 'edit' ? (initialGuide?.root_cause ?? '') : '')));
+	let symptom = $state(untrack(() => (prefillDraft ? (initialGuide?.symptom ?? '') : '')));
+	let rootCause = $state(untrack(() => (prefillDraft ? (initialGuide?.root_cause ?? '') : '')));
+	let finalSolution = $state(
+		untrack(() => (prefillDraft ? (initialGuide?.final_solution ?? '') : ''))
+	);
 	let testLogNormal = $state(
-		untrack(() => (mode === 'edit' ? (initialGuide?.test_log_normal ?? '') : ''))
+		untrack(() => (prefillDraft ? (initialGuide?.test_log_normal ?? '') : ''))
 	);
 	let testLogDebug = $state(
-		untrack(() => (mode === 'edit' ? (initialGuide?.test_log_debug ?? '') : ''))
+		untrack(() => (prefillDraft ? (initialGuide?.test_log_debug ?? '') : ''))
 	);
-	let notes = $state(untrack(() => (mode === 'edit' ? (initialGuide?.notes ?? '') : '')));
+	let notes = $state(untrack(() => (prefillDraft ? (initialGuide?.notes ?? '') : '')));
+	// Draft steps may be partial (no id/position); makeDraftStep always assigns
+	// a client_id and defaults any missing field, matching the add-step flow.
 	let steps = $state<TroubleshootingDraftStep[]>(
 		untrack(() =>
-			mode === 'edit' && initialGuide?.steps.length
+			prefillDraft && initialGuide?.steps.length
 				? initialGuide.steps.map((step) => makeDraftStep(step))
 				: [makeDraftStep()]
 		)
@@ -124,6 +150,121 @@
 			: 'Document the symptom, root cause, and step-by-step verification guides.'
 	);
 
+	function toDeviceInfo(items: DeviceSummary[]): DeviceInfo[] {
+		return items.map((item) => ({
+			name: item.device_name,
+			source: item.source ?? item.sources?.[0] ?? ''
+		}));
+	}
+
+	// Script-snippet diagnostics are advisory. Use the parent-provided options
+	// immediately, then replace them with the canonical catalog response (which
+	// carries source) once the dialog-opening catalog request settles.
+	let catalogDevices = $state<DeviceInfo[]>([]);
+	let catalogDevicesLoaded = $state(false);
+	let catalogRequested = false;
+	let createdDevices = $state<DeviceInfo[]>([]);
+	const validationDevices = $derived.by(() => {
+		const merged = [...(catalogDevicesLoaded ? catalogDevices : toDeviceInfo(deviceSummaries))];
+		for (const created of createdDevices) {
+			const index = merged.findIndex(
+				(device) => device.name.toLowerCase() === created.name.toLowerCase()
+			);
+			if (index >= 0) merged[index] = created;
+			else merged.push(created);
+		}
+		return merged;
+	});
+
+	async function loadValidationDevices() {
+		try {
+			const result = await listDevices();
+			catalogDevices = toDeviceInfo(result.items);
+			catalogDevicesLoaded = true;
+		} catch {
+			// Keep the picker summaries as a fallback; missing catalog data only
+			// means fewer advisory diagnostics.
+		}
+	}
+
+	$effect(() => {
+		if (!open) {
+			catalogRequested = false;
+			return;
+		}
+		if (catalogRequested) return;
+		catalogRequested = true;
+		void loadValidationDevices();
+	});
+
+	const functionsByDevice = new SvelteMap<string, readonly string[]>();
+	// Deliberately non-reactive: in-flight membership only deduplicates the
+	// debounced scheduler. A failed request should not schedule a retry loop.
+	const functionsInFlight: string[] = [];
+
+	function catalogDevicesInSnippet(snippet: string): string[] {
+		const names: string[] = [];
+		for (const line of snippet.split(/\r\n|\r|\n/)) {
+			const tokens = parseRow(line);
+			if (!tokens || (tokens.length !== 7 && tokens.length !== 8)) continue;
+			const resolution = resolveDeviceToken(tokens[0], validationDevices);
+			if (resolution.kind !== 'unknown' && !names.includes(resolution.device.name)) {
+				names.push(resolution.device.name);
+			}
+		}
+		return names;
+	}
+
+	const snippetDevices = $derived.by(() => {
+		const names: string[] = [];
+		for (const step of steps) {
+			for (const device of catalogDevicesInSnippet(step.script_snippet)) {
+				if (!names.includes(device)) names.push(device);
+			}
+		}
+		return names;
+	});
+
+	async function loadFunctionsForDevice(device: string) {
+		if (functionsInFlight.includes(device) || functionsByDevice.has(device)) return;
+		functionsInFlight.push(device);
+		try {
+			const result = await listFunctions({
+				interface: device,
+				sort: 'name',
+				order: 'asc',
+				page_size: 500
+			});
+			const names: string[] = [];
+			for (const item of result.items) {
+				if (item.name && !names.includes(item.name)) names.push(item.name);
+			}
+			functionsByDevice.set(device, names);
+		} catch {
+			// Function diagnostics disappear when the catalog cannot be read; the
+			// snippet itself remains saveable either way.
+		} finally {
+			const index = functionsInFlight.indexOf(device);
+			if (index >= 0) functionsInFlight.splice(index, 1);
+		}
+	}
+
+	$effect(() => {
+		if (!open) return;
+		const needed = snippetDevices.filter(
+			(device) => !functionsByDevice.has(device) && !functionsInFlight.includes(device)
+		);
+		if (!needed.length) return;
+		const timer = setTimeout(() => {
+			for (const device of needed) void loadFunctionsForDevice(device);
+		}, 300);
+		return () => clearTimeout(timer);
+	});
+
+	const stepIssues = $derived(
+		steps.map((step) => validateSnippet(step.script_snippet, validationDevices, functionsByDevice))
+	);
+
 	function addStep() {
 		steps = [...steps, makeDraftStep()];
 	}
@@ -139,14 +280,46 @@
 
 	function validateClient(
 		normalizedSymptom: string,
+		normalizedFinalSolution: string,
 		normalizedSteps: TroubleshootingDraftStep[]
 	): Record<string, string> {
 		const errs: Record<string, string> = {};
 		if (!title.trim()) errs.title = 'Title is required';
+		if (!description.trim()) errs.description = 'Problem description is required';
 		if (!normalizedSymptom) errs.symptom = 'Observed symptom is required';
+		if (!normalizedFinalSolution) errs.final_solution = 'Final solution is required';
 		if (normalizedSteps.length === 0) errs.steps = 'At least one resolution step is required';
 		Object.assign(errs, validateTroubleshootingDraftSteps(normalizedSteps));
 		return errs;
+	}
+
+	// Devices created inside the dialog become selectable immediately; the
+	// parent refreshes its summaries in the background. Functions are created
+	// bare (name only) on the current device scope, inheriting the device
+	// source when known — details are completed later in the catalog.
+	async function createDeviceOption(deviceNameToCreate: string, source?: 'DLL' | 'BUILT-IN') {
+		const created = await createDevice(deviceNameToCreate, source);
+		const info = { name: created.device_name, source: created.source ?? source ?? '' };
+		const index = createdDevices.findIndex(
+			(device) => device.name.toLowerCase() === info.name.toLowerCase()
+		);
+		if (index >= 0) createdDevices[index] = info;
+		else createdDevices = [...createdDevices, info];
+		await onDevicesChanged?.();
+	}
+
+	const deviceSource = $derived(
+		deviceSummaries.find((item) => item.device_name === deviceName)?.source ??
+			deviceSummaries.find((item) => item.device_name === deviceName)?.sources?.[0] ??
+			'DLL'
+	);
+
+	async function createFunctionForDevice(name: string, source: 'DLL' | 'BUILT-IN') {
+		await createFunction({ source, interface: deviceName, name });
+		const catalogued = functionsByDevice.get(deviceName);
+		if (catalogued && !catalogued.some((item) => item.toLowerCase() === name.toLowerCase())) {
+			functionsByDevice.set(deviceName, [...catalogued, name]);
+		}
 	}
 
 	async function createCategory(label: string) {
@@ -180,6 +353,7 @@
 			functionName = draft.function_name;
 			symptom = draft.symptom;
 			rootCause = draft.root_cause;
+			finalSolution = draft.final_solution ?? '';
 			testLogNormal = draft.test_log_normal;
 			testLogDebug = draft.test_log_debug;
 			notes = draft.notes;
@@ -198,12 +372,13 @@
 		if (busy || importing) return;
 		generalError = '';
 		const normalizedSymptom = trimEmptyListItems(symptom);
+		const normalizedFinalSolution = trimEmptyListItems(finalSolution);
 		const normalizedSteps = steps.map((s) => ({
 			...s,
 			instruction: trimEmptyListItems(s.instruction),
 			verification: trimEmptyListItems(s.verification)
 		}));
-		const errs = validateClient(normalizedSymptom, normalizedSteps);
+		const errs = validateClient(normalizedSymptom, normalizedFinalSolution, normalizedSteps);
 		if (Object.keys(errs).length > 0) {
 			fieldErrors = errs;
 			return;
@@ -219,6 +394,7 @@
 			function_name: functionName.trim(),
 			symptom: normalizedSymptom,
 			root_cause: trimEmptyListItems(rootCause),
+			final_solution: normalizedFinalSolution,
 			test_log_normal: testLogNormal,
 			test_log_debug: testLogDebug,
 			notes,
@@ -303,7 +479,7 @@
 			<div class="mt-2.5 grid gap-3 sm:grid-cols-2">
 				<div class="grid gap-1.5 sm:col-span-2">
 					<label for="guide-title" class="text-foreground text-xs font-semibold">
-						Solution / Manifestation Title <span class="text-destructive">*</span>
+						Title <span class="text-destructive">*</span>
 					</label>
 					<Input
 						id="guide-title"
@@ -320,14 +496,22 @@
 
 				<div class="grid gap-1.5 sm:col-span-2">
 					<label for="guide-description" class="text-foreground text-xs font-semibold">
-						Description
+						Problem Description <span class="text-destructive">*</span>
 					</label>
 					<Textarea
 						id="guide-description"
 						rows={2}
 						bind:value={description}
 						placeholder="Briefly explain when this solution applies and what the reader will verify."
+						aria-invalid={fieldErrors.description ? 'true' : undefined}
+						aria-describedby={fieldErrors.description ? 'guide-description-error' : undefined}
+						required
 					/>
+					{#if fieldErrors.description}
+						<span id="guide-description-error" class="text-destructive text-xs">
+							{fieldErrors.description}
+						</span>
+					{/if}
 				</div>
 
 				<div class="grid gap-1.5">
@@ -346,6 +530,7 @@
 						onValueChange={(d) => {
 							deviceName = d;
 						}}
+						onCreateDevice={createDeviceOption}
 					/>
 					{#if fieldErrors.device_name}
 						<span id="guide-device-error" class="text-destructive text-xs">
@@ -358,12 +543,20 @@
 					<label for="guide-function-name" class="text-foreground text-xs font-semibold">
 						Related Function Name
 					</label>
-					<Input
+					<FunctionNamePicker
 						id="guide-function-name"
+						device={deviceName}
 						bind:value={functionName}
-						class="font-mono"
-						placeholder="e.g. TX_MULTI_VERIFICATION, SENDSTR_AND_WAITSTR, MAIN_FLOW"
+						invalid={Boolean(fieldErrors.function_name)}
+						describedBy={fieldErrors.function_name ? 'guide-function-name-error' : undefined}
+						defaultSource={deviceSource}
+						onCreateFunction={createFunctionForDevice}
 					/>
+					{#if fieldErrors.function_name}
+						<span id="guide-function-name-error" class="text-destructive text-xs">
+							{fieldErrors.function_name}
+						</span>
+					{/if}
 				</div>
 
 				<div class="grid gap-1.5">
@@ -440,7 +633,7 @@
 
 				<div class="grid gap-1.5">
 					<label for="guide-root-cause" class="text-foreground text-xs font-semibold">
-						Root Cause Explanation
+						Possible Causes / Hypothesis
 					</label>
 					<StructuredTextEditor
 						id="guide-root-cause"
@@ -449,6 +642,28 @@
 						aria-describedby="guide-list-hint"
 						placeholder="Why does this happen in the MCV2 script, INI configuration, DUT firmware, or RF station?"
 					/>
+				</div>
+
+				<div class="grid gap-1.5">
+					<label for="guide-final-solution" class="text-foreground text-xs font-semibold">
+						Final Solution <span class="text-destructive">*</span>
+					</label>
+					<StructuredTextEditor
+						id="guide-final-solution"
+						rows={3}
+						bind:value={finalSolution}
+						placeholder="What permanently resolves the issue once the cause is confirmed?"
+						aria-invalid={fieldErrors.final_solution ? 'true' : undefined}
+						aria-describedby={fieldErrors.final_solution
+							? 'guide-final-solution-error'
+							: 'guide-list-hint'}
+						required
+					/>
+					{#if fieldErrors.final_solution}
+						<span id="guide-final-solution-error" class="text-destructive text-xs">
+							{fieldErrors.final_solution}
+						</span>
+					{/if}
 				</div>
 				<div class="grid gap-1.5">
 					<label for="guide-log-normal">Normal Log</label><Textarea
@@ -588,8 +803,24 @@
 										rows={2}
 										class="font-mono text-xs"
 										bind:value={step.script_snippet}
-										placeholder="DLL:WIFI_TEST,TX_MULTI_VERIFICATION,..."
+										aria-describedby={stepIssues[idx].length
+											? `step-snippet-issues-${idx}`
+											: undefined}
+										placeholder="DLLWIFI_TEST|TX_MULTI_VERIFICATION|ANT=1|POWER=-1.5~1.5|10000|NEXT|FAIL"
 									/>
+									{#if stepIssues[idx].length}
+										<div id="step-snippet-issues-{idx}" class="grid gap-0.5" aria-live="polite">
+											{#each stepIssues[idx] as issue (`${issue.line}:${issue.severity}:${issue.message}`)}
+												<p
+													class={issue.severity === 'error'
+														? 'text-destructive text-[11px] leading-4'
+														: 'text-warn text-[11px] leading-4'}
+												>
+													Line {issue.line}: {issue.message}
+												</p>
+											{/each}
+										</div>
+									{/if}
 								</div>
 
 								<div class="grid gap-1">

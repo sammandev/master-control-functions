@@ -217,7 +217,7 @@ func writeTroubleshootingTransferGuide(c fiber.Ctx, q *store.Queries, guide trou
 	if guide.ID == nil {
 		g, err := q.InsertTroubleshootingGuide(c.Context(), store.InsertTroubleshootingGuideParams{
 			Title: b.Title, Description: troubleshootingDescriptionValue(b.Description), Category: b.Category, DeviceName: b.DeviceName,
-			FunctionName: b.FunctionName, Symptom: b.Symptom, RootCause: b.RootCause,
+			FunctionName: b.FunctionName, Symptom: b.Symptom, RootCause: b.RootCause, FinalSolution: b.FinalSolution,
 			TestLogNormal: b.TestLogNormal, TestLogDebug: b.TestLogDebug, Notes: b.Notes,
 			CreatedAt: now, UpdatedAt: now,
 		})
@@ -237,7 +237,7 @@ func writeTroubleshootingTransferGuide(c fiber.Ctx, q *store.Queries, guide trou
 		}
 		if err := q.UpdateTroubleshootingGuideMeta(c.Context(), store.UpdateTroubleshootingGuideMetaParams{
 			ID: id, Title: b.Title, Description: description, Category: b.Category, DeviceName: b.DeviceName,
-			FunctionName: b.FunctionName, Symptom: b.Symptom, RootCause: b.RootCause,
+			FunctionName: b.FunctionName, Symptom: b.Symptom, RootCause: b.RootCause, FinalSolution: b.FinalSolution,
 			TestLogNormal: b.TestLogNormal, TestLogDebug: b.TestLogDebug, Notes: b.Notes,
 			UpdatedAt: now,
 		}); err != nil {
@@ -384,7 +384,7 @@ func loadTroubleshootingExport(c fiber.Ctx, q *store.Queries, d *sql.DB, in trou
 		}
 		b := troubleshootingBody{
 			Title: g.Title, Description: troubleshootingDescription(g.Description), Category: g.Category, ProjectKeys: g.ProjectKeys, DeviceName: g.DeviceName,
-			FunctionName: g.FunctionName, Symptom: g.Symptom, RootCause: g.RootCause,
+			FunctionName: g.FunctionName, Symptom: g.Symptom, RootCause: g.RootCause, FinalSolution: g.FinalSolution,
 			TestLogNormal: g.TestLogNormal, TestLogDebug: g.TestLogDebug, Notes: g.Notes,
 			Steps: make([]troubleshootingStepBody, 0, len(g.Steps)),
 		}
@@ -417,7 +417,7 @@ func loadTroubleshootingExportGuides(ctx context.Context, q *store.Queries, filt
 			ID: &row.ID,
 			troubleshootingBody: troubleshootingBody{
 				Title: row.Title, Description: troubleshootingDescription(row.Description), Category: row.Category, ProjectKeys: projects, DeviceName: row.DeviceName,
-				FunctionName: row.FunctionName, Symptom: row.Symptom, RootCause: row.RootCause,
+				FunctionName: row.FunctionName, Symptom: row.Symptom, RootCause: row.RootCause, FinalSolution: row.FinalSolution,
 				TestLogNormal: row.TestLogNormal, TestLogDebug: row.TestLogDebug, Notes: row.Notes,
 				Steps: []troubleshootingStepBody{},
 			},

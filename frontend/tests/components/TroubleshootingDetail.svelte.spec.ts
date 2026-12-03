@@ -18,6 +18,7 @@ function guide(overrides: Partial<TroubleshootingGuideDetail> = {}): Troubleshoo
 		function_name: 'RX_VERIFY_PER',
 		symptom: 'RX check times out.',
 		root_cause: 'Prompt mismatch.',
+		final_solution: 'Aligned the RD_SETTING prompt with the DUT shell.',
 		test_log_normal: 'Normal log',
 		test_log_debug: 'Debug log',
 		notes: 'Check the fixture.',
@@ -47,6 +48,7 @@ const alternateGuide: TroubleshootingGuideListItem = {
 	function_name: 'RX_VERIFY_PER',
 	symptom: 'The alternate receive path times out.',
 	root_cause: 'The retry window is too short.',
+	final_solution: 'Extended the retry window to 20 ms.',
 	test_log_normal: '',
 	test_log_debug: '',
 	notes: '',
@@ -79,8 +81,26 @@ describe('TroubleshootingDetail', () => {
 
 		await expect.element(page.getByRole('heading', { name: 'RX timeout' })).toBeVisible();
 		await expect.element(page.getByText('RX check times out.')).toBeVisible();
+		await expect
+			.element(page.getByRole('heading', { name: 'Possible Causes / Hypothesis' }))
+			.toBeVisible();
 		await expect.element(page.getByText('Prompt mismatch.')).toBeVisible();
+		await expect
+			.element(page.getByRole('heading', { name: 'Final Solution', exact: true }))
+			.toBeVisible();
+		await expect
+			.element(page.getByText('Aligned the RD_SETTING prompt with the DUT shell.'))
+			.toBeVisible();
 		await expect.element(page.getByText('Inspect the prompt.')).toBeVisible();
+	});
+
+	it('shows a muted fallback when no final solution is recorded', async () => {
+		renderDetail(guide({ final_solution: '' }));
+
+		const section = document.getElementById('guide-final-solution');
+		expect(section).not.toBeNull();
+		expect(section?.textContent).toContain('Not specified.');
+		expect(section?.querySelector('p')?.className).toContain('text-muted-foreground');
 	});
 
 	it('renders markdown in guide fields while preserving script snippets exactly', async () => {

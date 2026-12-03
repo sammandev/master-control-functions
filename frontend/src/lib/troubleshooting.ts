@@ -26,8 +26,12 @@ export interface TroubleshootingGuideDetail {
 	project_keys: string[];
 	device_name: string;
 	function_name: string;
+	/** Source of the referenced function resolved from the catalog;
+	 * empty when the function is unknown. */
+	function_source?: string;
 	symptom: string;
 	root_cause: string;
+	final_solution: string;
 	test_log_normal: string;
 	test_log_debug: string;
 	notes: string;
@@ -47,6 +51,7 @@ export interface TroubleshootingGuideListItem {
 	function_name: string;
 	symptom: string;
 	root_cause: string;
+	final_solution: string;
 	test_log_normal: string;
 	test_log_debug: string;
 	notes: string;
@@ -94,6 +99,7 @@ export interface TroubleshootingGuideInput {
 	function_name: string;
 	symptom: string;
 	root_cause: string;
+	final_solution: string;
 	test_log_normal: string;
 	test_log_debug: string;
 	notes: string;
@@ -312,6 +318,23 @@ export function findRelatedGuides(
 }
 
 /**
+ * INI natural-key style reference "device|function" — DLL-sourced devices
+ * carry the DLL prefix (DLLWIFI_TEST|TX_MULTI_VERIFICATION), built-in devices
+ * stay bare (SSH|SENDSTR_AND_WAITSTR). Degrades to whichever side is present
+ * when the other is blank.
+ */
+export function combinedDeviceFunction(
+	guide: Pick<TroubleshootingGuideDetail, 'device_name' | 'function_name' | 'function_source'>
+): string {
+	const devicePart =
+		(guide.function_source ?? '').toUpperCase() === 'DLL'
+			? `DLL${guide.device_name}`
+			: guide.device_name;
+	if (devicePart && guide.function_name) return `${devicePart}|${guide.function_name}`;
+	return devicePart || guide.function_name;
+}
+
+/**
  * Formats a troubleshooting guide and any sibling solutions for the same group
  * into a structured Markdown + JSON block ready to paste into an AI assistant or MCP prompt.
  */
@@ -324,14 +347,16 @@ export function formatTroubleshootingAiContext(
 		...(guide.description ? [guide.description, ''] : []),
 		`- **Category**: ${categoryLabel(guide.category)} (\`${guide.category}\`)`,
 		`- **Projects**: ${guide.project_keys.join(', ') || 'None'}`,
-		`- **Device Scope**: ${guide.device_name || 'Global'}`,
-		`- **Function / Flow**: ${guide.function_name || 'N/A'}`,
+		`- **Device/Function**: ${combinedDeviceFunction(guide)}`,
 		'',
 		'## Observed Symptom / Log Signature',
 		guide.symptom,
 		'',
-		'## Root Cause',
+		'## Possible Causes / Hypothesis',
 		guide.root_cause || 'Not specified.',
+		'',
+		'## Final Solution',
+		guide.final_solution || 'Not specified.',
 		'',
 		'## Normal Test Log',
 		guide.test_log_normal || 'Not specified.',

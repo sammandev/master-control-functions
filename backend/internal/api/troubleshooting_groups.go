@@ -118,7 +118,7 @@ func listTroubleshootingGroupGuides(q *store.Queries) fiber.Handler {
 			}
 			items = append(items, troubleshootingListItem{
 				ID: row.ID, Title: row.Title, Description: row.Description, Category: row.Category, DeviceName: row.DeviceName, FunctionName: row.FunctionName,
-				ProjectKeys: keys, Symptom: row.Symptom, RootCause: row.RootCause, StepCount: row.StepCount, RelatedCount: row.RelatedCount,
+				ProjectKeys: keys, Symptom: row.Symptom, RootCause: row.RootCause, FinalSolution: row.FinalSolution, StepCount: row.StepCount, RelatedCount: row.RelatedCount,
 				TestLogNormal: row.TestLogNormal, TestLogDebug: row.TestLogDebug, Notes: row.Notes,
 				CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
 			})

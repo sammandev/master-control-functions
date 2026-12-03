@@ -135,8 +135,10 @@ func TestSearchAllTypes(t *testing.T) {
 func TestSearchSnippetsAndTypes(t *testing.T) {
 	app, _ := newLinksTestApp(t)
 	term := "unusually_specific_failure_phrase"
+	finalTerm := "unusually_specific_resolution_phrase"
 	rootCause := strings.Repeat("context before ", 20) + term + strings.Repeat(" context after", 20)
-	payload := `{"title":"Plain guide","category":"connection","symptom":"ordinary symptom","root_cause":` + strconv.Quote(rootCause) + `,"steps":[{"title":"Check","instruction":"Look"}]}`
+	finalSolution := strings.Repeat("resolution before ", 20) + finalTerm + strings.Repeat(" resolution after", 20)
+	payload := `{"title":"Plain guide","category":"connection","symptom":"ordinary symptom","root_cause":` + strconv.Quote(rootCause) + `,"final_solution":` + strconv.Quote(finalSolution) + `,"steps":[{"title":"Check","instruction":"Look"}]}`
 	guide := createdID(t, app, "/api/troubleshooting", payload)
 	got := search(t, app, "q="+term+"&types=troubleshooting")
 	if len(got.Groups) != 1 || got.Groups[0].Type != "troubleshooting" || len(got.Groups[0].Items) == 0 {
@@ -148,6 +150,17 @@ func TestSearchSnippetsAndTypes(t *testing.T) {
 	}
 	if !strings.Contains(hit.Snippet, term) || !strings.HasPrefix(hit.Snippet, "…") || !strings.HasSuffix(hit.Snippet, "…") {
 		t.Fatalf("centered root-cause snippet: %+v", hit)
+	}
+	finalGot := search(t, app, "q="+finalTerm+"&types=troubleshooting")
+	if len(finalGot.Groups) != 1 || len(finalGot.Groups[0].Items) == 0 {
+		t.Fatalf("final-solution search: %+v", finalGot.Groups)
+	}
+	finalHit := finalGot.Groups[0].Items[0]
+	if finalHit.Href != "/troubleshooting?guide="+itoa(guide) || finalHit.MatchedField != "final_solution" || finalHit.Rank != 3 {
+		t.Fatalf("final-solution hit metadata: %+v", finalHit)
+	}
+	if !strings.Contains(finalHit.Snippet, finalTerm) {
+		t.Fatalf("final-solution snippet: %+v", finalHit)
 	}
 	filtered := search(t, app, "q="+term+"&types=device,function")
 	for _, group := range filtered.Groups {

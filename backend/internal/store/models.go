@@ -267,6 +267,7 @@ type McpV1TroubleshootingGuide struct {
 	TestLogDebug  string
 	Notes         string
 	Description   string
+	FinalSolution string
 }
 
 type McpV1TroubleshootingStep struct {
@@ -430,6 +431,7 @@ type TroubleshootingGuide struct {
 	Notes         string
 	TestLogDebug  string
 	Description   string
+	FinalSolution string
 }
 
 type TroubleshootingGuideProject struct {

@@ -47,6 +47,7 @@ type troubleshootingBody struct {
 	FunctionName  string                    `json:"function_name"`
 	Symptom       string                    `json:"symptom"`
 	RootCause     string                    `json:"root_cause"`
+	FinalSolution string                    `json:"final_solution"`
 	TestLogNormal string                    `json:"test_log_normal"`
 	TestLogDebug  string                    `json:"test_log_debug"`
 	Notes         string                    `json:"notes"`
@@ -82,6 +83,7 @@ func (b *troubleshootingBody) validateWithTextNormalization(trimText bool) map[s
 	if trimText {
 		b.Symptom = strings.TrimSpace(b.Symptom)
 		b.RootCause = strings.TrimSpace(b.RootCause)
+		b.FinalSolution = strings.TrimSpace(b.FinalSolution)
 	}
 
 	if b.Title == "" {
@@ -220,8 +222,12 @@ type troubleshootingGuideResponse struct {
 	ProjectKeys   []string                      `json:"project_keys"`
 	DeviceName    string                        `json:"device_name"`
 	FunctionName  string                        `json:"function_name"`
+	// FunctionSource is resolved from the catalog by (device, function
+	// name); "" when the referenced function is unknown to the catalog.
+	FunctionSource string                       `json:"function_source"`
 	Symptom       string                        `json:"symptom"`
 	RootCause     string                        `json:"root_cause"`
+	FinalSolution string                        `json:"final_solution"`
 	TestLogNormal string                        `json:"test_log_normal"`
 	TestLogDebug  string                        `json:"test_log_debug"`
 	Notes         string                        `json:"notes"`
@@ -241,6 +247,7 @@ type troubleshootingListItem struct {
 	FunctionName  string   `json:"function_name"`
 	Symptom       string   `json:"symptom"`
 	RootCause     string   `json:"root_cause"`
+	FinalSolution string   `json:"final_solution"`
 	TestLogNormal string   `json:"test_log_normal"`
 	TestLogDebug  string   `json:"test_log_debug"`
 	Notes         string   `json:"notes"`
@@ -292,6 +299,13 @@ func troubleshootingDetail(c fiber.Ctx, q *store.Queries, id int64) (troubleshoo
 			Verification:  r.Verification,
 		})
 	}
+	functionSource := ""
+	if g.FunctionName != "" {
+		functionSource, err = q.GetFunctionSourceByInterfaceAndName(c.Context(), g.DeviceName, g.FunctionName)
+		if err != nil {
+			return troubleshootingGuideResponse{}, err
+		}
+	}
 	return troubleshootingGuideResponse{
 		ID:            g.ID,
 		Title:         g.Title,
@@ -300,8 +314,10 @@ func troubleshootingDetail(c fiber.Ctx, q *store.Queries, id int64) (troubleshoo
 		ProjectKeys:   projects,
 		DeviceName:    g.DeviceName,
 		FunctionName:  g.FunctionName,
+		FunctionSource: functionSource,
 		Symptom:       g.Symptom,
 		RootCause:     g.RootCause,
+		FinalSolution: g.FinalSolution,
 		TestLogNormal: g.TestLogNormal,
 		TestLogDebug:  g.TestLogDebug,
 		Notes:         g.Notes,
@@ -408,6 +424,7 @@ func listTroubleshootingGuides(q *store.Queries) fiber.Handler {
 				FunctionName:  r.FunctionName,
 				Symptom:       r.Symptom,
 				RootCause:     r.RootCause,
+				FinalSolution: r.FinalSolution,
 				TestLogNormal: r.TestLogNormal,
 				TestLogDebug:  r.TestLogDebug,
 				Notes:         r.Notes,
@@ -460,6 +477,7 @@ func createTroubleshootingGuide(q *store.Queries, d *sql.DB) fiber.Handler {
 				FunctionName:  b.FunctionName,
 				Symptom:       b.Symptom,
 				RootCause:     b.RootCause,
+				FinalSolution: b.FinalSolution,
 				TestLogNormal: b.TestLogNormal,
 				TestLogDebug:  b.TestLogDebug,
 				Notes:         b.Notes,
@@ -514,7 +532,7 @@ func listRelatedTroubleshootingGuides(q *store.Queries) fiber.Handler {
 			items = append(items, troubleshootingListItem{
 				ID: row.ID, Title: row.Title, Description: row.Description, Category: row.Category, ProjectKeys: projects,
 				DeviceName: row.DeviceName, FunctionName: row.FunctionName,
-				Symptom: row.Symptom, RootCause: row.RootCause, StepCount: row.StepCount, RelatedCount: row.RelatedCount,
+				Symptom: row.Symptom, RootCause: row.RootCause, FinalSolution: row.FinalSolution, StepCount: row.StepCount, RelatedCount: row.RelatedCount,
 				TestLogNormal: row.TestLogNormal, TestLogDebug: row.TestLogDebug, Notes: row.Notes,
 				CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
 			})
@@ -588,6 +606,7 @@ func updateTroubleshootingGuide(q *store.Queries, d *sql.DB) fiber.Handler {
 				FunctionName:  b.FunctionName,
 				Symptom:       b.Symptom,
 				RootCause:     b.RootCause,
+				FinalSolution: b.FinalSolution,
 				TestLogNormal: b.TestLogNormal,
 				TestLogDebug:  b.TestLogDebug,
 				Notes:         b.Notes,

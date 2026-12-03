@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { Combobox, Popover } from 'bits-ui';
-	import { Check, ChevronDown, Globe, Search, X } from '@lucide/svelte';
+	import { Check, ChevronDown, Globe, Plus, Search, X } from '@lucide/svelte';
 	import { devicePath, listDevices, type DeviceSummary } from '#lib/devices.ts';
 	import { cn } from '#lib/utils.ts';
 
@@ -18,7 +18,8 @@
 		compact = false,
 		comfortable = false,
 		heading = false,
-		onValueChange
+		onValueChange,
+		onCreateDevice
 	}: {
 		device: string;
 		summaries?: DeviceSummary[];
@@ -34,6 +35,9 @@
 		comfortable?: boolean;
 		heading?: boolean;
 		onValueChange: (device: string) => void;
+		/** Enables the create row inside the dropdown: called with the new
+		 * device name and optional source; throw to surface the error inline. */
+		onCreateDevice?: (deviceName: string, source?: 'DLL' | 'BUILT-IN') => Promise<void>;
 	} = $props();
 
 	let open = $state(false);
@@ -42,15 +46,48 @@
 	let loaded = $state<DeviceSummary[]>([]);
 	let loading = $state(false);
 	let error = $state('');
+	let creating = $state(false);
+	let createError = $state('');
+	let createOpen = $state(false);
+	let createSource = $state<'' | 'DLL' | 'BUILT-IN'>('');
+	// Devices created through this picker, merged in case the parent
+	// summaries refresh has not landed yet.
+	let createdNames = $state<string[]>([]);
 	const currentLabel = $derived(
 		allowAll && device === '_all' ? 'All Devices' : device || blankLabel
 	);
 	const names = $derived([
 		'',
 		...new Set(
-			(summaries?.length ? summaries : loaded).map((item) => item.device_name).filter(Boolean)
+			[
+				...(summaries?.length ? summaries : loaded).map((item) => item.device_name),
+				...createdNames
+			].filter(Boolean)
 		)
 	]);
+	const normalizedTerm = $derived(term.trim().toLocaleLowerCase());
+	const hasExactMatch = $derived(
+		names.some((name) => name.toLocaleLowerCase() === normalizedTerm)
+	);
+	const canCreate = $derived(Boolean(onCreateDevice) && normalizedTerm.length > 0 && !hasExactMatch);
+
+	async function createDeviceOption() {
+		const name = term.trim();
+		if (!canCreate || creating || !name || !onCreateDevice) return;
+		creating = true;
+		createError = '';
+		try {
+			await onCreateDevice(name, createSource || undefined);
+			if (!createdNames.includes(name)) createdNames = [...createdNames, name];
+			onValueChange(name);
+			term = '';
+			open = false;
+		} catch (cause) {
+			createError = cause instanceof Error ? cause.message : String(cause);
+		} finally {
+			creating = false;
+		}
+	}
 	const options = $derived(
 		[
 			...(allowAll ? [{ value: '_all', label: 'All Devices', device: '_all' }] : []),
@@ -92,6 +129,8 @@
 		bind:open
 		onOpenChange={(next) => {
 			term = '';
+			createError = '';
+			createOpen = false;
 			if (next) void loadOptions();
 		}}
 	>
@@ -153,7 +192,10 @@
 							placeholder="Search devices"
 							autocomplete="off"
 							class="border-border bg-background placeholder:text-muted-foreground focus-visible:outline-ring h-9 w-full rounded-[4px] border pr-9 pl-9 text-sm focus-visible:outline-2"
-							oninput={(event) => (term = event.currentTarget.value)}
+							oninput={(event) => {
+								term = event.currentTarget.value;
+								createError = '';
+							}}
 						/>
 						{#if term}
 							<button
@@ -196,12 +238,63 @@
 									{/snippet}
 								</Combobox.Item>
 							{:else}
-								<p role="status" class="text-muted-foreground px-2 py-3 text-sm">
-									No devices match your search.
-								</p>
+								{#if !canCreate}
+									<p role="status" class="text-muted-foreground px-2 py-3 text-sm">
+										No devices match your search.
+									</p>
+								{/if}
 							{/each}
 						</Combobox.Viewport>
 					</Combobox.ContentStatic>
+					{#if canCreate}
+						{#if !createOpen}
+							<button
+								type="button"
+								class="border-border hover:bg-accent focus-visible:outline-ring mt-2 flex min-h-9 w-full items-center gap-2 rounded-sm border px-2 py-2 text-left text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-1"
+								onclick={() => (createOpen = true)}
+							>
+								<Plus size={16} class="shrink-0" />
+								<span class="min-w-0 truncate">Create device “{term.trim()}”</span>
+							</button>
+						{:else}
+							<div class="border-border mt-2 grid gap-2 rounded-sm border p-2">
+								<p class="text-foreground truncate text-sm font-medium">
+									Create device “{term.trim()}”
+								</p>
+								<label class="text-muted-foreground flex items-center gap-2 text-xs">
+									<span>Source</span>
+									<select
+										bind:value={createSource}
+										class="border-border bg-background text-foreground h-7 flex-1 rounded-[4px] border px-1.5 text-xs"
+									>
+										<option value="">Unspecified</option>
+										<option value="DLL">DLL</option>
+										<option value="BUILT-IN">BUILT-IN</option>
+									</select>
+								</label>
+								<div class="flex items-center justify-end gap-1.5">
+									<button
+										type="button"
+										class="text-muted-foreground hover:bg-accent focus-visible:outline-ring h-7 rounded-sm px-2 text-xs focus-visible:outline-2"
+										onclick={() => (createOpen = false)}
+									>
+										Cancel
+									</button>
+									<button
+										type="button"
+										disabled={creating}
+										class="border-primary bg-primary text-primary-foreground focus-visible:outline-ring h-7 rounded-sm border px-2 text-xs font-medium focus-visible:outline-2 disabled:cursor-wait disabled:opacity-60"
+										onclick={createDeviceOption}
+									>
+										{creating ? 'Creating…' : 'Create'}
+									</button>
+								</div>
+							</div>
+						{/if}
+					{/if}
+					{#if createError}
+						<p role="alert" class="text-destructive px-2 pt-2 text-sm">{createError}</p>
+					{/if}
 				</Combobox.Root>
 			</Popover.Content>
 		</Popover.Portal>

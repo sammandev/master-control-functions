@@ -19,8 +19,10 @@ const baseGuide: TroubleshootingGuideDetail = {
 	project_keys: ['alpha'],
 	device_name: 'WIFI_TEST',
 	function_name: 'TX_MULTI_VERIFICATION',
+	function_source: 'DLL',
 	symptom: 'TX power fails criteria check immediately even though measured dBm is near target.',
 	root_cause: 'POWER criterion was entered as absolute bounds instead of relative tolerance.',
+	final_solution: 'Corrected POWER criterion to relative tolerance -1.5~1.5 dB.',
 	test_log_normal: 'ERRCODE:104',
 	test_log_debug: '',
 	notes: '',
@@ -55,6 +57,7 @@ const catalogItems: TroubleshootingGuideListItem[] = [
 		function_name: 'TX_MULTI_VERIFICATION',
 		symptom: 'Measured TX power is 4 dB lower across all frequencies on a station.',
 		root_cause: 'Station RF cable loss compensation table is stale.',
+		final_solution: 'Re-measured the station RF path loss and refreshed the compensation table.',
 		test_log_normal: '',
 		test_log_debug: '',
 		notes: '',
@@ -73,6 +76,7 @@ const catalogItems: TroubleshootingGuideListItem[] = [
 		function_name: 'TX_MULTI_VERIFICATION',
 		symptom: 'EVM fails on MCS11 while power passes.',
 		root_cause: 'PA compression at high target power.',
+		final_solution: 'Lowered TX_TARGET_POWER to keep the PA in its linear region.',
 		test_log_normal: '',
 		test_log_debug: '',
 		notes: '',
@@ -91,6 +95,7 @@ const catalogItems: TroubleshootingGuideListItem[] = [
 		function_name: 'SENDSTR_AND_WAITSTR',
 		symptom: 'Timeout waiting for shell prompt.',
 		root_cause: 'Prompt mismatch.',
+		final_solution: 'Aligned RD_SETTING prompt text with the DUT shell prompt.',
 		test_log_normal: '',
 		test_log_debug: '',
 		notes: '',
@@ -119,8 +124,15 @@ test('formatTroubleshootingAiContext includes problem tags, steps, script snippe
 	expect(context).toContain(
 		'# MCV2 Troubleshooting Guide: TX_MULTI_VERIFICATION Power Out of Spec'
 	);
+	expect(context).toContain('## Possible Causes / Hypothesis');
+	expect(context).toContain('## Final Solution');
+	expect(context).toContain('Corrected POWER criterion to relative tolerance -1.5~1.5 dB.');
 	expect(context).toContain('ERRCODE:104');
-	expect(context).toContain('WIFI_TEST');
+	expect(context).toContain('- **Device/Function**: DLLWIFI_TEST|TX_MULTI_VERIFICATION');
+	const builtin = { ...baseGuide, device_name: 'SSH', function_name: 'SENDSTR_AND_WAITSTR', function_source: 'BUILT-IN' };
+	expect(formatTroubleshootingAiContext(builtin, [])).toContain(
+		'- **Device/Function**: SSH|SENDSTR_AND_WAITSTR'
+	);
 	expect(context).toContain('Step 1: Check TX_TARGET_POWER and POWER criterion');
 	expect(context).toContain('DLL:WIFI_TEST,TX_MULTI_VERIFICATION');
 	expect(context).toContain('Alternative Solutions (2)');

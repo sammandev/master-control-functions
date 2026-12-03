@@ -42,6 +42,26 @@ func markdownMetadata(label, value string) string {
 	return "- **" + label + ":** " + value + "\n"
 }
 
+// combinedDeviceFunction renders the INI natural-key style reference
+// "device|function" where DLL-sourced devices carry the DLL prefix
+// (e.g. DLLWIFI_TEST|TX_MULTI_VERIFICATION) and built-in devices stay bare
+// (e.g. SSH|SENDSTR_AND_WAITSTR), degrading to whichever side is present
+// when the other is blank.
+func combinedDeviceFunction(source, device, function string) string {
+	devicePart := device
+	if strings.EqualFold(source, "DLL") {
+		devicePart = "DLL" + device
+	}
+	switch {
+	case devicePart != "" && function != "":
+		return devicePart + "|" + function
+	case devicePart != "":
+		return devicePart
+	default:
+		return function
+	}
+}
+
 func troubleshootingGuideMarkdown(guide troubleshootingGuideResponse, alternatives []troubleshootingListItem) string {
 	var out strings.Builder
 	out.WriteString("# " + guide.Title + "\n\n")
@@ -50,8 +70,7 @@ func troubleshootingGuideMarkdown(guide troubleshootingGuideResponse, alternativ
 	}
 	var metadata strings.Builder
 	metadata.WriteString(markdownMetadata("Category", guide.Category))
-	metadata.WriteString(markdownMetadata("Device", guide.DeviceName))
-	metadata.WriteString(markdownMetadata("Function", guide.FunctionName))
+	metadata.WriteString(markdownMetadata("Device/Function", combinedDeviceFunction(guide.FunctionSource, guide.DeviceName, guide.FunctionName)))
 	if len(guide.ProjectKeys) > 0 {
 		metadata.WriteString(markdownMetadata("Projects", strings.Join(guide.ProjectKeys, ", ")))
 	}
@@ -64,7 +83,12 @@ func troubleshootingGuideMarkdown(guide troubleshootingGuideResponse, alternativ
 	if strings.TrimSpace(rootCause) == "" {
 		rootCause = "No root cause recorded yet."
 	}
-	out.WriteString("## Root Cause\n\n" + rootCause + "\n\n")
+	out.WriteString("## Possible Causes / Hypothesis\n\n" + rootCause + "\n\n")
+	finalSolution := guide.FinalSolution
+	if strings.TrimSpace(finalSolution) == "" {
+		finalSolution = "No final solution recorded yet."
+	}
+	out.WriteString("## Final Solution\n\n" + finalSolution + "\n\n")
 	if guide.TestLogNormal != "" || guide.TestLogDebug != "" {
 		out.WriteString("## Test Log Indication\n\n")
 		if guide.TestLogNormal != "" {

@@ -100,15 +100,15 @@ func TestListSearchMatchesPercentAndUnderscoreLiterally(t *testing.T) {
 		{
 			name: "troubleshooting",
 			seed: func(t *testing.T, app *fiber.App) {
-				postOrFail(t, app, "/api/troubleshooting", `{"title":"LITNEEDLE %_ guide","category":"measurement","severity":"critical","device_name":"wifi_test","function_name":"TX_MULTI_VERIFICATION","error_code":"ERRCODE:910","symptom":"plain text","root_cause":"plain text","steps":[{"title":"s","instruction":"i","script_snippet":"","verification":"v"}]}`)
-				postOrFail(t, app, "/api/troubleshooting", `{"title":"LITDECOY guide","category":"measurement","severity":"critical","device_name":"wifi_test","function_name":"MAINFLOW","error_code":"ERRCODE:911","symptom":"plain text","root_cause":"plain text","steps":[{"title":"s","instruction":"i","script_snippet":"","verification":"v"}]}`)
+				postOrFail(t, app, "/api/troubleshooting", `{"title":"LITNEEDLE %_ guide","category":"measurement","severity":"critical","device_name":"wifi_test","function_name":"TX_MULTI_VERIFICATION","error_code":"ERRCODE:910","symptom":"plain text","root_cause":"plain text","final_solution":"plain text","steps":[{"title":"s","instruction":"i","script_snippet":"","verification":"v"}]}`)
+				postOrFail(t, app, "/api/troubleshooting", `{"title":"LITDECOY guide","category":"measurement","severity":"critical","device_name":"wifi_test","function_name":"MAINFLOW","error_code":"ERRCODE:911","symptom":"plain text","root_cause":"plain text","final_solution":"plain text","steps":[{"title":"s","instruction":"i","script_snippet":"","verification":"v"}]}`)
 			},
 			listPath:   "/api/troubleshooting",
 			needleMark: "LITNEEDLE",
 			decoyMark:  "LITDECOY",
 			mixedTerm:  "%25_",
 			partialSeed: func(t *testing.T, app *fiber.App) {
-				postOrFail(t, app, "/api/troubleshooting", `{"title":"LITPARTIAL %X guide","category":"measurement","severity":"critical","device_name":"wifi_test","function_name":"MAINFLOW","error_code":"ERRCODE:912","symptom":"plain text","root_cause":"plain text","steps":[{"title":"s","instruction":"i","script_snippet":"","verification":"v"}]}`)
+				postOrFail(t, app, "/api/troubleshooting", `{"title":"LITPARTIAL %X guide","category":"measurement","severity":"critical","device_name":"wifi_test","function_name":"MAINFLOW","error_code":"ERRCODE:912","symptom":"plain text","root_cause":"plain text","final_solution":"plain text","steps":[{"title":"s","instruction":"i","script_snippet":"","verification":"v"}]}`)
 			},
 			partialMark: "LITPARTIAL",
 		},

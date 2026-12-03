@@ -15,6 +15,7 @@ function guide(overrides: Partial<TroubleshootingGuideDetail> = {}): Troubleshoo
 		function_name: 'RX_VERIFY_PER',
 		symptom: 'RX check times out.',
 		root_cause: 'Prompt mismatch.',
+		final_solution: 'Aligned the RD_SETTING prompt with the DUT shell.',
 		test_log_normal: '',
 		test_log_debug: '',
 		notes: '',

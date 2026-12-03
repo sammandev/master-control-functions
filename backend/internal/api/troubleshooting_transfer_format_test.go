@@ -23,12 +23,12 @@ func normalizeTransferDescriptionForTest(doc troubleshootingTransfer) troublesho
 }
 
 func TestTroubleshootingTransferRoundTrip(t *testing.T) {
-	raw := `{"guides":[{"id":42,"title":"Network","category":"connection","severity":"high","symptom":"1. Timeout\n2. Reset","steps":[{"title":"Reset","instruction":"- Exit\n- Reconnect"}]}]}`
+	raw := `{"guides":[{"id":42,"title":"Network","category":"connection","severity":"high","symptom":"1. Timeout\n2. Reset","root_cause":"Damaged cable","final_solution":"Replaced the cable","steps":[{"title":"Reset","instruction":"- Exit\n- Reconnect"}]}]}`
 	doc, err := parseTroubleshootingTransfer(strings.NewReader(raw), "json")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := doc.Guides[0]; got.ID == nil || *got.ID != 42 || got.Steps[0].Instruction != "- Exit\n- Reconnect" {
+	if got := doc.Guides[0]; got.ID == nil || *got.ID != 42 || got.FinalSolution != "Replaced the cable" || got.Steps[0].Instruction != "- Exit\n- Reconnect" {
 		t.Fatalf("decode: %+v", got)
 	}
 	for _, format := range []string{"json", "xlsx"} {
@@ -71,7 +71,7 @@ func TestTroubleshootingTransferXLSXRejectsUnexpectedHeaders(t *testing.T) {
 		{"Guides", "B1", "guide_id", []string{`missing column "id"`, `unknown column "guide_id"`}},
 		{"Steps", "E1", "snippet", []string{`missing column "script_snippet"`, `unknown column "snippet"`}},
 		{"Steps", "F1", "", []string{`missing column "verification"`}},
-		{"Guides", "K1", "extra_field", []string{`unknown column "extra_field"`}},
+		{"Guides", "O1", "extra_field", []string{`unknown column "extra_field"`}},
 	} {
 		t.Run(tc.sheet+"/"+tc.cell, func(t *testing.T) {
 			data, err := writeTroubleshootingTransfer(troubleshootingTransfer{}, "xlsx", nil)

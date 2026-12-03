@@ -110,25 +110,16 @@ func doRequestBench(t *testing.T, app *fiber.App, target string) (*http.Response
 }
 
 // troubleshootingListBenchTarget seeds `guides` troubleshooting guides (3 steps
-// each, error codes/function names shared across rows) and times each target.
+// each, function names shared across rows) and times each target.
 func troubleshootingListBenchTarget(targets []string, repeats int, guides int) func(*testing.T) {
 	return func(t *testing.T) {
 		app, d, _ := newTracedApp(t)
 		categories := []string{"connection", "execution", "measurement", "production"}
-		severities := []string{"critical", "warning", "info"}
-		ecPool := guides / 5
-		if ecPool < 1 {
-			ecPool = 1
-		}
 		fnPool := guides / 4
 		if fnPool < 1 {
 			fnPool = 1
 		}
 		for i := 1; i <= guides; i++ {
-			ec := fmt.Sprintf("ERR_%d", i%ecPool)
-			if i%9 == 0 {
-				ec = ""
-			}
 			fn := fmt.Sprintf("FN_%d", i%fnPool)
 			if i%11 == 0 {
 				fn = ""
@@ -136,13 +127,13 @@ func troubleshootingListBenchTarget(targets []string, repeats int, guides int) f
 			var id int64
 			if err := d.QueryRow(
 				`INSERT INTO troubleshooting_guides
-				 (title, category, severity, device_name, function_name, error_code,
-				  symptom, root_cause, created_at, updated_at)
-				 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')
+				 (title, category, device_name, function_name,
+				  symptom, root_cause, final_solution, created_at, updated_at)
+				 VALUES ($1, $2, $3, $4, $5, $6, $7, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')
 				 RETURNING id`,
-				fmt.Sprintf("Guide %d", i), categories[i%4], severities[i%3],
-				fmt.Sprintf("DEVICE_%d", i%12), fn, ec,
-				fmt.Sprintf("Symptom text %d", i), fmt.Sprintf("Root cause %d", i)).Scan(&id); err != nil {
+				fmt.Sprintf("Guide %d", i), categories[i%4],
+				fmt.Sprintf("DEVICE_%d", i%12), fn,
+				fmt.Sprintf("Symptom text %d", i), fmt.Sprintf("Root cause %d", i), fmt.Sprintf("Final solution %d", i)).Scan(&id); err != nil {
 				t.Fatal(err)
 			}
 			for p := 1; p <= 3; p++ {
@@ -185,7 +176,7 @@ func TestTroubleshootingListBench(t *testing.T) {
 		"/api/troubleshooting?search=Guide%201&page_size=20",
 		"/api/troubleshooting?category=execution&page_size=20",
 		"/api/troubleshooting?device=DEVICE_3&page_size=20",
-		"/api/troubleshooting?error_code=ERR_7&page_size=20",
+		"/api/troubleshooting?search=FN_7&page_size=20",
 	}
 	for _, n := range []int{10, 1000, 10000} {
 		t.Run(fmt.Sprintf("guides=%d", n), troubleshootingListBenchTarget(targets, 60, n))

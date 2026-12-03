@@ -87,7 +87,7 @@ func TestTroubleshootingGuideImportRequestOrigin(t *testing.T) {
 func TestTroubleshootingGuideTransferImport(t *testing.T) {
 	app, db := newLinksTestApp(t)
 	const snippet = `"script_snippet":"    first line\n\tsecond line"`
-	create := `{"title":"Transfer create","category":"connection","project_keys":[],"symptom":"- first\n- second","steps":[{"title":"First","instruction":"Run",` + snippet + `}]}`
+	create := `{"title":"Transfer create","category":"connection","project_keys":[],"symptom":"- first\n- second","root_cause":"Intermittent cable","final_solution":"Use a known-good cable","steps":[{"title":"First","instruction":"Run",` + snippet + `}]}`
 	single := `{"guides":[` + create + `]}`
 	bad := `{"guides":[` + create + `,{"id":999999,"category":"unknown","project_keys":["unknown"],"steps":[{}]}]}`
 	assertUpload := func(operation, payload string, want int, fragments ...string) {
@@ -102,7 +102,7 @@ func TestTroubleshootingGuideTransferImport(t *testing.T) {
 			}
 		}
 	}
-	assertUpload("single", single, 200, `"title":"Transfer create"`, snippet)
+	assertUpload("single", single, 200, `"title":"Transfer create"`, `"final_solution":"Use a known-good cable"`, snippet)
 	assertUpload("single", bad, 422, "bulk import")
 	assertUpload("preview", bad, 200, `"action":"create"`, `"action":"error"`, "unknown category", "unknown project key", "id not found", "title is required", "instruction is required")
 	assertUpload("commit", bad, 422, "id not found")
@@ -135,6 +135,9 @@ func TestTroubleshootingGuideTransferImport(t *testing.T) {
 	}
 	if !strings.Contains(body, snippet) {
 		t.Fatalf("import did not preserve script snippet indentation: %s", body)
+	}
+	if !strings.Contains(body, `"final_solution":"Use a known-good cable"`) {
+		t.Fatalf("import did not preserve final solution: %s", body)
 	}
 }
 
@@ -264,6 +267,10 @@ func TestTroubleshootingGuideExportCellLimit(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertLimit("xlsx", "Root Cause")
+	if _, err := db.Exec("UPDATE troubleshooting_guides SET root_cause = '', final_solution = $1 WHERE id = $2", oversized, id); err != nil {
+		t.Fatal(err)
+	}
+	assertLimit("xlsx", "Final Solution")
 }
 
 func TestTroubleshootingGuideAllExportOrder(t *testing.T) {

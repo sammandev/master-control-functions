@@ -14,8 +14,10 @@ func TestTroubleshootingGuideMarkdown(t *testing.T) {
 		ProjectKeys:   []string{"alpha", "critical"},
 		DeviceName:    "WIFI_TEST",
 		FunctionName:  "RX_VERIFY_PER",
+		FunctionSource: "DLL",
 		Symptom:       "**Power loss** causes retries\n\n- Check cable",
 		RootCause:     "Prompt mismatch.",
+		FinalSolution: "Aligned the prompt setting with the firmware shell prompt.",
 		TestLogNormal: "normal line",
 		Notes:         "Use the fixture.",
 		Steps: []troubleshootingStepResponse{{
@@ -33,12 +35,13 @@ func TestTroubleshootingGuideMarkdown(t *testing.T) {
 		"# RX timeout",
 		"Diagnose receive verification timeouts.",
 		"- **Category:** connection",
-		"- **Device:** WIFI_TEST",
-		"- **Function:** RX_VERIFY_PER",
+		"- **Device/Function:** DLLWIFI_TEST|RX_VERIFY_PER",
 		"- **Projects:** alpha, critical",
 		"## Observed Symptom",
 		"**Power loss** causes retries\n\n- Check cable",
-		"## Root Cause",
+		"## Possible Causes / Hypothesis",
+		"## Final Solution",
+		"Aligned the prompt setting with the firmware shell prompt.",
 		"## Test Log Indication",
 		"normal line",
 		"## Notes",
@@ -54,9 +57,28 @@ func TestTroubleshootingGuideMarkdown(t *testing.T) {
 			t.Errorf("markdown missing %q:\n%s", want, got)
 		}
 	}
-	if strings.Index(got, "## Observed Symptom") > strings.Index(got, "## Root Cause") ||
-		strings.Index(got, "## Root Cause") > strings.Index(got, "## Step-by-Step Resolution") {
+	observed := strings.Index(got, "## Observed Symptom")
+	rootCause := strings.Index(got, "## Possible Causes / Hypothesis")
+	finalSolution := strings.Index(got, "## Final Solution")
+	testLog := strings.Index(got, "## Test Log Indication")
+	resolution := strings.Index(got, "## Step-by-Step Resolution")
+	if !(observed < rootCause && rootCause < finalSolution && finalSolution < testLog && testLog < resolution) {
 		t.Fatalf("sections out of order:\n%s", got)
+	}
+}
+
+func TestTroubleshootingGuideMarkdownBuiltinDeviceHasNoPrefix(t *testing.T) {
+	got := troubleshootingGuideMarkdown(troubleshootingGuideResponse{
+		Title:          "SSH drop",
+		Category:       "connection",
+		DeviceName:     "SSH",
+		FunctionName:   "SENDSTR_AND_WAITSTR",
+		FunctionSource: "BUILT-IN",
+		Symptom:        "Drops",
+		Steps:          []troubleshootingStepResponse{{Position: 1, Title: "Retry", Instruction: "Retry it"}},
+	}, nil)
+	if !strings.Contains(got, "- **Device/Function:** SSH|SENDSTR_AND_WAITSTR") {
+		t.Fatalf("built-in device must not carry a prefix:\n%s", got)
 	}
 }
 
@@ -74,6 +96,9 @@ func TestTroubleshootingGuideMarkdownFallbacksAndOptionalSections(t *testing.T) 
 	}
 	if !strings.Contains(got, "No root cause recorded yet.") {
 		t.Fatalf("missing root-cause fallback:\n%s", got)
+	}
+	if !strings.Contains(got, "## Final Solution\n\nNo final solution recorded yet.") {
+		t.Fatalf("missing final-solution fallback:\n%s", got)
 	}
 }
 

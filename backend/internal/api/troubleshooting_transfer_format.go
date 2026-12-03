@@ -24,13 +24,13 @@ type troubleshootingTransfer struct {
 	issues []string
 }
 
-var transferGuideHeaders = []string{"guide_ref", "id", "title", "description", "category", "project_keys", "symptom", "root_cause", "device_name", "function_name", "test_log_normal", "test_log_debug", "notes"}
+var transferGuideHeaders = []string{"guide_ref", "id", "title", "description", "category", "project_keys", "symptom", "root_cause", "final_solution", "device_name", "function_name", "test_log_normal", "test_log_debug", "notes"}
 var transferStepHeaders = []string{"guide_ref", "step_no", "title", "instruction", "script_snippet", "verification"}
 
-var transferGuideFieldLabels = []string{"Guide Reference", "ID", "Title", "Description", "Category", "Projects", "Symptom", "Root Cause", "Device", "Function", "Normal Test Log", "Debug Test Log", "Notes"}
+var transferGuideFieldLabels = []string{"Guide Reference", "ID", "Title", "Description", "Category", "Projects", "Symptom", "Root Cause", "Final Solution", "Device", "Function", "Normal Test Log", "Debug Test Log", "Notes"}
 var transferStepFieldLabels = []string{"Guide Reference", "Step Number", "Title", "Instruction", "Snippet", "Verification"}
 
-var optionalTransferGuideHeaders = []string{"description", "project_keys", "test_log_normal", "test_log_debug", "notes"}
+var optionalTransferGuideHeaders = []string{"description", "project_keys", "final_solution", "test_log_normal", "test_log_debug", "notes"}
 
 func mergeLegacyTestLog(normal, legacy string) (string, string) {
 	if legacy == "" || legacy == normal {
@@ -193,7 +193,7 @@ func parseTroubleshootingRows(guideRows [][]string, cols map[string]int, stepRow
 		cell := func(name string) string { return transferCell(row, cols, name) }
 		guide := troubleshootingTransferGuide{troubleshootingBody: troubleshootingBody{
 			Title: cell("title"), Description: optionalTransferCell(row, cols, "description"), Category: cell("category"), Symptom: cell("symptom"),
-			RootCause: cell("root_cause"), DeviceName: cell("device_name"), FunctionName: cell("function_name"),
+			RootCause: cell("root_cause"), FinalSolution: cell("final_solution"), DeviceName: cell("device_name"), FunctionName: cell("function_name"),
 			TestLogNormal: cell("test_log_normal"), TestLogDebug: cell("test_log_debug"), Notes: cell("notes"),
 		}}
 		var conflict string
@@ -332,7 +332,7 @@ func writeTroubleshootingTransfer(doc troubleshootingTransfer, format string, in
 		if err != nil {
 			return nil, err
 		}
-		if err := writeRow("Guides", i+2, []string{ref, id, g.Title, troubleshootingDescriptionValue(g.Description), g.Category, string(projects), g.Symptom, g.RootCause, g.DeviceName, g.FunctionName, g.TestLogNormal, g.TestLogDebug, g.Notes}, &g, 0); err != nil {
+		if err := writeRow("Guides", i+2, []string{ref, id, g.Title, troubleshootingDescriptionValue(g.Description), g.Category, string(projects), g.Symptom, g.RootCause, g.FinalSolution, g.DeviceName, g.FunctionName, g.TestLogNormal, g.TestLogDebug, g.Notes}, &g, 0); err != nil {
 			return nil, err
 		}
 		for n, s := range g.Steps {

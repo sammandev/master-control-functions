@@ -1,11 +1,11 @@
 -- name: InsertTroubleshootingGuide :one
-INSERT INTO troubleshooting_guides (title, description, category, device_name, function_name, symptom, root_cause, test_log_normal, test_log_debug, notes, created_at, updated_at)
-VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+INSERT INTO troubleshooting_guides (title, description, category, device_name, function_name, symptom, root_cause, final_solution, test_log_normal, test_log_debug, notes, created_at, updated_at)
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
 RETURNING *;
 
 -- name: UpdateTroubleshootingGuideMeta :exec
 UPDATE troubleshooting_guides SET title=$1, description=$2, category=$3, device_name=$4, function_name=$5,
-symptom=$6, root_cause=$7, test_log_normal=$8, test_log_debug=$9, notes=$10, updated_at=$11 WHERE id=$12;
+symptom=$6, root_cause=$7, final_solution=$8, test_log_normal=$9, test_log_debug=$10, notes=$11, updated_at=$12 WHERE id=$13;
 
 -- name: DeleteTroubleshootingGuide :execrows
 DELETE FROM troubleshooting_guides WHERE id=$1;
@@ -22,6 +22,7 @@ WHERE (sqlc.narg('search')::text IS NULL
  OR lower(g.title) LIKE lower(sqlc.narg('search')::text)
  OR lower(g.symptom) LIKE lower(sqlc.narg('search')::text)
  OR lower(g.root_cause) LIKE lower(sqlc.narg('search')::text)
+ OR lower(g.final_solution) LIKE lower(sqlc.narg('search')::text)
  OR lower(g.function_name) LIKE lower(sqlc.narg('search')::text))
 AND (sqlc.narg('category')::text IS NULL OR g.category=sqlc.narg('category')::text)
 AND (sqlc.narg('device_name')::text IS NULL OR g.device_name=sqlc.narg('device_name')::text);
@@ -42,6 +43,7 @@ WHERE (sqlc.narg('search')::text IS NULL
  OR lower(g.title) LIKE lower(sqlc.narg('search')::text)
  OR lower(g.symptom) LIKE lower(sqlc.narg('search')::text)
  OR lower(g.root_cause) LIKE lower(sqlc.narg('search')::text)
+ OR lower(g.final_solution) LIKE lower(sqlc.narg('search')::text)
  OR lower(g.function_name) LIKE lower(sqlc.narg('search')::text))
 AND (sqlc.narg('category')::text IS NULL OR g.category=sqlc.narg('category')::text)
 AND (sqlc.narg('device_name')::text IS NULL OR g.device_name=sqlc.narg('device_name')::text)
@@ -56,6 +58,7 @@ WHERE (sqlc.narg('search')::text IS NULL
  OR lower(g.title) LIKE lower(sqlc.narg('search')::text)
  OR lower(g.symptom) LIKE lower(sqlc.narg('search')::text)
  OR lower(g.root_cause) LIKE lower(sqlc.narg('search')::text)
+ OR lower(g.final_solution) LIKE lower(sqlc.narg('search')::text)
  OR lower(g.function_name) LIKE lower(sqlc.narg('search')::text))
 AND (sqlc.narg('category')::text IS NULL OR g.category=sqlc.narg('category')::text)
 AND (sqlc.narg('device_name')::text IS NULL OR g.device_name=sqlc.narg('device_name')::text)
@@ -85,6 +88,7 @@ WHERE (sqlc.narg('search')::text IS NULL
  OR lower(g.title) LIKE lower(sqlc.narg('search')::text)
  OR lower(g.symptom) LIKE lower(sqlc.narg('search')::text)
  OR lower(g.root_cause) LIKE lower(sqlc.narg('search')::text)
+ OR lower(g.final_solution) LIKE lower(sqlc.narg('search')::text)
  OR lower(g.function_name) LIKE lower(sqlc.narg('search')::text))
 AND (sqlc.narg('category')::text IS NULL OR g.category=sqlc.narg('category')::text)
 AND (sqlc.narg('device_name')::text IS NULL OR g.device_name=sqlc.narg('device_name')::text)
@@ -98,6 +102,7 @@ WHERE (sqlc.narg('search')::text IS NULL
  OR lower(g.title) LIKE lower(sqlc.narg('search')::text)
  OR lower(g.symptom) LIKE lower(sqlc.narg('search')::text)
  OR lower(g.root_cause) LIKE lower(sqlc.narg('search')::text)
+ OR lower(g.final_solution) LIKE lower(sqlc.narg('search')::text)
  OR lower(g.function_name) LIKE lower(sqlc.narg('search')::text))
 AND (sqlc.narg('category')::text IS NULL OR g.category=sqlc.narg('category')::text)
 AND (sqlc.narg('device_name')::text IS NULL OR g.device_name=sqlc.narg('device_name')::text)
@@ -140,6 +145,7 @@ WHERE (sqlc.narg('search')::text IS NULL
  OR lower(g.title) LIKE lower(sqlc.narg('search')::text)
  OR lower(g.symptom) LIKE lower(sqlc.narg('search')::text)
  OR lower(g.root_cause) LIKE lower(sqlc.narg('search')::text)
+ OR lower(g.final_solution) LIKE lower(sqlc.narg('search')::text)
  OR lower(g.function_name) LIKE lower(sqlc.narg('search')::text))
 AND (sqlc.narg('category')::text IS NULL OR g.category=sqlc.narg('category')::text)
 AND (sqlc.narg('device_name')::text IS NULL OR g.device_name=sqlc.narg('device_name')::text)
