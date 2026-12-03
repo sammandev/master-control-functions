@@ -233,13 +233,15 @@
 			{/each}
 		</div>
 		{#if totalFunctions > pageSize}
-			<Pagination
-				variant="rail"
-				bind:page={currentPage}
-				total={totalFunctions}
-				bind:pageSize
-				pageSizeOptions={[25, 50, 100]}
-			/>
+			<div class="overview-pager">
+				<Pagination
+					variant="rail"
+					bind:page={currentPage}
+					total={totalFunctions}
+					bind:pageSize
+					pageSizeOptions={[25, 50, 100]}
+				/>
+			</div>
 		{/if}
 	{/if}
 </section>
@@ -305,6 +307,13 @@
 		position: sticky;
 		top: 0;
 		z-index: 5;
+		background: var(--background);
+	}
+	.overview-pager {
+		position: sticky;
+		bottom: 0;
+		z-index: 5;
+		padding-top: 12px;
 		background: var(--background);
 	}
 	.overview-head {

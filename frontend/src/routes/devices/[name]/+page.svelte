@@ -194,7 +194,7 @@
 	/>{/if}
 
 <style>
-	:global(.content-canvas:has(.device-shell)) {
+	:global(.content-canvas:has(.device-page)) {
 		padding: 0;
 	}
 	.device-page {
@@ -203,6 +203,20 @@
 		height: calc(100dvh - var(--app-chrome-height, 102px));
 		flex-direction: column;
 		overflow: hidden;
+		/* Overview state internalizes the canvas padding so the fixed-height
+		   math stays exact: the shell (detail) state is edge-to-edge. */
+		padding: 28px 34px 0;
+	}
+	.device-page:has(.device-shell) {
+		padding: 0;
+	}
+	@media (max-width: 1180px) {
+		.device-page {
+			padding-inline: 24px;
+		}
+		.device-page:has(.device-shell) {
+			padding-inline: 0;
+		}
 	}
 	.device-shell {
 		display: grid;
