@@ -74,9 +74,9 @@ describe('Troubleshooting documentation layout', () => {
 		expect(detail).toContain('<article class="detail-stack documentation-page">');
 		expect(detail).toContain('class="detail-head documentation-hero"');
 		expect(detail).toContain('class="document-title-row"');
-		expect(detail).toContain('class="document-metadata badge-row"');
+		expect(detail).toContain('class="freshness-metadata"');
 		expect(detail).toContain('class="document-actions action-row"');
-		expect(detail.indexOf('class="document-metadata badge-row"')).toBeLessThan(
+		expect(detail.indexOf('class="freshness-metadata"')).toBeLessThan(
 			detail.indexOf('class="document-actions action-row"')
 		);
 		expect(detail).toContain('class="documentation-body"');

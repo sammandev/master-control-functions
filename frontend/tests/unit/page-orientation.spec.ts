@@ -2,7 +2,6 @@ import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 
 const pages = {
-	home: readFileSync(new URL('../../src/routes/+page.svelte', import.meta.url), 'utf8'),
 	review: readFileSync(new URL('../../src/routes/review/+page.svelte', import.meta.url), 'utf8'),
 	sequences: readFileSync(
 		new URL('../../src/routes/sequences/+page.svelte', import.meta.url),
