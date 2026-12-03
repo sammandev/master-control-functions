@@ -30,7 +30,12 @@ func registerDevices(app *fiber.App, q *store.Queries, db *sql.DB) {
 	app.Get("/api/devices", listDevices(q))
 	app.Post("/api/devices", createDevice(q))
 	app.Get("/api/devices/:device/functions", deviceFunctions(q))
-
+	// Collection-level PUT/DELETE carry the device_name in the JSON body so
+	// names that cannot survive a URL path segment ("." and ".." collapse
+	// during dot-segment normalization on both client and server) remain
+	// reachable. The frontend uses them only for those names.
+	app.Put("/api/devices", renameDeviceByName(db))
+	app.Delete("/api/devices", deleteDeviceByName(db))
 	app.Put("/api/devices/:device", renameDevice(db))
 	app.Delete("/api/devices/:device", deleteDevice(db))
 }
@@ -38,32 +43,49 @@ func registerDevices(app *fiber.App, q *store.Queries, db *sql.DB) {
 func renameDevice(db *sql.DB) fiber.Handler {
 	return func(c fiber.Ctx) error {
 		oldName := deviceFromSegment(c)
-		if oldName == "" {
-			return validationError(c, map[string]string{"device_name": "Global cannot be renamed"})
-		}
 		var body deviceBody
 		if err := c.Bind().Body(&body); err != nil {
 			return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "invalid JSON body"})
 		}
-		name := normalizeDeviceName(body.DeviceName)
-		if name == "" {
-			return validationError(c, map[string]string{"device_name": "is required"})
-		}
-		if problem := validateRegistryDeviceName(name); problem != "" {
-			return validationError(c, map[string]string{"device_name": problem})
-		}
-		device, err := store.RenameDevice(c.Context(), db, oldName, name, time.Now().UTC().Format(time.RFC3339))
-		if errors.Is(err, store.ErrDeviceNotFound) {
-			return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": err.Error()})
-		}
-		if errors.Is(err, store.ErrDeviceExists) || store.IsUniqueViolation(err) {
-			return c.Status(fiber.StatusConflict).JSON(fiber.Map{"error": "a device named '" + name + "' already exists"})
-		}
-		if err != nil {
-			return serverError(c, "rename device", err)
-		}
-		return c.JSON(registeredDeviceResponse(device))
+		return renameDeviceTo(c, db, oldName, body.DeviceName)
 	}
+}
+
+func renameDeviceByName(db *sql.DB) fiber.Handler {
+	return func(c fiber.Ctx) error {
+		var body struct {
+			DeviceName string `json:"device_name"`
+			NewName    string `json:"new_name"`
+		}
+		if err := c.Bind().Body(&body); err != nil {
+			return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "invalid JSON body"})
+		}
+		return renameDeviceTo(c, db, body.DeviceName, body.NewName)
+	}
+}
+
+func renameDeviceTo(c fiber.Ctx, db *sql.DB, oldName, rawNewName string) error {
+	if oldName == "" {
+		return validationError(c, map[string]string{"device_name": "Global cannot be renamed"})
+	}
+	name := normalizeDeviceName(rawNewName)
+	if name == "" {
+		return validationError(c, map[string]string{"device_name": "is required"})
+	}
+	if problem := validateRegistryDeviceName(name); problem != "" {
+		return validationError(c, map[string]string{"device_name": problem})
+	}
+	device, err := store.RenameDevice(c.Context(), db, oldName, name, time.Now().UTC().Format(time.RFC3339))
+	if errors.Is(err, store.ErrDeviceNotFound) {
+		return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": err.Error()})
+	}
+	if errors.Is(err, store.ErrDeviceExists) || store.IsUniqueViolation(err) {
+		return c.Status(fiber.StatusConflict).JSON(fiber.Map{"error": "a device named '" + name + "' already exists"})
+	}
+	if err != nil {
+		return serverError(c, "rename device", err)
+	}
+	return c.JSON(registeredDeviceResponse(device))
 }
 
 // deviceFromSegment resolves the path segment to a device_name value;
@@ -200,40 +222,56 @@ func createDevice(q *store.Queries) fiber.Handler {
 func deleteDevice(db *sql.DB) fiber.Handler {
 	return func(c fiber.Ctx) error {
 		name := deviceFromSegment(c)
-		if name == "" {
-			return validationError(c, map[string]string{"device_name": "Global cannot be deleted"})
-		}
 		var body struct {
 			Confirmation string `json:"confirmation"`
 		}
 		if err := c.Bind().Body(&body); err != nil {
 			return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "invalid JSON body"})
 		}
-		if body.Confirmation != "DELETE "+name {
-			return validationError(c, map[string]string{"confirmation": "must exactly match DELETE " + name})
-		}
-		err := store.DeleteDevice(c.Context(), db, name)
-		if errors.Is(err, store.ErrDeviceNotFound) {
-			return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "device not found"})
-		}
-		var inUse *store.DeviceInUseError
-		if errors.As(err, &inUse) {
-			refusal := fiber.Map{"error": inUse.Error()}
-			if len(inUse.Sequences) > 0 {
-				refusal["sequences"] = inUse.Sequences
-			}
-			if len(inUse.Guides) > 0 {
-				refusal["guides"] = inUse.Guides
-			}
-			return c.Status(fiber.StatusConflict).JSON(refusal)
-		}
-		if err != nil {
-			return serverError(c, "delete device", err)
-		}
-		return c.SendStatus(fiber.StatusNoContent)
+		return deleteDeviceNamed(c, db, name, body.Confirmation)
 	}
 }
 
+func deleteDeviceByName(db *sql.DB) fiber.Handler {
+	return func(c fiber.Ctx) error {
+		var body struct {
+			DeviceName   string `json:"device_name"`
+			Confirmation string `json:"confirmation"`
+		}
+		if err := c.Bind().Body(&body); err != nil {
+			return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "invalid JSON body"})
+		}
+		return deleteDeviceNamed(c, db, body.DeviceName, body.Confirmation)
+	}
+}
+
+func deleteDeviceNamed(c fiber.Ctx, db *sql.DB, name, confirmation string) error {
+	if name == "" {
+		return validationError(c, map[string]string{"device_name": "Global cannot be deleted"})
+	}
+	if confirmation != "DELETE "+name {
+		return validationError(c, map[string]string{"confirmation": "must exactly match DELETE " + name})
+	}
+	err := store.DeleteDevice(c.Context(), db, name)
+	if errors.Is(err, store.ErrDeviceNotFound) {
+		return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "device not found"})
+	}
+	var inUse *store.DeviceInUseError
+	if errors.As(err, &inUse) {
+		refusal := fiber.Map{"error": inUse.Error()}
+		if len(inUse.Sequences) > 0 {
+			refusal["sequences"] = inUse.Sequences
+		}
+		if len(inUse.Guides) > 0 {
+			refusal["guides"] = inUse.Guides
+		}
+		return c.Status(fiber.StatusConflict).JSON(refusal)
+	}
+	if err != nil {
+		return serverError(c, "delete device", err)
+	}
+	return c.SendStatus(fiber.StatusNoContent)
+}
 func listDevices(q *store.Queries) fiber.Handler {
 	return func(c fiber.Ctx) error {
 		rows, err := q.ListDeviceScopes(c.Context())

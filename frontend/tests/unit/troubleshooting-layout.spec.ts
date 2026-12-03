@@ -1,22 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 
-const page = readFileSync(
-	new URL('../../src/routes/troubleshooting/+page.svelte', import.meta.url),
-	'utf8'
-);
-const sharedOutline = readFileSync(
-	new URL('../../src/lib/components/docs/ContentOutline.svelte', import.meta.url),
-	'utf8'
-);
-const detail = readFileSync(
-	new URL('../../src/lib/components/TroubleshootingDetail.svelte', import.meta.url),
-	'utf8'
-);
-const dialog = readFileSync(
-	new URL('../../src/lib/components/TroubleshootingDialog.svelte', import.meta.url),
-	'utf8'
-);
+const readSource = (path: string) =>
+	readFileSync(new URL(path, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+
+const page = readSource('../../src/routes/troubleshooting/+page.svelte');
+const sharedOutline = readSource('../../src/lib/components/docs/ContentOutline.svelte');
+const detail = readSource('../../src/lib/components/TroubleshootingDetail.svelte');
+const dialog = readSource('../../src/lib/components/TroubleshootingDialog.svelte');
 
 describe('Troubleshooting documentation layout', () => {
 	test('uses the full three-column Mintlify documentation shell', () => {

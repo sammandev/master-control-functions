@@ -7,14 +7,16 @@
 	import Button from '#lib/components/ui/button.svelte';
 
 	let { guide }: { guide: TroubleshootingGuideDetail } = $props();
-	const storageKey = `mcf.troubleshooting.feedback.v1.${guide.id}`;
-	const prior = typeof localStorage === 'undefined' ? null : localStorage.getItem(storageKey);
-	let feedbackVote = $state<boolean | null>(
+	const storageKey = $derived(`mcf.troubleshooting.feedback.v1.${guide.id}`);
+	const prior = $derived(
+		typeof localStorage === 'undefined' ? null : localStorage.getItem(storageKey)
+	);
+	let feedbackVote = $derived<boolean | null>(
 		prior === 'true' ? true : prior === 'false' ? false : null
 	);
 	let feedbackNote = $state('');
 	let feedbackError = $state('');
-	let feedbackCounts = $state(guide.feedback ?? { helpful_count: 0, not_helpful_count: 0 });
+	let feedbackCounts = $derived(guide.feedback ?? { helpful_count: 0, not_helpful_count: 0 });
 
 	async function submitFeedback() {
 		if (feedbackVote === null) return;
