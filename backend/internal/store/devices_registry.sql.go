@@ -177,3 +177,32 @@ func (q *Queries) UpsertDeviceDescription(ctx context.Context, arg UpsertDeviceD
 	)
 	return i, err
 }
+
+const upsertDeviceSource = `-- name: UpsertDeviceSource :one
+INSERT INTO devices (name, created_at, updated_at, source)
+VALUES ($1, $2, $2, $3)
+ON CONFLICT (name) DO UPDATE SET source = $3, updated_at = $2
+RETURNING name, created_at, updated_at, source, description
+`
+
+type UpsertDeviceSourceParams struct {
+	Name      string
+	CreatedAt string
+	Source    sql.NullString
+}
+
+// Source-only write path, mirroring UpsertDeviceDescription: insert or
+// replace the type while refreshing updated_at. Other registry metadata
+// (description) survives the conflict update untouched.
+func (q *Queries) UpsertDeviceSource(ctx context.Context, arg UpsertDeviceSourceParams) (Device, error) {
+	row := q.db.QueryRowContext(ctx, upsertDeviceSource, arg.Name, arg.CreatedAt, arg.Source)
+	var i Device
+	err := row.Scan(
+		&i.Name,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Source,
+		&i.Description,
+	)
+	return i, err
+}

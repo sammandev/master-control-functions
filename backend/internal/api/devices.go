@@ -48,7 +48,7 @@ func renameDevice(db *sql.DB) fiber.Handler {
 		if err := c.Bind().Body(&body); err != nil {
 			return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "invalid JSON body"})
 		}
-		return renameDeviceTo(c, db, oldName, body.DeviceName, body.Description)
+		return renameDeviceTo(c, db, oldName, body.DeviceName, body.Description, body.Source)
 	}
 }
 
@@ -58,15 +58,16 @@ func renameDeviceByName(db *sql.DB) fiber.Handler {
 			DeviceName  string  `json:"device_name"`
 			NewName     string  `json:"new_name"`
 			Description *string `json:"description"`
+			Source      *string `json:"source"`
 		}
 		if err := c.Bind().Body(&body); err != nil {
 			return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "invalid JSON body"})
 		}
-		return renameDeviceTo(c, db, body.DeviceName, body.NewName, body.Description)
+		return renameDeviceTo(c, db, body.DeviceName, body.NewName, body.Description, body.Source)
 	}
 }
 
-func renameDeviceTo(c fiber.Ctx, db *sql.DB, oldName, rawNewName string, description *string) error {
+func renameDeviceTo(c fiber.Ctx, db *sql.DB, oldName, rawNewName string, description, source *string) error {
 	if oldName == "" {
 		return validationError(c, map[string]string{"device_name": "Global cannot be renamed"})
 	}
@@ -100,6 +101,23 @@ func renameDeviceTo(c fiber.Ctx, db *sql.DB, oldName, rawNewName string, descrip
 		})
 		if err != nil {
 			return serverError(c, "update device description", err)
+		}
+	}
+	// Source follows the same write phase as description: nil leaves the
+	// stored type untouched, a valid type replaces it.
+	if source != nil {
+		sourceValue, problem := (deviceBody{Source: source}).deviceSource()
+		if problem != "" {
+			return validationError(c, map[string]string{"source": problem})
+		}
+		now := time.Now().UTC().Format(time.RFC3339)
+		device, err = store.New(db).UpsertDeviceSource(c.Context(), store.UpsertDeviceSourceParams{
+			Name:      name,
+			CreatedAt: now,
+			Source:    sourceValue,
+		})
+		if err != nil {
+			return serverError(c, "update device source", err)
 		}
 	}
 	return c.JSON(registeredDeviceResponse(device))
@@ -240,11 +258,16 @@ func createDevice(q *store.Queries) fiber.Handler {
 		}
 
 		now := time.Now().UTC().Format(time.RFC3339)
+		description := sql.NullString{}
+		if b.Description != nil {
+			description = sql.NullString{String: *b.Description, Valid: true}
+		}
 		dev, err := q.InsertDevice(c.Context(), store.InsertDeviceParams{
-			Name:      name,
-			CreatedAt: now,
-			UpdatedAt: now,
-			Source:    source,
+			Name:        name,
+			CreatedAt:   now,
+			UpdatedAt:   now,
+			Source:      source,
+			Description: description,
 		})
 		if err != nil {
 			if store.IsUniqueViolation(err) {

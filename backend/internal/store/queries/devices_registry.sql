@@ -15,6 +15,15 @@ VALUES ($1, $2, $2, $3)
 ON CONFLICT (name) DO UPDATE SET description = $3, updated_at = $2
 RETURNING name, created_at, updated_at, source, description;
 
+-- name: UpsertDeviceSource :one
+-- Source-only write path, mirroring UpsertDeviceDescription: insert or
+-- replace the type while refreshing updated_at. Other registry metadata
+-- (description) survives the conflict update untouched.
+INSERT INTO devices (name, created_at, updated_at, source)
+VALUES ($1, $2, $2, $3)
+ON CONFLICT (name) DO UPDATE SET source = $3, updated_at = $2
+RETURNING name, created_at, updated_at, source, description;
+
 -- name: ListDeviceSources :many
 SELECT name, source FROM devices WHERE source IS NOT NULL
 UNION
