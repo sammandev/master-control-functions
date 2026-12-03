@@ -102,9 +102,9 @@
 
 	const navItems = [
 		{ href: '/', label: 'Home', icon: CircuitBoard },
-		{ href: '/review', label: 'Review', icon: Inbox },
 		{ href: '/troubleshooting', label: 'Troubleshooting', icon: Wrench },
 		{ href: '/sequences', label: 'Sequence', icon: ListOrdered },
+		{ href: '/review', label: 'Data Review', icon: Inbox },
 		{ href: '/import', label: 'Import', icon: FileUp }
 	] as const;
 

@@ -8,7 +8,7 @@ test('places primary navigation below the header in the approved order', () => {
 	expect(layout).toContain('class="app-header"');
 	expect(layout).toContain('class="primary-nav"');
 	expect(layout.indexOf('class="primary-nav"')).toBeLessThan(layout.indexOf('class="shell-body"'));
-	const labels = ['Home', 'Review', 'Troubleshooting', 'Sequence', 'Import'];
+	const labels = ['Home', 'Troubleshooting', 'Sequence', 'Data Review', 'Import'];
 	const positions = labels.map((label) => layout.indexOf(`label: '${label}'`));
 	for (const position of positions) expect(position).toBeGreaterThan(-1);
 	expect(positions).toEqual([...positions].sort((a, b) => a - b));
@@ -31,13 +31,13 @@ test('uses the same breakpoint when closing mobile navigation', () => {
 	expect(layout).toContain('@media (max-width: 900px)');
 });
 
-test('uses a blue documentation accent in light and dark themes', () => {
+test('uses a neutral documentation accent in light and dark themes', () => {
 	const light = theme.slice(theme.indexOf(':root {'), theme.indexOf('\n.dark {'));
 	const dark = theme.slice(theme.indexOf('\n.dark {'), theme.indexOf('\n@theme inline'));
-	expect(light).toContain('--device-accent: #2563eb;');
-	expect(light).toContain('--device-soft: #e8f1ff;');
-	expect(dark).toContain('--device-accent: #60a5fa;');
-	expect(dark).toContain('--device-soft: #12283f;');
+	expect(light).toContain('--device-accent: #09090b;');
+	expect(light).toContain('--device-soft: #eeeeee;');
+	expect(dark).toContain('--device-accent: #fafafa;');
+	expect(dark).toContain('--device-soft: #252525;');
 });
 
 test('uses self-hosted variable Inter as the application font', () => {
