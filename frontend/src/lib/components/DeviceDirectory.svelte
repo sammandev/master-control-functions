@@ -18,6 +18,7 @@
 	import {
 		listDevices,
 		createDevice,
+		getDevice,
 		renameDevice,
 		devicePath,
 		deviceTypeLabel,
@@ -33,6 +34,7 @@
 	import Input from '#lib/components/ui/input.svelte';
 	import Label from '#lib/components/ui/label.svelte';
 	import Select from '#lib/components/ui/select.svelte';
+	import Textarea from '#lib/components/ui/textarea.svelte';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 
 	let items = $state<DeviceSummary[]>([]);
@@ -108,32 +110,70 @@
 	let createOpen = $state(false);
 	let createName = $state('');
 	let createSource = $state<DeviceSource>('BUILT-IN');
+	let createDescription = $state('');
 	const sourceOptions: { value: DeviceSource; label: string }[] = [
 		{ value: 'BUILT-IN', label: 'BUILT-IN' },
 		{ value: 'DLL', label: 'DLL' }
+	];
+	// The edit dialog shows Unassigned for devices without a type but keeps
+	// it disabled: clearing a type is not supported, only assigning one.
+	const editSourceOptions: { value: DeviceSource | ''; label: string; disabled?: boolean }[] = [
+		{ value: '', label: 'Unassigned', disabled: true },
+		...sourceOptions
 	];
 	let createError = $state('');
 	let creating = $state(false);
 	let editOpen = $state(false);
 	let editOriginal = $state('');
 	let editName = $state('');
+	let editSource = $state<DeviceSource | ''>('');
+	let editInitialSource = $state<DeviceSource | ''>('');
+	let editDescription = $state('');
+	let editInitialDescription = $state('');
 	let editError = $state('');
 	let renaming = $state(false);
 	const normalizedEditName = $derived(editName.trim().toUpperCase());
+	const editDirty = $derived(
+		normalizedEditName !== editOriginal ||
+			editSource !== editInitialSource ||
+			editDescription !== editInitialDescription
+	);
 
 	function openEdit(name: string) {
 		editOriginal = name;
 		editName = name;
 		editError = '';
 		editOpen = true;
+		// Type prefill comes from the directory row (registered or derived);
+		// the description lives only on the registry row, fetched best-effort.
+		const row = items.find((item) => item.device_name === name);
+		const prefill = row?.source ?? row?.sources?.[0] ?? '';
+		editSource = prefill;
+		editInitialSource = prefill;
+		editDescription = '';
+		editInitialDescription = '';
+		void getDevice(name).then((registered) => {
+			if (!editOpen || editOriginal !== name) return;
+			if (registered?.source) {
+				editSource = registered.source;
+				editInitialSource = registered.source;
+			}
+			editDescription = registered?.description ?? '';
+			editInitialDescription = registered?.description ?? '';
+		});
 	}
 	async function submitRename() {
 		if (renaming) return;
 		renaming = true;
 		editError = '';
 		try {
-			await renameDevice(editOriginal, editName);
-			toast.success('Device renamed');
+			// Omitted keys leave the stored values untouched; a type or
+			// description the operator actually edited is always written.
+			const source = editSource !== editInitialSource && editSource ? editSource : undefined;
+			const description =
+				editDescription !== editInitialDescription ? editDescription.trim() : undefined;
+			await renameDevice(editOriginal, editName, description, source);
+			toast.success('Device saved');
 			editOpen = false;
 			await load();
 		} catch (cause) {
@@ -155,6 +195,7 @@
 	function openCreate() {
 		createName = '';
 		createSource = 'BUILT-IN';
+		createDescription = '';
 		createError = '';
 		createOpen = true;
 	}
@@ -165,7 +206,7 @@
 		creating = true;
 		createError = '';
 		try {
-			await createDevice(createName, createSource);
+			await createDevice(createName, createSource, createDescription.trim() || undefined);
 			toast.success('Device created');
 			createOpen = false;
 			await load();
@@ -355,6 +396,16 @@
 				required
 			/>
 		</div>
+		<div class="field mt-4">
+			<Label for="device-description">Description (Optional)</Label>
+			<Textarea
+				id="device-description"
+				bind:value={createDescription}
+				disabled={creating}
+				rows={3}
+				placeholder="What this device is and when its Functions are used"
+			/>
+		</div>
 		<div class="mt-4 flex justify-end gap-2">
 			<Button variant="outline" onclick={() => (createOpen = false)}>Cancel</Button>
 			<Button type="submit" disabled={creating || !normalizedName}>
@@ -383,14 +434,31 @@
 			<Input id="edit-device-name" bind:value={editName} disabled={renaming} />
 			{#if normalizedEditName}<span class="muted">Will be saved as {normalizedEditName}</span>{/if}
 		</div>
+		<div class="field mt-4">
+			<Label for="edit-device-source">Type</Label>
+			<Select
+				id="edit-device-source"
+				ariaLabel="Type"
+				bind:value={editSource}
+				options={editSourceOptions}
+				disabled={renaming}
+			/>
+		</div>
+		<div class="field mt-4">
+			<Label for="edit-device-description">Description (Optional)</Label>
+			<Textarea
+				id="edit-device-description"
+				bind:value={editDescription}
+				disabled={renaming}
+				rows={3}
+				placeholder="What this device is and when its Functions are used"
+			/>
+		</div>
 		<div class="mt-4 flex justify-end gap-2">
 			<Button variant="outline" disabled={renaming} onclick={() => (editOpen = false)}>
 				Cancel
 			</Button>
-			<Button
-				type="submit"
-				disabled={renaming || !normalizedEditName || normalizedEditName === editOriginal}
-			>
+			<Button type="submit" disabled={renaming || !normalizedEditName || !editDirty}>
 				{renaming ? 'Saving...' : 'Save'}
 			</Button>
 		</div>

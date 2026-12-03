@@ -170,6 +170,7 @@
 		<DeviceOverview
 			{deviceName}
 			{deviceLabel}
+			{deviceType}
 			{breadcrumbs}
 			registered={deviceInfo}
 			{result}

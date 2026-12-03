@@ -65,12 +65,13 @@ export interface RegisteredDevice {
 
 export async function createDevice(
 	deviceName: string,
-	source?: DeviceSource
+	source?: DeviceSource,
+	description?: string
 ): Promise<RegisteredDevice> {
 	return request<RegisteredDevice>('/api/devices', {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/json' },
-		body: JSON.stringify({ device_name: deviceName, source })
+		body: JSON.stringify({ device_name: deviceName, source, description })
 	});
 }
 
@@ -91,15 +92,18 @@ export async function deleteDevice(deviceName: string, confirmation: string): Pr
 export async function renameDevice(
 	deviceName: string,
 	newName: string,
-	description?: string
+	description?: string,
+	source?: DeviceSource
 ): Promise<RegisteredDevice> {
 	const unsafe = pathUnsafeDeviceNames.has(deviceName);
 	const base = unsafe
 		? { device_name: deviceName, new_name: newName }
 		: { device_name: newName };
-	// undefined keys drop out of JSON.stringify, so an omitted description
-	// leaves the stored text untouched (backend upserts only when present).
-	const body = description === undefined ? base : { ...base, description };
+	// undefined keys drop out of JSON.stringify, so omitted fields leave the
+	// stored values untouched (backend upserts only when present).
+	let body: Record<string, unknown> = base;
+	if (description !== undefined) body = { ...body, description };
+	if (source !== undefined) body = { ...body, source };
 	return request<RegisteredDevice>(
 		unsafe ? '/api/devices' : `/api/devices/${devicePath(deviceName)}`,
 		{

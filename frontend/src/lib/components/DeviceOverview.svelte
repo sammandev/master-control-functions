@@ -6,6 +6,7 @@
 		deviceHref,
 		renameDevice,
 		type DeviceFunctionsResult,
+		type DeviceSource,
 		type RegisteredDevice
 	} from '#lib/devices.ts';
 	import { formatApiError } from '#lib/client.ts';
@@ -17,6 +18,7 @@
 	import Button from '#lib/components/ui/button.svelte';
 	import Input from '#lib/components/ui/input.svelte';
 	import Label from '#lib/components/ui/label.svelte';
+	import Select from '#lib/components/ui/select.svelte';
 	import Textarea from '#lib/components/ui/textarea.svelte';
 	import Pagination from '#lib/components/ui/pagination.svelte';
 	import { ArrowUpDown, Pencil, Search, Trash2 } from '@lucide/svelte';
@@ -27,6 +29,7 @@
 	let {
 		deviceName,
 		deviceLabel,
+		deviceType = '',
 		breadcrumbs = [],
 		registered,
 		result,
@@ -41,6 +44,7 @@
 	}: {
 		deviceName: string;
 		deviceLabel: string;
+		deviceType?: string;
 		breadcrumbs?: BreadcrumbItem[];
 		registered: RegisteredDevice | null;
 		result: DeviceFunctionsResult | null;
@@ -72,13 +76,26 @@
 	let editOpen = $state(false);
 	let editName = $state('');
 	let editDescription = $state('');
+	let editSource = $state<DeviceSource | ''>('');
+	let editInitialSource = $state<DeviceSource | ''>('');
 	let editError = $state('');
 	let saving = $state(false);
 	const normalizedEditName = $derived(editName.trim().toUpperCase());
+	// Type prefill prefers the registered type, then the directory-derived
+	// type when it is a single unambiguous source.
+	const editTypeOptions: { value: DeviceSource | ''; label: string; disabled?: boolean }[] = [
+		{ value: '', label: 'Unassigned', disabled: true },
+		{ value: 'BUILT-IN', label: 'BUILT-IN' },
+		{ value: 'DLL', label: 'DLL' }
+	];
 
 	function openEdit() {
 		editName = deviceName;
 		editDescription = registered?.description ?? '';
+		const derived =
+			registered?.source ?? (deviceType === 'BUILT-IN' || deviceType === 'DLL' ? deviceType : '');
+		editSource = derived;
+		editInitialSource = derived;
 		editError = '';
 		editOpen = true;
 	}
@@ -93,7 +110,8 @@
 			// actually writes a description; a blank untouched field must not
 			// register the device as a side effect.
 			const description = registered || text ? text : undefined;
-			await renameDevice(deviceName, editName, description);
+			const source = editSource !== editInitialSource && editSource ? editSource : undefined;
+			await renameDevice(deviceName, editName, description, source);
 			toast.success('Device saved');
 			editOpen = false;
 			if (normalizedEditName && normalizedEditName !== deviceName) {
@@ -230,7 +248,17 @@
 			{#if normalizedEditName}<span class="muted">Will be saved as {normalizedEditName}</span>{/if}
 		</div>
 		<div class="field mt-4">
-			<Label for="overview-edit-description">Description</Label>
+			<Label for="overview-edit-source">Type</Label>
+			<Select
+				id="overview-edit-source"
+				ariaLabel="Type"
+				bind:value={editSource}
+				options={editTypeOptions}
+				disabled={saving}
+			/>
+		</div>
+		<div class="field mt-4">
+			<Label for="overview-edit-description">Description (Optional)</Label>
 			<Textarea
 				id="overview-edit-description"
 				bind:value={editDescription}
