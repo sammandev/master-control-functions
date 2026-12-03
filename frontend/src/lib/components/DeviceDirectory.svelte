@@ -484,8 +484,12 @@
 		gap: 16px;
 	}
 	.directory-tools {
+		position: sticky;
+		top: var(--app-chrome-height, 102px);
+		z-index: 20;
 		flex-wrap: wrap;
-		margin-bottom: 24px;
+		padding-bottom: 24px;
+		background: var(--background);
 	}
 	.device-search {
 		position: relative;
