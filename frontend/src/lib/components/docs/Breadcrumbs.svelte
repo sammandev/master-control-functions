@@ -36,8 +36,8 @@
 
 	.docs-breadcrumbs li:not(:last-child)::after {
 		padding-left: 0.35rem;
-		color: var(--border);
-		content: '/';
+		color: var(--muted-foreground);
+		content: '›';
 	}
 
 	.docs-breadcrumbs a {

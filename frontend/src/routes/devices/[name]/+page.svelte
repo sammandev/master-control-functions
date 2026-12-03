@@ -8,7 +8,7 @@
 	import type { FunctionRow } from '#lib/api.ts';
 	import { formatApiError } from '#lib/client.ts';
 	import FunctionWorkspace from '#lib/components/FunctionWorkspace.svelte';
-	import PageHeader from '#lib/components/docs/PageHeader.svelte';
+	import Breadcrumbs from '#lib/components/docs/Breadcrumbs.svelte';
 	import FunctionDialog from '#lib/components/FunctionDialog.svelte';
 	import Button from '#lib/components/ui/button.svelte';
 	import Input from '#lib/components/ui/input.svelte';
@@ -96,13 +96,8 @@
 </script>
 
 <div class="device-page">
-	<div class="page-breadcrumbs">
-		<PageHeader
-			{breadcrumbs}
-			eyebrow="Device workspace"
-			title={deviceLabel}
-			description="Inspect owned Functions, fields, examples and MCP readiness without leaving the dense two-pane workspace."
-		/>
+	<div class="device-breadcrumb-bar">
+		<Breadcrumbs items={breadcrumbs} />
 	</div>
 	<div class="device-shell">
 		<aside class="function-rail">
@@ -171,16 +166,10 @@
 		flex-direction: column;
 		overflow: hidden;
 	}
-	.device-page :global(.docs-page-header) {
-		padding: 12px 16px 8px;
-		margin: 0;
-	}
-	.device-page :global(.docs-title-row h1) {
-		font-size: 1.35rem;
-	}
-	.device-page :global(.docs-description) {
-		margin-top: 0.15rem;
-		font-size: 0.82rem;
+	.device-breadcrumb-bar {
+		flex: none;
+		padding: 8px 16px;
+		border-bottom: 1px solid var(--border);
 	}
 	.device-shell {
 		display: grid;
@@ -188,7 +177,6 @@
 		min-height: 0;
 		grid-template-columns: 330px minmax(0, 1fr);
 		overflow: hidden;
-		border-top: 1px solid var(--border);
 		background: var(--background);
 	}
 	.function-rail {
