@@ -6,6 +6,8 @@
 	import type { Component } from 'svelte';
 	import type { DeviceFunctionRow } from '#lib/devices.ts';
 	import type { FunctionRow } from '#lib/api.ts';
+	import Breadcrumbs from '#lib/components/docs/Breadcrumbs.svelte';
+	import type { BreadcrumbItem } from '#lib/docs-navigation.ts';
 	import FunctionDialog from '#lib/components/FunctionDialog.svelte';
 	import FunctionFieldsPanel from '#lib/components/FunctionFieldsPanel.svelte';
 	import FunctionExamplesPanel from '#lib/components/FunctionExamplesPanel.svelte';
@@ -25,10 +27,12 @@
 
 	let {
 		fn,
+		breadcrumbs = [],
 		onDeleted,
 		onChanged
 	}: {
 		fn: DeviceFunctionRow | null;
+		breadcrumbs?: BreadcrumbItem[];
 		onDeleted?: () => void;
 		onChanged?: () => void;
 	} = $props();
@@ -71,6 +75,7 @@
 	<section class="function-workspace">
 		<header class="workspace-head">
 			<div class="identity">
+				{#if breadcrumbs.length}<div class="workspace-breadcrumbs"><Breadcrumbs items={breadcrumbs} /></div>{/if}
 				<h1>{fn.name}</h1>
 				<p>{fn.description || 'No Function description recorded.'}</p>
 				<div class="tags">
@@ -146,6 +151,9 @@
 	}
 	.identity {
 		min-width: 0;
+	}
+	.workspace-breadcrumbs {
+		margin-bottom: 4px;
 	}
 	h1 {
 		margin: 0 0 6px;

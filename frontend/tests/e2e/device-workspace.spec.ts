@@ -3,9 +3,9 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { test, expect, type APIRequestContext } from '@playwright/test';
 
-// Device workspace header regression: one slim breadcrumb bar instead of the
-// full page header, no duplicated location crumbs inside the workspace, and
-// decluttered function rail cards.
+// Device workspace regression: breadcrumb lives inside the workspace header
+// above the function name (no page-wide breadcrumb bar), no duplicated
+// location crumbs, and decluttered function rail cards.
 
 const E2E_DIR = dirname(fileURLToPath(import.meta.url));
 const FIXTURE = join(
@@ -48,13 +48,13 @@ test('device workspace uses one slim breadcrumb bar and a decluttered rail', asy
 	const fn = await fixtureFunction(request);
 	await page.goto(`/devices/WIFI_TEST?function=${fn.id}`);
 
-	// Slim breadcrumb bar at top replaces the full docs page header.
-	const bar = page.locator('.device-breadcrumb-bar');
-	await expect(bar).toBeVisible();
+	// No page-wide breadcrumb bar; the breadcrumb sits inside the workspace
+	// header above the function name and carries the device type in parentheses.
+	expect(await page.locator('.device-breadcrumb-bar').count()).toBe(0);
 	expect(await page.locator('.device-page .docs-page-header').count()).toBe(0);
-	const breadcrumbText = (await page
-		.locator('.device-breadcrumb-bar nav[aria-label="Breadcrumb"]')
-		.innerText()).replace(/\s+/g, ' ');
+	const crumbs = page.locator('.workspace-breadcrumbs');
+	await expect(crumbs).toBeVisible();
+	const breadcrumbText = (await crumbs.innerText()).replace(/\s+/g, ' ');
 	expect(breadcrumbText).toContain('Home');
 	expect(breadcrumbText).toContain('WIFI_TEST');
 	expect(breadcrumbText).toContain(fn.name);
@@ -107,6 +107,6 @@ test('device overview is the landing state and cards deep-link into the workspac
 	await expect(page.locator('.workspace-head h1')).toHaveText(fn.name);
 
 	// The breadcrumb device segment returns to the overview.
-	await page.locator('.device-breadcrumb-bar a', { hasText: 'WIFI_TEST' }).click();
+	await page.locator('.workspace-breadcrumbs a', { hasText: 'WIFI_TEST' }).click();
 	await expect(page.locator('.device-overview')).toBeVisible();
 });

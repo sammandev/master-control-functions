@@ -5,8 +5,10 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import {
+		deviceTypeLabel,
 		getDevice,
 		listDeviceFunctions,
+		listDevices,
 		type DeviceFunctionsResult,
 		type RegisteredDevice
 	} from '#lib/devices.ts';
@@ -14,7 +16,6 @@
 	import { formatApiError } from '#lib/client.ts';
 	import FunctionWorkspace from '#lib/components/FunctionWorkspace.svelte';
 	import DeviceOverview from '#lib/components/DeviceOverview.svelte';
-	import Breadcrumbs from '#lib/components/docs/Breadcrumbs.svelte';
 	import FunctionDialog from '#lib/components/FunctionDialog.svelte';
 	import Button from '#lib/components/ui/button.svelte';
 	import Input from '#lib/components/ui/input.svelte';
@@ -26,6 +27,8 @@
 	);
 	let result = $state<DeviceFunctionsResult | null>(null);
 	let deviceInfo = $state<RegisteredDevice | null>(null);
+	let deviceType = $state('');
+	let sortBy = $state<'default' | 'updated'>('default');
 	let loadToken = 0;
 	let loading = $state(true),
 		error = $state(''),
@@ -34,6 +37,11 @@
 		currentPage = $state(1),
 		pageSize = $state(50);
 	const deviceLabel = $derived(deviceName || 'Global');
+	// Breadcrumb carries the device type ("CMD_CONSOLE (BUILT-IN)") while the
+	// overview h1 stays the bare name; Global has no type suffix.
+	const deviceCrumbLabel = $derived(
+		deviceName && deviceType ? `${deviceLabel} (${deviceType})` : deviceLabel
+	);
 	const selectedId = $derived(Number(page.url.searchParams.get('function') || 0));
 	const selected = $derived(
 		result?.items.find((row) => row.id === selectedId) ?? result?.selected ?? null
@@ -42,10 +50,10 @@
 		selected
 			? [
 					{ label: 'Home', href: resolve('/') },
-					{ label: deviceLabel, href: page.url.pathname },
+					{ label: deviceCrumbLabel, href: page.url.pathname },
 					{ label: selected.name }
 				]
-			: [{ label: 'Home', href: resolve('/') }, { label: deviceLabel }]
+			: [{ label: 'Home', href: resolve('/') }, { label: deviceCrumbLabel }]
 	);
 	async function load() {
 		loading = true;
@@ -54,18 +62,22 @@
 		try {
 			// The registry read is best-effort: unregistered (derived) devices
 			// answer 404 and simply render without a description.
-			const [next, info] = await Promise.all([
+			const [next, info, devices] = await Promise.all([
 				listDeviceFunctions(deviceName, {
 					search: search.trim(),
 					page: currentPage,
 					page_size: pageSize,
-					selected_id: selectedId || undefined
+					selected_id: selectedId || undefined,
+					...(sortBy === 'updated' ? { sort: 'updated_at', order: 'desc' as const } : {})
 				}),
-				deviceName ? getDevice(deviceName).catch(() => null) : Promise.resolve(null)
+				deviceName ? getDevice(deviceName).catch(() => null) : Promise.resolve(null),
+				listDevices().catch(() => null)
 			]);
 			if (token !== loadToken) return;
 			result = next;
 			deviceInfo = info;
+			const summary = devices?.items.find((row) => row.device_name === deviceName);
+			deviceType = summary ? deviceTypeLabel(summary) : '';
 		} catch (e) {
 			if (token === loadToken) error = formatApiError(e);
 		} finally {
@@ -77,11 +89,13 @@
 		const term = search.trim();
 		const p = currentPage;
 		const size = pageSize;
+		const sort = sortBy;
 		untrack(() => {
 			void name;
 			void term;
 			void p;
 			void size;
+			void sort;
 			void load();
 		});
 	});
@@ -106,9 +120,6 @@
 </script>
 
 <div class="device-page">
-	<div class="device-breadcrumb-bar">
-		<Breadcrumbs items={breadcrumbs} />
-	</div>
 	{#if selectedId}
 	<div class="device-shell">
 		<aside class="function-rail">
@@ -149,6 +160,7 @@
 		<main>
 			<FunctionWorkspace
 				fn={selected}
+				{breadcrumbs}
 				onDeleted={afterDelete}
 				onChanged={() => void load()}
 			/>
@@ -158,6 +170,7 @@
 		<DeviceOverview
 			{deviceName}
 			{deviceLabel}
+			{breadcrumbs}
 			registered={deviceInfo}
 			{result}
 			{loading}
@@ -165,6 +178,7 @@
 			bind:search
 			bind:currentPage
 			bind:pageSize
+			bind:sortBy
 			onSelect={(id: number) => void select(id)}
 			onChanged={() => void load()}
 		/>
@@ -187,11 +201,6 @@
 		height: calc(100dvh - var(--app-chrome-height, 102px));
 		flex-direction: column;
 		overflow: hidden;
-	}
-	.device-breadcrumb-bar {
-		flex: none;
-		padding: 8px 16px;
-		border-bottom: 1px solid var(--border);
 	}
 	.device-shell {
 		display: grid;

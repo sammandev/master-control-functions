@@ -9,6 +9,9 @@
 		type RegisteredDevice
 	} from '#lib/devices.ts';
 	import { formatApiError } from '#lib/client.ts';
+	import Breadcrumbs from '#lib/components/docs/Breadcrumbs.svelte';
+	import type { BreadcrumbItem } from '#lib/docs-navigation.ts';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
 	import DeviceDeleteDialog from '#lib/components/DeviceDeleteDialog.svelte';
 	import Dialog from '#lib/components/ui/dialog.svelte';
 	import Button from '#lib/components/ui/button.svelte';
@@ -16,7 +19,7 @@
 	import Label from '#lib/components/ui/label.svelte';
 	import Textarea from '#lib/components/ui/textarea.svelte';
 	import Pagination from '#lib/components/ui/pagination.svelte';
-	import { Pencil, Search, Trash2 } from '@lucide/svelte';
+	import { ArrowUpDown, Pencil, Search, Trash2 } from '@lucide/svelte';
 
 	// Device home: full-width onboarding surface shown while no Function is
 	// selected. The card grid reuses the page's server-side search/pagination;
@@ -24,6 +27,7 @@
 	let {
 		deviceName,
 		deviceLabel,
+		breadcrumbs = [],
 		registered,
 		result,
 		loading,
@@ -31,11 +35,13 @@
 		search = $bindable(''),
 		currentPage = $bindable(1),
 		pageSize = $bindable(50),
+		sortBy = $bindable('default'),
 		onSelect,
 		onChanged
 	}: {
 		deviceName: string;
 		deviceLabel: string;
+		breadcrumbs?: BreadcrumbItem[];
 		registered: RegisteredDevice | null;
 		result: DeviceFunctionsResult | null;
 		loading: boolean;
@@ -43,12 +49,14 @@
 		search?: string;
 		currentPage?: number;
 		pageSize?: number;
+		sortBy?: 'default' | 'updated';
 		onSelect: (id: number) => void;
 		onChanged: () => void;
 	} = $props();
 
 	const isGlobal = $derived(deviceName === '');
 	const totalFunctions = $derived(result?.total ?? 0);
+	const sortLabel = $derived(sortBy === 'updated' ? 'Latest Update' : 'Default');
 
 	function updatedLabel(updatedAt: string): string {
 		const updated = new Date(updatedAt);
@@ -111,6 +119,7 @@
 <section class="device-overview">
 	<header class="overview-head">
 		<div class="identity">
+			{#if breadcrumbs.length}<div class="overview-breadcrumbs"><Breadcrumbs items={breadcrumbs} /></div>{/if}
 			<h1>{deviceLabel}</h1>
 			{#if registered?.description}
 				<p class="device-description">{registered.description}</p>
@@ -134,16 +143,42 @@
 		{/if}
 	</header>
 
-	<label class="overview-search">
-		<Search size={14} class="search-icon" />
-		<Input
-			bind:value={search}
-			class="search-input"
-			oninput={() => (currentPage = 1)}
-			placeholder="Filter functions"
-			aria-label="Filter functions"
-		/>
-	</label>
+	<div class="overview-tools">
+		<label class="overview-search">
+			<Search size={14} class="search-icon" />
+			<Input
+				bind:value={search}
+				class="search-input"
+				oninput={() => (currentPage = 1)}
+				placeholder="Filter functions"
+				aria-label="Filter functions"
+			/>
+		</label>
+		<DropdownMenu.Root>
+			<DropdownMenu.Trigger>
+				{#snippet child({ props })}<Button
+						{...props}
+						variant={sortBy === 'default' ? 'outline' : 'default'}
+						class="h-8 w-8 px-0"
+						aria-label={`Sort functions: ${sortLabel}`}
+						title={`Sort: ${sortLabel}`}
+					>
+						<ArrowUpDown size={14} />
+					</Button>{/snippet}
+			</DropdownMenu.Trigger>
+			<DropdownMenu.Content align="end" class="w-44">
+				<DropdownMenu.RadioGroup
+					value={sortBy}
+					onValueChange={(next) => {
+						if (next === 'default' || next === 'updated') sortBy = next;
+					}}
+				>
+					<DropdownMenu.RadioItem value="default" closeOnSelect>Default</DropdownMenu.RadioItem>
+					<DropdownMenu.RadioItem value="updated" closeOnSelect>Latest Update</DropdownMenu.RadioItem>
+				</DropdownMenu.RadioGroup>
+			</DropdownMenu.Content>
+		</DropdownMenu.Root>
+	</div>
 
 	{#if loading}
 		<p class="muted">Loading…</p>
@@ -261,11 +296,19 @@
 		gap: 7px;
 		align-items: start;
 	}
+	.overview-breadcrumbs {
+		margin-bottom: 4px;
+	}
+	.overview-tools {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		margin-bottom: 16px;
+	}
 	.overview-search {
 		position: relative;
 		display: block;
-		max-width: 420px;
-		margin-bottom: 16px;
+		flex: 1;
 		color: var(--muted-foreground);
 	}
 	.overview-search :global(.search-icon) {
