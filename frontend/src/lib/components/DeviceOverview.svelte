@@ -208,6 +208,7 @@
 	</div>
 	</div>
 
+	<div class="overview-scroll">
 	{#if loading}
 		<p class="muted">Loading…</p>
 	{:else if error}
@@ -232,17 +233,18 @@
 				<div class="empty-list">No Functions match.</div>
 			{/each}
 		</div>
-		{#if totalFunctions > pageSize}
-			<div class="overview-pager">
-				<Pagination
-					variant="rail"
-					bind:page={currentPage}
-					total={totalFunctions}
-					bind:pageSize
-					pageSizeOptions={[25, 50, 100]}
-				/>
-			</div>
-		{/if}
+	{/if}
+	</div>
+	{#if !loading && !error && totalFunctions > pageSize}
+		<div class="overview-pager">
+			<Pagination
+				variant="rail"
+				bind:page={currentPage}
+				total={totalFunctions}
+				bind:pageSize
+				pageSizeOptions={[25, 50, 100]}
+			/>
+		</div>
 	{/if}
 </section>
 
@@ -300,19 +302,24 @@
 
 <style>
 	.device-overview {
+		display: flex;
+		flex: 1;
 		min-width: 0;
-		overflow: auto;
+		min-height: 0;
+		flex-direction: column;
+		overflow: hidden;
 	}
 	.overview-sticky {
-		position: sticky;
-		top: 0;
-		z-index: 5;
+		flex: none;
 		background: var(--background);
 	}
+	.overview-scroll {
+		flex: 1;
+		min-height: 0;
+		overflow: auto;
+	}
 	.overview-pager {
-		position: sticky;
-		bottom: 0;
-		z-index: 5;
+		flex: none;
 		padding-top: 12px;
 		background: var(--background);
 	}
@@ -399,14 +406,12 @@
 		box-shadow: 0 1px 2px color-mix(in srgb, var(--foreground) 3%, transparent);
 		transition:
 			border-color 150ms ease,
-			box-shadow 150ms ease,
-			transform 150ms ease;
+			box-shadow 150ms ease;
 	}
 	.overview-card:hover,
 	.overview-card:focus-visible {
 		border-color: color-mix(in oklab, var(--device-accent), transparent 54%);
 		box-shadow: 0 10px 28px color-mix(in srgb, var(--device-accent) 10%, transparent);
-		transform: translateY(-1px);
 	}
 	.card-name-row {
 		display: flex;

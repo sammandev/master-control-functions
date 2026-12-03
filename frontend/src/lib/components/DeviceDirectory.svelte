@@ -532,14 +532,12 @@
 		box-shadow: 0 1px 2px color-mix(in srgb, var(--foreground) 3%, transparent);
 		transition:
 			border-color 150ms ease,
-			box-shadow 150ms ease,
-			transform 150ms ease;
+			box-shadow 150ms ease;
 	}
 	.device-tile:hover,
 	.device-tile:focus-within {
 		border-color: color-mix(in oklab, var(--device-accent), transparent 54%);
 		box-shadow: 0 10px 28px color-mix(in srgb, var(--device-accent) 10%, transparent);
-		transform: translateY(-1px);
 	}
 	.device-open {
 		display: block;
