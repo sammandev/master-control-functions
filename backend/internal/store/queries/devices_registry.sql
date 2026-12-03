@@ -1,10 +1,19 @@
 -- name: GetRegisteredDevice :one
-SELECT name, created_at, updated_at, source FROM devices WHERE name = $1;
+SELECT name, created_at, updated_at, source, description FROM devices WHERE name = $1;
 
 -- name: InsertDevice :one
-INSERT INTO devices (name, created_at, updated_at, source)
-VALUES ($1, $2, $3, $4)
-RETURNING name, created_at, updated_at, source;
+INSERT INTO devices (name, created_at, updated_at, source, description)
+VALUES ($1, $2, $3, $4, $5)
+RETURNING name, created_at, updated_at, source, description;
+
+-- name: UpsertDeviceDescription :one
+-- Description-only write path (the registry row is the description's home):
+-- insert or replace the description while refreshing updated_at. Other
+-- registry metadata (source) survives the conflict update untouched.
+INSERT INTO devices (name, created_at, updated_at, description)
+VALUES ($1, $2, $2, $3)
+ON CONFLICT (name) DO UPDATE SET description = $3, updated_at = $2
+RETURNING name, created_at, updated_at, source, description;
 
 -- name: ListDeviceSources :many
 SELECT name, source FROM devices WHERE source IS NOT NULL

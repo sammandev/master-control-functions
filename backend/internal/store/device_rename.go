@@ -69,7 +69,7 @@ func RenameDevice(ctx context.Context, db *sql.DB, oldName, newName, now string)
 	if _, err := tx.ExecContext(ctx, `DELETE FROM devices WHERE name = $1`, oldName); err != nil {
 		return Device{}, err
 	}
-	renamed, err := queries.InsertDevice(ctx, InsertDeviceParams{Name: newName, CreatedAt: current.CreatedAt, UpdatedAt: now, Source: current.Source})
+	renamed, err := queries.InsertDevice(ctx, InsertDeviceParams{Name: newName, CreatedAt: current.CreatedAt, UpdatedAt: now, Source: current.Source, Description: current.Description})
 	if err != nil {
 		return Device{}, err
 	}

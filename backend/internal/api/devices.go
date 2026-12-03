@@ -29,6 +29,7 @@ const globalDeviceSegment = "_global"
 func registerDevices(app *fiber.App, q *store.Queries, db *sql.DB) {
 	app.Get("/api/devices", listDevices(q))
 	app.Post("/api/devices", createDevice(q))
+	app.Get("/api/devices/:device", getDevice(q))
 	app.Get("/api/devices/:device/functions", deviceFunctions(q))
 	// Collection-level PUT/DELETE carry the device_name in the JSON body so
 	// names that cannot survive a URL path segment ("." and ".." collapse
@@ -47,24 +48,25 @@ func renameDevice(db *sql.DB) fiber.Handler {
 		if err := c.Bind().Body(&body); err != nil {
 			return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "invalid JSON body"})
 		}
-		return renameDeviceTo(c, db, oldName, body.DeviceName)
+		return renameDeviceTo(c, db, oldName, body.DeviceName, body.Description)
 	}
 }
 
 func renameDeviceByName(db *sql.DB) fiber.Handler {
 	return func(c fiber.Ctx) error {
 		var body struct {
-			DeviceName string `json:"device_name"`
-			NewName    string `json:"new_name"`
+			DeviceName  string  `json:"device_name"`
+			NewName     string  `json:"new_name"`
+			Description *string `json:"description"`
 		}
 		if err := c.Bind().Body(&body); err != nil {
 			return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "invalid JSON body"})
 		}
-		return renameDeviceTo(c, db, body.DeviceName, body.NewName)
+		return renameDeviceTo(c, db, body.DeviceName, body.NewName, body.Description)
 	}
 }
 
-func renameDeviceTo(c fiber.Ctx, db *sql.DB, oldName, rawNewName string) error {
+func renameDeviceTo(c fiber.Ctx, db *sql.DB, oldName, rawNewName string, description *string) error {
 	if oldName == "" {
 		return validationError(c, map[string]string{"device_name": "Global cannot be renamed"})
 	}
@@ -84,6 +86,21 @@ func renameDeviceTo(c fiber.Ctx, db *sql.DB, oldName, rawNewName string) error {
 	}
 	if err != nil {
 		return serverError(c, "rename device", err)
+	}
+	// Description is a separate write phase because rename returns early for
+	// same-name updates: nil leaves the stored text untouched, any string
+	// (including blank) replaces it. The upsert registers an unregistered
+	// device, mirroring import auto-registration (ADR-0013).
+	if description != nil {
+		now := time.Now().UTC().Format(time.RFC3339)
+		device, err = store.New(db).UpsertDeviceDescription(c.Context(), store.UpsertDeviceDescriptionParams{
+			Name:        name,
+			CreatedAt:   now,
+			Description: sql.NullString{String: *description, Valid: true},
+		})
+		if err != nil {
+			return serverError(c, "update device description", err)
+		}
 	}
 	return c.JSON(registeredDeviceResponse(device))
 }
@@ -105,8 +122,9 @@ func deviceFromSegment(c fiber.Ctx) string {
 
 // deviceBody keeps source optional for older clients and imported registrations.
 type deviceBody struct {
-	DeviceName string  `json:"device_name"`
-	Source     *string `json:"source"`
+	DeviceName  string  `json:"device_name"`
+	Source      *string `json:"source"`
+	Description *string `json:"description"`
 }
 
 func (body deviceBody) deviceSource() (sql.NullString, string) {
@@ -125,7 +143,28 @@ func registeredDeviceResponse(device store.Device) fiber.Map {
 	if device.Source.Valid {
 		source = &device.Source.String
 	}
-	return fiber.Map{"device_name": device.Name, "source": source, "created_at": device.CreatedAt, "updated_at": device.UpdatedAt}
+	var description *string
+	if device.Description.Valid {
+		description = &device.Description.String
+	}
+	return fiber.Map{"device_name": device.Name, "source": source, "description": description, "created_at": device.CreatedAt, "updated_at": device.UpdatedAt}
+}
+
+// getDevice reads one registered device for the overview header. Derived
+// (unregistered) devices carry no registry metadata, so they answer 404 and
+// the frontend renders them without a description.
+func getDevice(q *store.Queries) fiber.Handler {
+	return func(c fiber.Ctx) error {
+		name := deviceFromSegment(c)
+		device, err := q.GetRegisteredDevice(c.Context(), name)
+		if errors.Is(err, sql.ErrNoRows) {
+			return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "device not registered"})
+		}
+		if err != nil {
+			return serverError(c, "get device", err)
+		}
+		return c.JSON(registeredDeviceResponse(device))
+	}
 }
 
 // maxDeviceNameRunes bounds a registered Device's name so list rows,

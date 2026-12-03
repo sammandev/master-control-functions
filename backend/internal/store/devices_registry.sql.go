@@ -37,7 +37,7 @@ func (q *Queries) DeleteRegisteredDevice(ctx context.Context, name string) (int6
 }
 
 const getRegisteredDevice = `-- name: GetRegisteredDevice :one
-SELECT name, created_at, updated_at, source FROM devices WHERE name = $1
+SELECT name, created_at, updated_at, source, description FROM devices WHERE name = $1
 `
 
 func (q *Queries) GetRegisteredDevice(ctx context.Context, name string) (Device, error) {
@@ -48,21 +48,23 @@ func (q *Queries) GetRegisteredDevice(ctx context.Context, name string) (Device,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Source,
+		&i.Description,
 	)
 	return i, err
 }
 
 const insertDevice = `-- name: InsertDevice :one
-INSERT INTO devices (name, created_at, updated_at, source)
-VALUES ($1, $2, $3, $4)
-RETURNING name, created_at, updated_at, source
+INSERT INTO devices (name, created_at, updated_at, source, description)
+VALUES ($1, $2, $3, $4, $5)
+RETURNING name, created_at, updated_at, source, description
 `
 
 type InsertDeviceParams struct {
-	Name      string
-	CreatedAt string
-	UpdatedAt string
-	Source    sql.NullString
+	Name        string
+	CreatedAt   string
+	UpdatedAt   string
+	Source      sql.NullString
+	Description sql.NullString
 }
 
 func (q *Queries) InsertDevice(ctx context.Context, arg InsertDeviceParams) (Device, error) {
@@ -71,6 +73,7 @@ func (q *Queries) InsertDevice(ctx context.Context, arg InsertDeviceParams) (Dev
 		arg.CreatedAt,
 		arg.UpdatedAt,
 		arg.Source,
+		arg.Description,
 	)
 	var i Device
 	err := row.Scan(
@@ -78,6 +81,7 @@ func (q *Queries) InsertDevice(ctx context.Context, arg InsertDeviceParams) (Dev
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Source,
+		&i.Description,
 	)
 	return i, err
 }
@@ -143,4 +147,33 @@ func (q *Queries) RegisterImportedDeviceScopes(ctx context.Context, createdAt st
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const upsertDeviceDescription = `-- name: UpsertDeviceDescription :one
+INSERT INTO devices (name, created_at, updated_at, description)
+VALUES ($1, $2, $2, $3)
+ON CONFLICT (name) DO UPDATE SET description = $3, updated_at = $2
+RETURNING name, created_at, updated_at, source, description
+`
+
+type UpsertDeviceDescriptionParams struct {
+	Name        string
+	CreatedAt   string
+	Description sql.NullString
+}
+
+// Description-only write path (the registry row is the description's home):
+// insert or replace the description while refreshing updated_at. Other
+// registry metadata (source) survives the conflict update untouched.
+func (q *Queries) UpsertDeviceDescription(ctx context.Context, arg UpsertDeviceDescriptionParams) (Device, error) {
+	row := q.db.QueryRowContext(ctx, upsertDeviceDescription, arg.Name, arg.CreatedAt, arg.Description)
+	var i Device
+	err := row.Scan(
+		&i.Name,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Source,
+		&i.Description,
+	)
+	return i, err
 }

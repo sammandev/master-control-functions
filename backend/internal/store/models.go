@@ -57,10 +57,11 @@ type CriteriaLink struct {
 }
 
 type Device struct {
-	Name      string
-	CreatedAt string
-	UpdatedAt string
-	Source    sql.NullString
+	Name        string
+	CreatedAt   string
+	UpdatedAt   string
+	Source      sql.NullString
+	Description sql.NullString
 }
 
 type Example struct {
