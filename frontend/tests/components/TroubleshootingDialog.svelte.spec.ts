@@ -58,11 +58,11 @@ describe('TroubleshootingDialog accessibility', () => {
 			'Device / Interface Scope',
 			'Related Function Name',
 			'Testing Stage / Category',
-			'Critical'
+			'Projects'
 		]);
 	});
 
-	it('previews markdown for rich prose fields without changing the source text', async () => {
+	it('uses write-only rich prose fields without Write/Preview tabs', async () => {
 		await renderDialog();
 		for (const id of [
 			'guide-symptom',
@@ -72,22 +72,46 @@ describe('TroubleshootingDialog accessibility', () => {
 			'step-verification-0'
 		]) {
 			const editor = document.getElementById(id)?.closest('.structured-text-editor');
-			expect(editor?.querySelector('[role="tab"][aria-label="Write"]')).not.toBeNull();
-			expect(editor?.querySelector('[role="tab"][aria-label="Preview"]')).not.toBeNull();
+			expect(editor?.querySelector('[role="tab"][aria-label="Write"]')).toBeNull();
+			expect(editor?.querySelector('[role="tab"][aria-label="Preview"]')).toBeNull();
 		}
-
 		const source = '**Power loss** causes retries\n\n```sh\necho ok\n```';
 		const symptom = page.getByRole('textbox', { name: /Observed Symptom/ });
 		await symptom.fill(source);
-		const editor = document.getElementById('guide-symptom')?.closest('.structured-text-editor');
-		const preview = editor?.querySelector<HTMLButtonElement>('[aria-label="Preview"]');
-		expect(preview).not.toBeNull();
-		preview?.click();
-		await expect.element(page.getByText('Power loss')).toBeVisible();
-		await expect.element(page.getByText('echo ok')).toBeVisible();
-		const write = editor?.querySelector<HTMLButtonElement>('[aria-label="Write"]');
-		write?.click();
 		await expect.element(symptom).toHaveValue(source);
+	});
+
+	it('selects multiple projects from a searchable dropdown and creates missing projects inline', async () => {
+		const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>(
+			async (input, init) => {
+				if (String(input) === '/api/troubleshooting/projects' && init?.method === 'POST') {
+					return Response.json({
+						key: 'new-project',
+						label: 'New Project',
+						description: '',
+						sort_order: 2,
+						built_in: false,
+						guide_count: 0
+					});
+				}
+				return Response.json({ id: 1 });
+			}
+		);
+		vi.stubGlobal('fetch', fetchMock);
+		await renderDialog();
+
+		await page.getByRole('button', { name: /^Projects:/ }).click();
+		await page.getByRole('option', { name: 'Critical' }).click();
+		await page.getByRole('textbox', { name: 'Search projects' }).fill('New Project');
+		await page.getByRole('button', { name: /Create.*New Project/ }).click();
+		await expect.poll(() =>
+			fetchMock.mock.calls.some(([input, init]) =>
+				String(input) === '/api/troubleshooting/projects' && init?.method === 'POST'
+			)
+		).toBe(true);
+		await expect
+			.element(page.getByRole('button', { name: /^Projects:/ }))
+			.toHaveTextContent('Critical, New Project');
 	});
 
 	it('drops empty list items in prose but preserves the script snippet exactly', async () => {
@@ -99,7 +123,9 @@ describe('TroubleshootingDialog accessibility', () => {
 		await page.getByRole('textbox', { name: /Solution \/ Manifestation Title/ }).fill('Title');
 		await page.getByRole('textbox', { name: 'Description' }).fill('Concise operator summary');
 		await page.getByRole('textbox', { name: /Action Headline/ }).fill('Action');
-		await page.getByRole('checkbox', { name: 'Critical' }).click();
+		await page.getByRole('button', { name: /^Projects:/ }).click();
+		await page.getByRole('option', { name: 'Critical' }).click();
+		await page.getByRole('button', { name: /^Projects:/ }).click();
 		await page.getByRole('textbox', { name: 'Normal Log' }).fill('Normal log');
 		await page.getByRole('textbox', { name: 'Debug Log' }).fill('Debug log');
 		await page.getByRole('textbox', { name: 'Notes' }).fill('Notes');
@@ -196,7 +222,7 @@ describe('TroubleshootingDialog accessibility', () => {
 		const expectations = [
 			[page.getByRole('textbox', { name: /Solution \/ Manifestation Title/ }), 'guide-title-error'],
 			[page.getByRole('button', { name: /^Category:/ }), 'guide-category-error'],
-			[page.getByRole('checkbox', { name: 'Critical' }), 'guide-projects-error'],
+			[page.getByRole('button', { name: /^Projects:/ }), 'guide-projects-error'],
 			[page.getByRole('button', { name: /^Device \/ Interface Scope:/ }), 'guide-device-error'],
 			[page.getByRole('textbox', { name: /Observed Symptom/ }), 'guide-symptom-error'],
 			[page.getByRole('textbox', { name: /Action Headline/ }), 'step-title-error-0'],

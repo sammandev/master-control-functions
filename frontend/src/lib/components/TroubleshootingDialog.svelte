@@ -14,6 +14,7 @@
 	} from '#lib/troubleshooting.ts';
 	import {
 		createTroubleshootingCategory,
+		createTroubleshootingProject,
 		type TroubleshootingCategory as RegistryCategory,
 		type TroubleshootingProject
 	} from '#lib/troubleshooting-registry.ts';
@@ -32,6 +33,7 @@
 	import Textarea from '#lib/components/ui/textarea.svelte';
 	import StructuredTextEditor from '#lib/components/StructuredTextEditor.svelte';
 	import TroubleshootingRegistryPicker from '#lib/components/TroubleshootingRegistryPicker.svelte';
+	import TroubleshootingProjectPicker from '#lib/components/TroubleshootingProjectPicker.svelte';
 
 	export type TroubleshootingDialogMode = 'create' | 'edit' | 'alternate';
 
@@ -151,6 +153,13 @@
 		const created = await createTroubleshootingCategory({ label });
 		await onRegistryChanged();
 		category = created.key;
+		return created;
+	}
+
+	async function createProject(label: string) {
+		const created = await createTroubleshootingProject({ label });
+		await onRegistryChanged();
+		if (!projectKeys.includes(created.key)) projectKeys = [...projectKeys, created.key];
 		return created;
 	}
 
@@ -379,30 +388,24 @@
 					{/if}
 				</div>
 
-				<fieldset
-					class="grid gap-1.5"
-					aria-describedby={fieldErrors.project_keys ? 'guide-projects-error' : undefined}
-				>
-					<legend class="text-foreground text-xs font-semibold">Projects</legend>
-					{#each projects as project (project.key)}
-						<label class="flex items-center gap-2 text-sm">
-							<input
-								type="checkbox"
-								value={project.key}
-								bind:group={projectKeys}
-								aria-invalid={fieldErrors.project_keys ? 'true' : undefined}
-								aria-describedby={fieldErrors.project_keys ? 'guide-projects-error' : undefined}
-							/>
-							{project.label}
-						</label>
-					{/each}
-					{#if fieldErrors.project_keys}<span
-							id="guide-projects-error"
-							class="text-destructive text-xs"
-						>
+				<div class="grid gap-1.5">
+					<label for="guide-projects" class="text-foreground text-xs font-semibold">
+						Projects
+					</label>
+					<TroubleshootingProjectPicker
+						id="guide-projects"
+						items={projects}
+						bind:values={projectKeys}
+						invalid={Boolean(fieldErrors.project_keys)}
+						describedBy={fieldErrors.project_keys ? 'guide-projects-error' : undefined}
+						onCreate={createProject}
+					/>
+					{#if fieldErrors.project_keys}
+						<span id="guide-projects-error" class="text-destructive text-xs">
 							{fieldErrors.project_keys}
-						</span>{/if}
-				</fieldset>
+						</span>
+					{/if}
+				</div>
 			</div>
 		</section>
 
@@ -420,7 +423,6 @@
 						Observed Symptom / Log Signature <span class="text-destructive">*</span>
 					</label>
 					<StructuredTextEditor
-						enablePreview
 						id="guide-symptom"
 						rows={3}
 						bind:value={symptom}
@@ -441,7 +443,6 @@
 						Root Cause Explanation
 					</label>
 					<StructuredTextEditor
-						enablePreview
 						id="guide-root-cause"
 						rows={3}
 						bind:value={rootCause}
@@ -466,7 +467,6 @@
 						id="guide-notes"
 						rows={3}
 						bind:value={notes}
-						enablePreview
 					/>
 				</div>
 			</div>
@@ -561,7 +561,6 @@
 									Detailed Instruction <span class="text-destructive">*</span>
 								</label>
 								<StructuredTextEditor
-									enablePreview
 									id="step-instruction-{idx}"
 									rows={3}
 									bind:value={step.instruction}
@@ -601,7 +600,6 @@
 										Expected Verification Result (optional)
 									</label>
 									<StructuredTextEditor
-										enablePreview
 										id="step-verification-{idx}"
 										rows={2}
 										bind:value={step.verification}

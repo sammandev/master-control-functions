@@ -11,7 +11,6 @@
 		categoryLabel,
 		deleteTroubleshootingGuide,
 		getTroubleshootingGuide,
-		listRelatedTroubleshootingGuides,
 		listTroubleshootingDevices,
 		listTroubleshootingGroups,
 		listTroubleshootingGroupGuides,
@@ -71,9 +70,8 @@
 	let projects = $state<TroubleshootingProject[]>([]);
 	let categoryError = $state('');
 	let projectError = $state('');
+	let groupGuides = $state<TroubleshootingGuideListItem[]>([]);
 	let relatedGuides = $state<TroubleshootingGuideListItem[]>([]);
-	let loadingRelated = $state(false);
-	let relatedError = $state('');
 	const listRequestGuard = createLatestRequestGuard();
 	const groupRequestGuard = createLatestRequestGuard();
 	const detailRequestGuard = createLatestRequestGuard();
@@ -212,7 +210,6 @@
 		loadingList = true;
 		loadingGroup = false;
 		loadingDetail = false;
-		loadingRelated = false;
 		listError = '';
 		groupError = '';
 		try {
@@ -245,6 +242,7 @@
 				selectedId = null;
 				selectedGroup = null;
 				selectedDetail = null;
+				groupGuides = [];
 				relatedGuides = [];
 			}
 		} catch (err) {
@@ -262,16 +260,16 @@
 		selectedGroup = group;
 		selectedId = null;
 		selectedDetail = null;
+		groupGuides = [];
 		relatedGuides = [];
 		loadingDetail = false;
-		loadingRelated = false;
 		detailError = '';
-		relatedError = '';
 		groupError = '';
 		loadingGroup = true;
 		try {
 			const result = await listTroubleshootingGroupGuides(group);
 			if (!groupRequestGuard.isCurrent(request)) return;
+			groupGuides = result.items;
 			const target = result.items.find((item) => item.id === preferId) ?? result.items[0];
 			if (target) void selectGuide(target.id);
 		} catch (err) {
@@ -285,6 +283,7 @@
 	async function selectGuide(id: number) {
 		const request = detailRequestGuard.begin();
 		selectedId = id;
+		relatedGuides = groupGuides.filter((item) => item.id !== id);
 		const url = new URL(appPage.url.href);
 		url.searchParams.set('guide', String(id));
 		if (url.href !== window.location.href) {
@@ -295,35 +294,17 @@
 		}
 		selectedDetail = null;
 		loadingDetail = true;
-		loadingRelated = false;
 		detailError = '';
 		try {
 			const detail = await getTroubleshootingGuide(id);
 			if (!detailRequestGuard.isCurrent(request)) return;
 			selectedDetail = detail;
-			void loadRelatedGuides(id, request);
 		} catch (err) {
 			if (detailRequestGuard.isCurrent(request)) {
 				detailError = err instanceof Error ? err.message : String(err);
 			}
 		} finally {
 			if (detailRequestGuard.isCurrent(request)) loadingDetail = false;
-		}
-	}
-
-	async function loadRelatedGuides(id: number, request: number) {
-		relatedGuides = [];
-		relatedError = '';
-		loadingRelated = true;
-		try {
-			const related = await listRelatedTroubleshootingGuides(id);
-			if (detailRequestGuard.isCurrent(request)) relatedGuides = related.items;
-		} catch (err) {
-			if (detailRequestGuard.isCurrent(request)) {
-				relatedError = err instanceof Error ? err.message : String(err);
-			}
-		} finally {
-			if (detailRequestGuard.isCurrent(request)) loadingRelated = false;
 		}
 	}
 
@@ -640,24 +621,11 @@
 				{/if}
 			</div>
 		{:else if selectedDetail}
-			{#if relatedError}
-				<div class="banner-error" role="alert">
-					<span>{relatedError}</span>
-					<Button
-						variant="outline"
-						size="sm"
-						onclick={() => loadRelatedGuides(selectedDetail!.id, detailRequestGuard.begin())}
-					>
-						Retry related guides
-					</Button>
-				</div>
-			{/if}
 			<TroubleshootingDetail
 				guide={selectedDetail}
 				{relatedGuides}
-				{loadingRelated}
+				loadingRelated={false}
 				{categories}
-				{projects}
 				onSelectGuide={(id) => selectGuide(id)}
 				onAddAlternate={openAddAlternate}
 				onEdit={openEdit}

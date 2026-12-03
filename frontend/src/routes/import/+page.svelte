@@ -263,55 +263,50 @@
 
 <div class="import-workspace">
 	<PageHeader
-		title="Workbook import"
-		eyebrow="Catalog transfer"
-		description="Import or export the Excel workbook while preserving app-only edits and flagging orphaned rows."
+		title="Workbook transfer"
+		description="Import updates matching rows in the Excel workbook; app-only edits survive, orphan rows are kept and flagged."
 	/>
-	<div class="workflow-actions" aria-label="Workbook actions">
-		<button type="button" class="export-action" disabled={exporting} onclick={performExport}>
-			{#if exporting}<LoaderCircle size={16} class="animate-spin" /> Exporting{:else}<Download
-					size={16}
-				/> Export workbook{/if}
-		</button>
-	</div>
-	{#if exportError}<div class="banner-error" role="alert">{exportError}</div>{/if}
-	<section class="import-section" aria-labelledby="upload-heading" aria-busy={importing}>
-		<div class="section-heading">
-			<h2 id="upload-heading">Upload workbook</h2>
-			<Badge>Excel .xlsx</Badge>
-		</div>
-		<p class="import-description">
-			Import upserts all six knowledge tables by natural key: matching rows are updated from the
-			workbook, rows edited only in this app survive. Orphan rows are kept and flagged, never
-			dropped.
-		</p>
-		<div class="upload-field">
-			<label for="workbook-file">Workbook file</label>
-			<Input
-				id="workbook-file"
-				type="file"
-				accept=".xlsx"
-				disabled={importing}
-				class="text-muted-foreground file:border-border file:bg-secondary file:text-foreground h-9 px-0 file:mr-3 file:h-full file:cursor-pointer file:border-0 file:border-r file:px-3 file:font-medium"
-				onchange={(event) => {
-					selectedFile = event.currentTarget.files?.[0] ?? null;
-					actionError = '';
-				}}
-			/>
-			{#if selectedFileName}<p class="workbook-name">{selectedFileName}</p>{/if}
-		</div>
-		<div class="import-actions">
-			<Button disabled={importing} onclick={() => run(false)}>
-				{#if importing}<LoaderCircle size={16} class="animate-spin" /> Importing{:else}<Upload
-						size={16}
-					/> Import{/if}
-			</Button>
-			<Button variant="destructive" disabled={importing} onclick={(event) => run(true, event)}>
-				<RotateCcw size={16} /> Reset &amp; import
-			</Button>
+	<section class="import-section" aria-label="Workbook transfer" aria-busy={importing}>
+		<div class="transfer-row">
+			<div class="upload-field">
+				<label for="workbook-file">Workbook file</label>
+				<Input
+					id="workbook-file"
+					type="file"
+					accept=".xlsx"
+					disabled={importing}
+					class="text-muted-foreground file:border-border file:bg-secondary file:text-foreground h-9 px-0 file:mr-3 file:h-full file:cursor-pointer file:border-0 file:border-r file:px-3 file:font-medium"
+					onchange={(event) => {
+						selectedFile = event.currentTarget.files?.[0] ?? null;
+						actionError = '';
+					}}
+				/>
+				{#if selectedFileName}<p class="workbook-name">{selectedFileName}</p>{/if}
+			</div>
+			<div class="import-actions">
+				<Button class="h-9" disabled={importing} onclick={() => run(false)}>
+					{#if importing}<LoaderCircle size={16} class="animate-spin" /> Importing{:else}<Upload
+							size={16}
+						/> Import{/if}
+				</Button>
+				<Button class="h-9" variant="outline" disabled={exporting} onclick={performExport}>
+					{#if exporting}<LoaderCircle size={16} class="animate-spin" /> Exporting{:else}<Download
+							size={16}
+						/> Export workbook{/if}
+				</Button>
+				<Button
+					class="h-9"
+					variant="destructive"
+					disabled={importing}
+					onclick={(event) => run(true, event)}
+				>
+					<RotateCcw size={16} /> Reset &amp; import
+				</Button>
+			</div>
 		</div>
 		{#if importing}<p class="operation-status" role="status">Importing workbook...</p>{/if}
 		{#if actionError}<div class="banner-error" role="alert">{actionError}</div>{/if}
+		{#if exportError}<div class="banner-error" role="alert">{exportError}</div>{/if}
 	</section>
 
 	{#if lastResult}
@@ -426,11 +421,6 @@
 	.import-workspace {
 		min-width: 0;
 	}
-	.workflow-actions {
-		display: flex;
-		justify-content: flex-end;
-		margin-bottom: 1rem;
-	}
 	.section-heading,
 	.import-actions {
 		display: flex;
@@ -453,35 +443,26 @@
 		padding: 1.25rem 0;
 		border-top: 1px solid var(--border);
 	}
+	.import-section:first-of-type {
+		padding-top: 0;
+		border-top: 0;
+	}
+	.transfer-row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: end;
+		gap: 0.75rem 1rem;
+	}
+	.transfer-row .upload-field {
+		flex: 1 1 20rem;
+		margin-bottom: 0;
+	}
+	.transfer-row .import-actions {
+		margin-left: auto;
+	}
 	.section-heading {
 		margin-bottom: 0.75rem;
 	}
-	.import-description {
-		max-width: 80ch;
-		margin: 0 0 1rem;
-		color: var(--muted-foreground);
-		font-size: 0.875rem;
-		line-height: 1.6;
-	}
-	.export-action {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.5rem;
-		min-height: 2rem;
-		padding: 0 0.75rem;
-		border: 1px solid var(--border);
-		border-radius: 4px;
-		background: var(--card);
-		font-size: 0.875rem;
-		font-weight: 500;
-	}
-	.export-action:hover:not(:disabled) {
-		background: var(--accent);
-	}
-	.export-action:disabled {
-		opacity: 0.5;
-	}
-	.export-action:focus-visible,
 	.normalization-scroll:focus-visible {
 		outline: 2px solid var(--ring);
 		outline-offset: 2px;

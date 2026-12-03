@@ -25,6 +25,7 @@
 	import Button from '#lib/components/ui/button.svelte';
 	import Input from '#lib/components/ui/input.svelte';
 	import Badge from '#lib/components/ui/badge.svelte';
+	import Checkbox from '#lib/components/ui/checkbox.svelte';
 	import Pagination from '#lib/components/ui/pagination.svelte';
 	import { Inbox, MoveRight, RefreshCw, Trash2 } from '@lucide/svelte';
 
@@ -232,13 +233,13 @@
 						class:expanded={assigning === row.id}
 						class:highlighted={String(row.id) === highlightedItem}
 					>
-						<label class="check">
-							<input
-								type="checkbox"
+						<div class="check">
+							<Checkbox
 								checked={checked.includes(row.id)}
-								onchange={() => toggle(row.id)}
+								onCheckedChange={() => toggle(row.id)}
+								aria-label={`Select ${row.name || row.function_name}`}
 							/>
-						</label>
+						</div>
 						<div class="item-main">
 							<div class="item-title">
 								<strong>{row.name || row.function_name}</strong><Badge variant="warn">

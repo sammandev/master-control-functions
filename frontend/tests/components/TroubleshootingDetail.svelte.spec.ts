@@ -109,18 +109,38 @@ describe('TroubleshootingDetail', () => {
 		expect(document.querySelector('.step-card pre')?.textContent).toBe('LINE 1\n  INDENTED\n\nEND');
 	});
 
-	it('copies canonical Markdown and guide links from document actions', async () => {
+	it('uses one copy-page control with markdown actions in its dropdown', async () => {
 		const fetchMock = vi.fn<(input: RequestInfo | URL) => Promise<Response>>(
 			async () => new Response('# RX timeout\n', { status: 200 })
 		);
 		vi.stubGlobal('fetch', fetchMock);
+		const openMock = vi.fn();
+		vi.stubGlobal('open', openMock);
 		renderDetail(guide());
 
-		await expect.element(page.getByRole('button', { name: 'Copy Markdown' })).toBeVisible();
-		await expect.element(page.getByRole('button', { name: 'Copy link' })).toBeVisible();
-		await page.getByRole('button', { name: 'Copy Markdown' }).click();
+		await expect.element(page.getByRole('button', { name: 'Copy page' })).toBeVisible();
+		await expect.element(page.getByRole('button', { name: 'Copy page options' })).toBeVisible();
+		expect(page.getByRole('button', { name: 'Copy Markdown' }).elements()).toHaveLength(0);
+		expect(page.getByRole('button', { name: 'Copy link' }).elements()).toHaveLength(0);
+		expect(page.getByRole('button', { name: 'Copy AI Context' }).elements()).toHaveLength(0);
+
+		await page.getByRole('button', { name: 'Copy page options' }).click();
+		await page.getByRole('menuitem', { name: 'Copy Markdown' }).click();
 		await expect.poll(() => fetchMock.mock.calls.length).toBe(1);
 		expect(String(fetchMock.mock.calls[0][0])).toBe('/api/troubleshooting/7/markdown');
+
+		await page.getByRole('button', { name: 'Copy page options' }).click();
+		await page.getByRole('menuitem', { name: 'View as Markdown' }).click();
+		expect(openMock).toHaveBeenCalledWith('/api/troubleshooting/7/markdown', '_blank', 'noopener');
+	});
+
+	it('keeps document metadata compact and free of badge pills', async () => {
+		renderDetail(guide());
+		await expect.element(page.getByLabelText('Guide scope')).toHaveTextContent(
+			'WIFI_TEST / RX_VERIFY_PER'
+		);
+		expect(document.querySelector('.badge-row')).toBeNull();
+		expect(document.querySelector('.document-metadata')).toBeNull();
 	});
 
 	it('shows freshness and submits one feedback vote with optional note', async () => {

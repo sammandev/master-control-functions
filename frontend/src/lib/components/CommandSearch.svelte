@@ -250,6 +250,10 @@
 		border-radius: 9px;
 		color: var(--muted-foreground);
 	}
+	.palette-input:focus-within {
+		border-color: var(--ring);
+		box-shadow: 0 0 0 1px var(--ring);
+	}
 	.palette-input input {
 		min-width: 0;
 		flex: 1;
@@ -258,6 +262,9 @@
 		background: transparent;
 		color: var(--foreground);
 		font-size: 13px;
+	}
+	.palette-input input:focus {
+		box-shadow: none;
 	}
 	kbd {
 		padding: 2px 5px;

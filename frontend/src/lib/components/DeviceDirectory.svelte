@@ -12,7 +12,8 @@
 		Pencil,
 		RefreshCw,
 		ChevronRight,
-		Globe
+		Globe,
+		Funnel
 	} from '@lucide/svelte';
 	import {
 		listDevices,
@@ -32,6 +33,7 @@
 	import Input from '#lib/components/ui/input.svelte';
 	import Label from '#lib/components/ui/label.svelte';
 	import Select from '#lib/components/ui/select.svelte';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 
 	let items = $state<DeviceSummary[]>([]);
 	let loading = $state(true);
@@ -75,6 +77,14 @@
 	}
 
 	let typeFilter = $state<'_all' | DeviceSource>('_all');
+	const typeFilterOptions: { value: '_all' | DeviceSource; label: string }[] = [
+		{ value: '_all', label: 'All types' },
+		{ value: 'DLL', label: 'DLL' },
+		{ value: 'BUILT-IN', label: 'BUILT-IN' }
+	];
+	const typeFilterLabel = $derived(
+		typeFilterOptions.find((option) => option.value === typeFilter)?.label ?? 'All types'
+	);
 
 	function matchesTypeFilter(row: DeviceSummary): boolean {
 		if (typeFilter === '_all') return true;
@@ -200,19 +210,35 @@
 			placeholder="Search devices"
 		/>
 	</div>
-	<Button onclick={openCreate}><Plus size={16} /> Create device</Button>
-	<div class="type-filter">
-		<Select
-			class="h-10"
-			bind:value={typeFilter}
-			ariaLabel="Filter device type"
-			options={[
-				{ value: '_all', label: 'All types' },
-				{ value: 'DLL', label: 'DLL' },
-				{ value: 'BUILT-IN', label: 'BUILT-IN' }
-			]}
-		/>
-	</div>
+	<DropdownMenu.Root>
+		<DropdownMenu.Trigger>
+			{#snippet child({ props })}<Button
+					{...props}
+					variant={typeFilter === '_all' ? 'outline' : 'default'}
+					class="h-10 w-10 px-0"
+					aria-label={`Filter device type: ${typeFilterLabel}`}
+					title={`Filter device type: ${typeFilterLabel}`}
+				>
+					<Funnel size={16} />
+				</Button>{/snippet}
+		</DropdownMenu.Trigger>
+		<DropdownMenu.Content align="end" class="w-44">
+			<DropdownMenu.RadioGroup
+				value={typeFilter}
+				onValueChange={(next) => {
+					if (next === '_all' || next === 'DLL' || next === 'BUILT-IN') typeFilter = next;
+				}}
+			>
+				{#each typeFilterOptions as option (option.value)}<DropdownMenu.RadioItem
+						value={option.value}
+						closeOnSelect
+					>
+						{option.label}
+					</DropdownMenu.RadioItem>{/each}
+			</DropdownMenu.RadioGroup>
+		</DropdownMenu.Content>
+	</DropdownMenu.Root>
+	<Button class="h-10" onclick={openCreate}><Plus size={16} /> Add device</Button>
 </div>
 
 {#if loadError}
@@ -443,13 +469,8 @@
 		gap: 16px;
 	}
 	.directory-tools {
-		align-items: end;
 		flex-wrap: wrap;
 		margin-bottom: 24px;
-		padding: 12px;
-		border: 1px solid var(--border);
-		border-radius: 14px;
-		background: color-mix(in oklab, var(--card), var(--background) 22%);
 	}
 	.device-search {
 		position: relative;
@@ -464,12 +485,6 @@
 	}
 	.device-search :global(input) {
 		padding-left: 36px;
-	}
-	.type-filter {
-		display: grid;
-		gap: 5px;
-		width: 172px;
-		font-size: 11px;
 	}
 	.list-heading {
 		display: flex;
@@ -489,6 +504,7 @@
 	.device-tile {
 		display: flex;
 		flex-direction: column;
+		container-type: inline-size;
 		padding: 16px;
 		border: 1px solid var(--border);
 		border-radius: 14px;
@@ -554,11 +570,16 @@
 	}
 	.tile-counts {
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(72px, 1fr));
+		grid-template-columns: repeat(2, 1fr);
 		gap: 7px;
 		margin-top: auto;
 		padding-top: 14px;
 		border-top: 1px solid var(--border);
+	}
+	@container (min-width: 252px) {
+		.tile-counts {
+			grid-template-columns: repeat(4, 1fr);
+		}
 	}
 	.tile-counts a {
 		display: flex;

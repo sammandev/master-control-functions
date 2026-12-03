@@ -3,14 +3,13 @@
 	import {
 		AlertTriangle,
 		CheckCircle2,
+		ChevronDown,
 		Copy,
 		Download,
 		FileCode2,
 		GitBranchPlus,
 		Layers,
-		Link2,
 		Pencil,
-		Sparkles,
 		Trash2
 	} from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
@@ -22,21 +21,17 @@
 		type TroubleshootingGuideDetail,
 		type TroubleshootingGuideListItem
 	} from '#lib/troubleshooting.ts';
-	import type {
-		TroubleshootingCategory,
-		TroubleshootingProject
-	} from '#lib/troubleshooting-registry.ts';
+	import type { TroubleshootingCategory } from '#lib/troubleshooting-registry.ts';
 	import GuideFeedback from '#lib/components/docs/GuideFeedback.svelte';
 	import MarkdownRenderer from '#lib/components/markdown/MarkdownRenderer.svelte';
-	import Badge from '#lib/components/ui/badge.svelte';
 	import Button from '#lib/components/ui/button.svelte';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 
 	let {
 		guide,
 		relatedGuides = [],
 		loadingRelated = false,
 		categories = [],
-		projects = [],
 		onSelectGuide,
 		onAddAlternate,
 		onEdit,
@@ -47,7 +42,6 @@
 		relatedGuides?: TroubleshootingGuideListItem[];
 		loadingRelated?: boolean;
 		categories?: TroubleshootingCategory[];
-		projects?: TroubleshootingProject[];
 		onSelectGuide: (id: number) => void;
 		onAddAlternate: (guide: TroubleshootingGuideDetail) => void;
 		onEdit: (guide: TroubleshootingGuideDetail) => void;
@@ -60,7 +54,7 @@
 	);
 	const activeLog = $derived(logTab === 'normal' ? guide.test_log_normal : guide.test_log_debug);
 	const documentScopeLabel = $derived(
-		`${guide.device_name || 'Global'}/ ${guide.function_name || categoryLabel(guide.category, categories)}`
+		`${guide.device_name || 'Global'} / ${guide.function_name || categoryLabel(guide.category, categories)}`
 	);
 	const updatedLabel = $derived.by(() => {
 		const updated = new Date(guide.updated_at);
@@ -89,8 +83,8 @@
 		}
 	}
 
-	async function copyGuideLink() {
-		await copyText(`${window.location.origin}/troubleshooting?guide=${guide.id}`);
+	function viewMarkdown() {
+		window.open(`/api/troubleshooting/${guide.id}/markdown`, '_blank', 'noopener');
 	}
 </script>
 
@@ -107,51 +101,42 @@
 			<div class="guide-description"><MarkdownRenderer text={guide.description} /></div>
 		{/if}
 
-		<div class="document-metadata badge-row">
-			<Badge variant="outline">{categoryLabel(guide.category, categories)}</Badge>
-			<Badge variant="default">{guide.device_name || 'Global'}</Badge>
-			{#each guide.project_keys as key (key)}
-				<Badge variant="outline">
-					{projects.find((project) => project.key === key)?.label ?? key}
-				</Badge>
-			{/each}
-			{#if guide.function_name}
-				<Badge variant="outline"><span class="font-mono">{guide.function_name}</span></Badge>
-			{/if}
-		</div>
 		<p class="freshness-metadata" title={guide.updated_at}>
 			<span>Last updated</span>
 			{updatedLabel}
 		</p>
 
 		<div class="document-actions action-row">
-			<Button
-				variant="secondary"
-				size="sm"
-				disabled={loadingRelated}
-				title="Copy structured Markdown diagnostic context for AI assistants"
-				onclick={copyAiContext}
-			>
-				<Sparkles size={14} />
-				<span>Copy AI Context</span>
-			</Button>
-			<Button
-				variant="secondary"
-				size="sm"
-				title="Copy canonical Markdown for this guide"
-				onclick={copyMarkdown}
-			>
-				<Copy size={14} />
-				<span>Copy Markdown</span>
-			</Button>
-			<Button
-				variant="secondary"
-				size="sm"
-				title="Copy a link to this guide"
-				onclick={copyGuideLink}
-			>
-				<Link2 size={14} />
-				<span>Copy link</span>
+			<div class="copy-page-split">
+				<Button
+					variant="secondary"
+					size="sm"
+					disabled={loadingRelated}
+					title="Copy structured diagnostic context for AI assistants"
+					onclick={copyAiContext}
+					class="copy-page-main"
+				>
+					<Copy size={14} />
+					<span>Copy page</span>
+				</Button>
+				<DropdownMenu.Root>
+					<DropdownMenu.Trigger
+						aria-label="Copy page options"
+						title="Copy page options"
+						class="copy-page-menu-trigger"
+					>
+						<ChevronDown size={14} />
+					</DropdownMenu.Trigger>
+					<DropdownMenu.Content align="start" class="w-44">
+						<DropdownMenu.Item onclick={copyAiContext}>Copy page</DropdownMenu.Item>
+						<DropdownMenu.Item onclick={copyMarkdown}>Copy Markdown</DropdownMenu.Item>
+						<DropdownMenu.Item onclick={viewMarkdown}>View as Markdown</DropdownMenu.Item>
+					</DropdownMenu.Content>
+				</DropdownMenu.Root>
+			</div>
+			<Button variant="secondary" size="sm" onclick={() => onExport(guide)}>
+				<Download size={14} />
+				<span>Export</span>
 			</Button>
 			<Button
 				variant="secondary"
@@ -165,10 +150,6 @@
 			<Button variant="secondary" size="sm" onclick={() => onEdit(guide)}>
 				<Pencil size={14} />
 				<span>Edit</span>
-			</Button>
-			<Button variant="secondary" size="sm" onclick={() => onExport(guide)}>
-				<Download size={14} />
-				<span>Export</span>
 			</Button>
 			<Button variant="destructive" size="sm" onclick={() => onDelete(guide)}>
 				<Trash2 size={14} />
@@ -254,7 +235,7 @@
 			</section>
 		{/if}
 
-		<section id="guide-resolution" class="doc-section" aria-labelledby="resolution-heading">
+		<section id="guide-resolution" class="doc-section resolution-section" aria-labelledby="resolution-heading">
 			<div class="flex flex-wrap items-center justify-between gap-2">
 				<h3 id="resolution-heading" class="text-foreground text-sm font-semibold">
 					Step-by-Step Resolution Guide
@@ -430,19 +411,39 @@
 		font-size: 14px;
 		line-height: 1.6;
 	}
-	.document-metadata {
-		margin-top: 12px;
-	}
 	.document-actions {
 		margin-top: 12px;
 		justify-content: flex-start;
+	}
+	.copy-page-split {
+		display: inline-flex;
+		min-width: 0;
+	}
+	.copy-page-split :global(.copy-page-main) {
+		border-top-right-radius: 0;
+		border-bottom-right-radius: 0;
+	}
+	:global(.copy-page-menu-trigger) {
+		display: inline-flex;
+		height: 28px;
+		align-items: center;
+		justify-content: center;
+		padding: 0 7px;
+		border: 1px solid var(--border);
+		border-left: 0;
+		border-radius: 0 4px 4px 0;
+		background: var(--popover);
+		color: var(--foreground);
+		cursor: pointer;
+	}
+	:global(.copy-page-menu-trigger:hover) {
+		background: var(--accent);
 	}
 	.documentation-body {
 		display: grid;
 		gap: 16px;
 		align-content: start;
 	}
-	.badge-row,
 	.action-row {
 		display: flex;
 		flex-wrap: wrap;
@@ -458,6 +459,10 @@
 		scroll-margin-top: 24px;
 	}
 	.doc-section + .doc-section {
+		padding-top: 22px;
+		border-top: 1px solid var(--border);
+	}
+	.resolution-section {
 		padding-top: 22px;
 		border-top: 1px solid var(--border);
 	}

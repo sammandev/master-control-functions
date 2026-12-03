@@ -72,7 +72,17 @@ test('opens a deep-linked guide with documentation outline and rendered Markdown
 	await page.goto(`/troubleshooting?guide=${guide.id}`);
 
 	await expect(page.getByRole('heading', { name: guide.title })).toBeVisible();
-	await expect(page.getByText('WIFI_TEST/ TX_MULTI_VERIFICATION')).toBeVisible();
+	await expect(page.getByText('WIFI_TEST / TX_MULTI_VERIFICATION')).toBeVisible();
+	const copyMainHeight = await page.locator('.copy-page-main').evaluate((el) => el.getBoundingClientRect().height);
+	const copyTriggerHeight = await page
+		.locator('.copy-page-menu-trigger')
+		.evaluate((el) => el.getBoundingClientRect().height);
+	expect(copyTriggerHeight).toBeCloseTo(copyMainHeight, 1);
+	const resolutionDivider = await page.locator('#guide-resolution').evaluate((el) => {
+		const style = getComputedStyle(el);
+		return { width: style.borderTopWidth, style: style.borderTopStyle };
+	});
+	expect(resolutionDivider).toEqual({ width: '1px', style: 'solid' });
 	await expect(page.getByText('Last updated')).toBeVisible();
 	await expect(page.getByText('Power loss')).toBeVisible();
 	await expect(page.getByText('WARNING')).toBeVisible();
@@ -95,7 +105,8 @@ test('copies canonical Markdown for the selected guide', async ({ page, context,
 	await page.goto(`/troubleshooting?guide=${guide.id}`);
 	await expect(page.getByRole('heading', { name: guide.title })).toBeVisible();
 
-	await page.getByRole('button', { name: 'Copy Markdown' }).click();
+	await page.getByRole('button', { name: 'Copy page options' }).click();
+	await page.getByRole('menuitem', { name: 'Copy Markdown' }).click();
 	await expect
 		.poll(() => page.evaluate(() => navigator.clipboard.readText()))
 		.toContain(`# ${guide.title}`);
