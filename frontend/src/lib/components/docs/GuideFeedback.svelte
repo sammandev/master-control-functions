@@ -4,6 +4,7 @@
 		postTroubleshootingFeedback,
 		type TroubleshootingGuideDetail
 	} from '#lib/troubleshooting.ts';
+	import { createLatestRequestGuard } from '#lib/request-guard.ts';
 	import Button from '#lib/components/ui/button.svelte';
 
 	let { guide }: { guide: TroubleshootingGuideDetail } = $props();
@@ -17,22 +18,34 @@
 	let feedbackNote = $state('');
 	let feedbackError = $state('');
 	let feedbackCounts = $derived(guide.feedback ?? { helpful_count: 0, not_helpful_count: 0 });
+	const feedbackRequestGuard = createLatestRequestGuard();
 
 	async function submitFeedback() {
-		if (feedbackVote === null) return;
+		const submittedVote = feedbackVote;
+		if (submittedVote === null) return;
 		if (feedbackNote.length > 500) {
 			feedbackError = 'Note must be 500 characters or fewer.';
 			return;
 		}
+		const submittedGuideId = guide.id;
+		const submittedStorageKey = storageKey;
+		const submittedNote = feedbackNote.trim();
+		const requestId = feedbackRequestGuard.begin();
 		feedbackError = '';
 		try {
-			feedbackCounts = await postTroubleshootingFeedback(guide.id, {
-				helpful: feedbackVote,
-				note: feedbackNote.trim()
+			const counts = await postTroubleshootingFeedback(submittedGuideId, {
+				helpful: submittedVote,
+				note: submittedNote
 			});
-			localStorage.setItem(storageKey, String(feedbackVote));
+			if (!feedbackRequestGuard.isCurrent(requestId) || submittedStorageKey !== storageKey) {
+				return;
+			}
+			feedbackCounts = counts;
+			localStorage.setItem(submittedStorageKey, String(submittedVote));
 		} catch (error) {
-			toast.error(error instanceof Error ? error.message : String(error));
+			if (feedbackRequestGuard.isCurrent(requestId)) {
+				toast.error(error instanceof Error ? error.message : String(error));
+			}
 		}
 	}
 </script>
