@@ -25,12 +25,10 @@
 
 	let {
 		fn,
-		deviceName,
 		onDeleted,
 		onChanged
 	}: {
 		fn: DeviceFunctionRow | null;
-		deviceName: string;
 		onDeleted?: () => void;
 		onChanged?: () => void;
 	} = $props();
@@ -73,9 +71,6 @@
 	<section class="function-workspace">
 		<header class="workspace-head">
 			<div class="identity">
-				<div class="crumbs">
-					<span>{deviceName || 'Global'}</span><span>/</span><strong>{fn.name}</strong>
-				</div>
 				<h1>{fn.name}</h1>
 				<p>{fn.description || 'No Function description recorded.'}</p>
 				<div class="tags">
@@ -152,19 +147,8 @@
 	.identity {
 		min-width: 0;
 	}
-	.crumbs {
-		display: flex;
-		gap: 7px;
-		color: var(--muted-foreground);
-		font-size: 11px;
-		text-transform: uppercase;
-		letter-spacing: 0.08em;
-	}
-	.crumbs strong {
-		color: var(--primary);
-	}
 	h1 {
-		margin: 4px 0 6px;
+		margin: 0 0 6px;
 		font-size: 30px;
 		letter-spacing: -0.04em;
 		overflow-wrap: anywhere;

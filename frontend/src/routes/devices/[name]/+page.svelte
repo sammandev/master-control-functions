@@ -141,7 +141,6 @@
 		<main>
 			<FunctionWorkspace
 				fn={selected}
-				{deviceName}
 				onDeleted={afterDelete}
 				onChanged={() => void load()}
 			/>
