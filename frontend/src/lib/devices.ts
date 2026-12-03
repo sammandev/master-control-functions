@@ -2,7 +2,7 @@
 // interfaces share one catalog (blank = Global); the reserved
 // path segment "_global" addresses the blank device. HTTP plumbing from the
 // shared client.
-import { request } from './client';
+import { ApiError, request } from './client';
 
 export const GLOBAL_DEVICE_SEGMENT = '_global';
 
@@ -58,6 +58,7 @@ export async function listDevices(): Promise<DeviceListResult> {
 export interface RegisteredDevice {
 	device_name: string;
 	source?: DeviceSource | null;
+	description?: string | null;
 	created_at: string;
 	updated_at: string;
 }
@@ -87,18 +88,37 @@ export async function deleteDevice(deviceName: string, confirmation: string): Pr
 	});
 }
 
-export async function renameDevice(deviceName: string, newName: string): Promise<RegisteredDevice> {
+export async function renameDevice(
+	deviceName: string,
+	newName: string,
+	description?: string
+): Promise<RegisteredDevice> {
 	const unsafe = pathUnsafeDeviceNames.has(deviceName);
+	const base = unsafe
+		? { device_name: deviceName, new_name: newName }
+		: { device_name: newName };
+	// undefined keys drop out of JSON.stringify, so an omitted description
+	// leaves the stored text untouched (backend upserts only when present).
+	const body = description === undefined ? base : { ...base, description };
 	return request<RegisteredDevice>(
 		unsafe ? '/api/devices' : `/api/devices/${devicePath(deviceName)}`,
 		{
 			method: 'PUT',
 			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify(
-				unsafe ? { device_name: deviceName, new_name: newName } : { device_name: newName }
-			)
+			body: JSON.stringify(body)
 		}
 	);
+}
+
+// Registry metadata for one device, or null when the device is only derived
+// from content (unregistered devices answer 404 and carry no description).
+export async function getDevice(deviceName: string): Promise<RegisteredDevice | null> {
+	try {
+		return await request<RegisteredDevice>(`/api/devices/${devicePath(deviceName)}`);
+	} catch (e) {
+		if (e instanceof ApiError && e.status === 404) return null;
+		throw e;
+	}
 }
 
 export interface DeviceFunctionRow {

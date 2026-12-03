@@ -72,26 +72,26 @@ afterEach(() => vi.restoreAllMocks());
 
 it('keeps device creation visible in the dense catalog controls', async () => {
 	render(Devices);
-	await expect.element(page.getByRole('button', { name: 'Create device' })).toBeVisible();
+	await expect.element(page.getByRole('button', { name: 'Add device' })).toBeVisible();
 	await expect.element(page.getByRole('textbox', { name: 'Search devices' })).toBeVisible();
 });
 
 it('uses only search and a DLL/BUILT-IN type filter for the directory controls', async () => {
 	render(Devices);
 	await expect.element(page.getByRole('textbox', { name: 'Search devices' })).toBeVisible();
-	await expect.element(page.getByRole('button', { name: 'Filter device type' })).toBeVisible();
+	await expect.element(page.getByRole('button', { name: /Filter device type/ })).toBeVisible();
 	await expect.element(page.getByRole('button', { name: 'Sort devices' })).not.toBeInTheDocument();
 	await expect.element(page.getByRole('button', { name: 'Sort order' })).not.toBeInTheDocument();
 
-	const filter = page.getByRole('button', { name: 'Filter device type' });
+	const filter = page.getByRole('button', { name: /Filter device type/ });
 	await filter.click();
-	await page.getByRole('option', { name: 'DLL', exact: true }).click();
+	await page.getByRole('menuitemradio', { name: 'DLL', exact: true }).click();
 	await expect.element(page.getByRole('article', { name: 'DLL INSTRUMENT' })).toBeVisible();
 	await expect.element(page.getByRole('article', { name: 'HYBRID INSTRUMENT' })).toBeVisible();
 	await expect.element(page.getByRole('article', { name, exact: true })).not.toBeInTheDocument();
 
 	await filter.click();
-	await page.getByRole('option', { name: 'BUILT-IN', exact: true }).click();
+	await page.getByRole('menuitemradio', { name: 'BUILT-IN', exact: true }).click();
 	await expect.element(page.getByRole('article', { name, exact: true })).toBeVisible();
 	await expect.element(page.getByRole('article', { name: 'HYBRID INSTRUMENT' })).toBeVisible();
 	await expect
@@ -99,7 +99,7 @@ it('uses only search and a DLL/BUILT-IN type filter for the directory controls',
 		.not.toBeInTheDocument();
 
 	await filter.click();
-	await page.getByRole('option', { name: 'All types', exact: true }).click();
+	await page.getByRole('menuitemradio', { name: 'All types', exact: true }).click();
 	await expect.element(page.getByRole('article', { name, exact: true })).toBeVisible();
 	await expect.element(page.getByRole('article', { name: 'DLL INSTRUMENT' })).toBeVisible();
 });

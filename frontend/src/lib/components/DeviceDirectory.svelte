@@ -18,7 +18,6 @@
 	import {
 		listDevices,
 		createDevice,
-		deleteDevice,
 		renameDevice,
 		devicePath,
 		deviceTypeLabel,
@@ -28,6 +27,7 @@
 	import { formatApiError } from '#lib/client.ts';
 	import { toast } from 'svelte-sonner';
 	import Dialog from '#lib/components/ui/dialog.svelte';
+	import DeviceDeleteDialog from '#lib/components/DeviceDeleteDialog.svelte';
 	import Button from '#lib/components/ui/button.svelte';
 	import Badge from '#lib/components/ui/badge.svelte';
 	import Input from '#lib/components/ui/input.svelte';
@@ -146,15 +146,9 @@
 	// ---- delete confirm -------------------------------------------------------
 	let confirmName = $state('');
 	let confirmOpen = $state(false);
-	let confirmation = $state('');
-	let deleteError = $state('');
-	let deleting = $state(false);
-	const expectedConfirmation = $derived(`DELETE ${confirmName}`);
 
 	function openDelete(name: string) {
 		confirmName = name;
-		confirmation = '';
-		deleteError = '';
 		confirmOpen = true;
 	}
 
@@ -182,21 +176,6 @@
 		}
 	}
 
-	async function confirmRemove() {
-		if (deleting || confirmation !== expectedConfirmation) return;
-		deleting = true;
-		deleteError = '';
-		try {
-			await deleteDevice(confirmName, confirmation);
-			toast.success('Device deleted');
-			confirmOpen = false;
-			await load();
-		} catch (e) {
-			deleteError = formatApiError(e);
-		} finally {
-			deleting = false;
-		}
-	}
 </script>
 
 <svelte:head><title>Devices | MasterControl Functions Database</title></svelte:head>
@@ -288,7 +267,6 @@
 							variant="ghost"
 							aria-label={`Delete ${row.device_name}`}
 							title={`Delete ${row.device_name}`}
-							disabled={deleting}
 							onclick={() => openDelete(row.device_name)}
 						>
 							<Trash2 size={16} />
@@ -419,45 +397,7 @@
 	</form>
 </Dialog>
 
-<Dialog
-	open={confirmOpen}
-	onOpenChange={(next) => {
-		if (!deleting) confirmOpen = next;
-	}}
-	title={`Delete ${confirmName}?`}
-	description="Permanently deletes this Device, its Functions, their owned Parameters, Criteria and Examples, and grammar/key audits. Data belonging to other Devices is preserved. A device used by Sequence steps or Troubleshooting guides cannot be deleted. This cannot be undone."
->
-	{#if deleteError}<div class="banner-error" role="alert">{deleteError}</div>{/if}
-	<form
-		onsubmit={(event) => {
-			event.preventDefault();
-			void confirmRemove();
-		}}
-	>
-		<div class="field">
-			<Label for="delete-device-confirmation">Type {expectedConfirmation} to confirm</Label>
-			<Input
-				id="delete-device-confirmation"
-				bind:value={confirmation}
-				disabled={deleting}
-				autocomplete="off"
-				spellcheck={false}
-			/>
-		</div>
-		<div class="mt-4 flex justify-end gap-2">
-			<Button variant="outline" disabled={deleting} onclick={() => (confirmOpen = false)}>
-				Cancel
-			</Button>
-			<Button
-				type="submit"
-				variant="destructive"
-				disabled={deleting || confirmation !== expectedConfirmation}
-			>
-				{deleting ? 'Deleting...' : 'Delete'}
-			</Button>
-		</div>
-	</form>
-</Dialog>
+<DeviceDeleteDialog bind:open={confirmOpen} deviceName={confirmName} onDeleted={() => void load()} />
 
 <style>
 	.directory-tools,
