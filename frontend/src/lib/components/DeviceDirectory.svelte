@@ -147,7 +147,7 @@
 		// Type prefill comes from the directory row (registered or derived);
 		// the description lives only on the registry row, fetched best-effort.
 		const row = items.find((item) => item.device_name === name);
-		const prefill = row?.source ?? row?.sources?.[0] ?? '';
+		const prefill = row?.source ?? row?.sources?.[0] ?? 'BUILT-IN';
 		editSource = prefill;
 		editInitialSource = prefill;
 		editDescription = '';
@@ -157,6 +157,8 @@
 			if (registered?.source) {
 				editSource = registered.source;
 				editInitialSource = registered.source;
+			} else if (!editSource) {
+				editSource = 'BUILT-IN';
 			}
 			editDescription = registered?.description ?? '';
 			editInitialDescription = registered?.description ?? '';
@@ -169,6 +171,11 @@
 		try {
 			// Omitted keys leave the stored values untouched; a type or
 			// description the operator actually edited is always written.
+			if (!editSource) {
+				editError = 'Type is required';
+				renaming = false;
+				return;
+			}
 			const source = editSource !== editInitialSource && editSource ? editSource : undefined;
 			const description =
 				editDescription !== editInitialDescription ? editDescription.trim() : undefined;
@@ -379,14 +386,14 @@
 		}}
 	>
 		<div class="field">
-			<Label for="device-name">Device name</Label>
+			<Label for="device-name">Device name<span class="req-star">*</span></Label>
 			<Input id="device-name" bind:value={createName} placeholder="e.g. WIFI_TEST" />
 			{#if normalizedName}
 				<span class="muted">Will be created as {normalizedName}</span>
 			{/if}
 		</div>
 		<div class="field mt-4">
-			<Label for="device-source">Type</Label>
+			<Label for="device-source">Type<span class="req-star">*</span></Label>
 			<Select
 				id="device-source"
 				ariaLabel="Type"
@@ -430,12 +437,12 @@
 		}}
 	>
 		<div class="field">
-			<Label for="edit-device-name">Device name</Label>
+			<Label for="edit-device-name">Device name<span class="req-star">*</span></Label>
 			<Input id="edit-device-name" bind:value={editName} disabled={renaming} />
 			{#if normalizedEditName}<span class="muted">Will be saved as {normalizedEditName}</span>{/if}
 		</div>
 		<div class="field mt-4">
-			<Label for="edit-device-source">Type</Label>
+			<Label for="edit-device-source">Type<span class="req-star">*</span></Label>
 			<Select
 				id="edit-device-source"
 				ariaLabel="Type"

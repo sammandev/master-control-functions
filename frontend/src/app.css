@@ -234,6 +234,11 @@
 		margin-bottom: 0.75rem;
 	}
 
+	.req-star {
+		color: var(--destructive);
+		margin-left: 2px;
+	}
+
 	.field-error {
 		color: var(--destructive);
 		font-size: 12px;

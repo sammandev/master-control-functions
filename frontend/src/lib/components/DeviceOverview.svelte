@@ -95,7 +95,7 @@
 		editName = deviceName;
 		editDescription = registered?.description ?? '';
 		const derived =
-			registered?.source ?? (deviceType === 'BUILT-IN' || deviceType === 'DLL' ? deviceType : '');
+			registered?.source ?? (deviceType === 'BUILT-IN' || deviceType === 'DLL' ? deviceType : 'BUILT-IN');
 		editSource = derived;
 		editInitialSource = derived;
 		editError = '';
@@ -112,6 +112,11 @@
 			// actually writes a description; a blank untouched field must not
 			// register the device as a side effect.
 			const description = registered || text ? text : undefined;
+			if (!editSource) {
+				editError = 'Type is required';
+				saving = false;
+				return;
+			}
 			const source = editSource !== editInitialSource && editSource ? editSource : undefined;
 			await renameDevice(deviceName, editName, description, source);
 			toast.success('Device saved');
@@ -246,12 +251,12 @@
 		}}
 	>
 		<div class="field">
-			<Label for="overview-edit-name">Device name</Label>
+			<Label for="overview-edit-name">Device name<span class="req-star">*</span></Label>
 			<Input id="overview-edit-name" bind:value={editName} disabled={saving} />
 			{#if normalizedEditName}<span class="muted">Will be saved as {normalizedEditName}</span>{/if}
 		</div>
 		<div class="field mt-4">
-			<Label for="overview-edit-source">Type</Label>
+			<Label for="overview-edit-source">Type<span class="req-star">*</span></Label>
 			<Select
 				id="overview-edit-source"
 				ariaLabel="Type"

@@ -125,8 +125,8 @@
 		<aside class="function-rail">
 			<header>
 				<div>
-					<p>Function catalog</p>
-					<h2>{deviceLabel}</h2>
+					<p>Device Functions</p>
+					<h2 class:rail-title-long={deviceLabel.length > 12} class:rail-title-xlong={deviceLabel.length > 20}>{deviceLabel}</h2>
 				</div>
 				<Button size="sm" onclick={() => (createOpen = true)}><Plus size={14} /> Function</Button>
 			</header>
@@ -243,6 +243,12 @@
 		font-size: 22px;
 		letter-spacing: -0.03em;
 		overflow-wrap: anywhere;
+	}
+	.function-rail h2.rail-title-long {
+		font-size: 17px;
+	}
+	.function-rail h2.rail-title-xlong {
+		font-size: 14px;
 	}
 	.searchbox {
 		position: relative;

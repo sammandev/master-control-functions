@@ -67,10 +67,16 @@
 		saving = true;
 		fieldErrors = {};
 		submitError = '';
-		if (mode !== 'delete' && !form.interface.trim()) {
-			fieldErrors = { interface: 'Device is required' };
-			saving = false;
-			return;
+		if (mode !== 'delete') {
+			const missing: Record<string, string> = {};
+			if (!form.source.trim()) missing.source = 'Source is required';
+			if (!form.interface.trim()) missing.interface = 'Device is required';
+			if (!form.name.trim()) missing.name = 'Name is required';
+			if (Object.keys(missing).length) {
+				fieldErrors = missing;
+				saving = false;
+				return;
+			}
 		}
 		try {
 			let row: FunctionRow | null;
@@ -133,7 +139,7 @@
 			}}
 		>
 			<div class="field">
-				<Label for="f-source">Source</Label><Select
+				<Label for="f-source">Source<span class="req-star">*</span></Label><Select
 					id="f-source"
 					ariaLabel="Source"
 					bind:value={form.source}
@@ -144,7 +150,7 @@
 				/>{#if fieldErrors.source}<span class="field-error">{fieldErrors.source}</span>{/if}
 			</div>
 			<div class="field">
-				<Label for="f-interface">Device / Interface</Label><DevicePicker
+				<Label for="f-interface">Device / Interface<span class="req-star">*</span></Label><DevicePicker
 					id="f-interface"
 					device={form.interface}
 					label="Device / Interface"
@@ -154,8 +160,8 @@
 					onValueChange={(value) => (form.interface = value)}
 				/>{#if fieldErrors.interface}<span class="field-error">{fieldErrors.interface}</span>{/if}
 			</div>
-			<div class="field">
-				<Label for="f-name">Name</Label><Input
+			<div class="field field-wide">
+				<Label for="f-name">Name<span class="req-star">*</span></Label><Input
 					id="f-name"
 					bind:value={form.name}
 				/>{#if fieldErrors.name}<span class="field-error">{fieldErrors.name}</span>{/if}
