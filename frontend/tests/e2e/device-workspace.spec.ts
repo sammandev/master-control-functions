@@ -70,3 +70,43 @@ test('device workspace uses one slim breadcrumb bar and a decluttered rail', asy
 	await expect(search).toBeVisible();
 	expect(await search.getAttribute('placeholder')).toBe('Filter functions');
 });
+
+test('device overview is the landing state and cards deep-link into the workspace', async ({
+	page,
+	request
+}) => {
+	const fn = await fixtureFunction(request);
+	await page.goto('/devices/WIFI_TEST');
+
+	// Landing shows the full-width overview, not the master-detail shell.
+	const overview = page.locator('.device-overview');
+	await expect(overview).toBeVisible();
+	expect(await page.locator('.function-rail').count()).toBe(0);
+	expect(page.url()).not.toContain('function=');
+
+	// Header carries the device name with edit/delete actions.
+	await expect(overview.getByRole('heading', { name: 'WIFI_TEST', level: 1 })).toBeVisible();
+	await expect(overview.getByRole('button', { name: 'Edit' })).toBeVisible();
+	await expect(overview.getByRole('button', { name: 'Delete' })).toBeVisible();
+
+	// Cards carry the function description and an updated label.
+	const card = overview.locator('.overview-card', { hasText: fn.name }).first();
+	await expect(card).toBeVisible();
+	await expect(card.locator('.overview-card-updated')).toContainText(/updated|ago|today|yesterday/);
+
+	// Filtering narrows the grid through the same server-side search.
+	const filter = overview.getByRole('textbox', { name: 'Filter functions' });
+	await filter.fill('TX_MULTI_VERIFICATION');
+	await expect(overview.locator('.overview-card').first()).toContainText(fn.name);
+	expect(await overview.locator('.overview-card').count()).toBe(1);
+
+	// Card click enters the workspace; the rail appears only in detail state.
+	await card.click();
+	await page.waitForURL(/function=/);
+	await expect(page.locator('.function-rail')).toBeVisible();
+	await expect(page.locator('.workspace-head h1')).toHaveText(fn.name);
+
+	// The breadcrumb device segment returns to the overview.
+	await page.locator('.device-breadcrumb-bar a', { hasText: 'WIFI_TEST' }).click();
+	await expect(page.locator('.device-overview')).toBeVisible();
+});

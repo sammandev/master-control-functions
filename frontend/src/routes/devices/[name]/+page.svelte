@@ -4,10 +4,16 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { listDeviceFunctions, type DeviceFunctionsResult } from '#lib/devices.ts';
+	import {
+		getDevice,
+		listDeviceFunctions,
+		type DeviceFunctionsResult,
+		type RegisteredDevice
+	} from '#lib/devices.ts';
 	import type { FunctionRow } from '#lib/api.ts';
 	import { formatApiError } from '#lib/client.ts';
 	import FunctionWorkspace from '#lib/components/FunctionWorkspace.svelte';
+	import DeviceOverview from '#lib/components/DeviceOverview.svelte';
 	import Breadcrumbs from '#lib/components/docs/Breadcrumbs.svelte';
 	import FunctionDialog from '#lib/components/FunctionDialog.svelte';
 	import Button from '#lib/components/ui/button.svelte';
@@ -19,6 +25,7 @@
 		(page.params.name ?? '') === '_global' ? '' : (page.params.name ?? '')
 	);
 	let result = $state<DeviceFunctionsResult | null>(null);
+	let deviceInfo = $state<RegisteredDevice | null>(null);
 	let loadToken = 0;
 	let loading = $state(true),
 		error = $state(''),
@@ -45,16 +52,20 @@
 		error = '';
 		const token = ++loadToken;
 		try {
-			const next = await listDeviceFunctions(deviceName, {
-				search: search.trim(),
-				page: currentPage,
-				page_size: pageSize,
-				selected_id: selectedId || undefined
-			});
+			// The registry read is best-effort: unregistered (derived) devices
+			// answer 404 and simply render without a description.
+			const [next, info] = await Promise.all([
+				listDeviceFunctions(deviceName, {
+					search: search.trim(),
+					page: currentPage,
+					page_size: pageSize,
+					selected_id: selectedId || undefined
+				}),
+				deviceName ? getDevice(deviceName).catch(() => null) : Promise.resolve(null)
+			]);
 			if (token !== loadToken) return;
 			result = next;
-			if (!page.url.searchParams.get('function') && result.items[0])
-				void select(result.items[0].id);
+			deviceInfo = info;
 		} catch (e) {
 			if (token === loadToken) error = formatApiError(e);
 		} finally {
@@ -98,6 +109,7 @@
 	<div class="device-breadcrumb-bar">
 		<Breadcrumbs items={breadcrumbs} />
 	</div>
+	{#if selectedId}
 	<div class="device-shell">
 		<aside class="function-rail">
 			<header>
@@ -142,6 +154,21 @@
 			/>
 		</main>
 	</div>
+	{:else}
+		<DeviceOverview
+			{deviceName}
+			{deviceLabel}
+			registered={deviceInfo}
+			{result}
+			{loading}
+			{error}
+			bind:search
+			bind:currentPage
+			bind:pageSize
+			onSelect={(id: number) => void select(id)}
+			onChanged={() => void load()}
+		/>
+	{/if}
 </div>
 {#if createOpen}<FunctionDialog
 		mode="create"
