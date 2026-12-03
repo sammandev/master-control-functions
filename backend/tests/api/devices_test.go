@@ -509,6 +509,58 @@ func TestDeviceRegistryRejectsDotSegments(t *testing.T) {
 	}
 }
 
+func TestDotOnlyDeviceCollectionWriteRoutes(t *testing.T) {
+	for _, deviceName := range []string{".", ".."} {
+		t.Run("rename "+deviceName, func(t *testing.T) {
+			app, database := newDictionaryTestApp(t)
+			if _, err := database.Exec(`INSERT INTO devices (name, created_at, updated_at) VALUES ($1, 'legacy', 'legacy')`, deviceName); err != nil {
+				t.Fatalf("seed legacy dot device: %v", err)
+			}
+			if _, err := database.Exec(`INSERT INTO functions (source, interface, name, created_at, updated_at)
+				VALUES ('DLL', $1, 'LEGACY_DOT', 'legacy', 'legacy')`, deviceName); err != nil {
+				t.Fatalf("seed legacy dot function: %v", err)
+			}
+
+			resp, body := doJSON(t, app, http.MethodPut, "/api/devices",
+				`{"device_name":"`+deviceName+`","new_name":" dot recovered "}`)
+			if resp.StatusCode != http.StatusOK || !strings.Contains(body, `"device_name":"DOT RECOVERED"`) {
+				t.Fatalf("collection rename: %d %s", resp.StatusCode, body)
+			}
+			var count int
+			if err := database.QueryRow(`SELECT COUNT(*) FROM devices WHERE name = 'DOT RECOVERED'`).Scan(&count); err != nil || count != 1 {
+				t.Fatalf("renamed registry row: count=%d err=%v", count, err)
+			}
+			if err := database.QueryRow(`SELECT COUNT(*) FROM functions WHERE interface = 'DOT RECOVERED' AND name = 'LEGACY_DOT'`).Scan(&count); err != nil || count != 1 {
+				t.Fatalf("renamed function references: count=%d err=%v", count, err)
+			}
+		})
+
+		t.Run("delete "+deviceName, func(t *testing.T) {
+			app, database := newDictionaryTestApp(t)
+			if _, err := database.Exec(`INSERT INTO devices (name, created_at, updated_at) VALUES ($1, 'legacy', 'legacy')`, deviceName); err != nil {
+				t.Fatalf("seed legacy dot device: %v", err)
+			}
+			if _, err := database.Exec(`INSERT INTO functions (source, interface, name, created_at, updated_at)
+				VALUES ('DLL', $1, 'LEGACY_DOT', 'legacy', 'legacy')`, deviceName); err != nil {
+				t.Fatalf("seed legacy dot function: %v", err)
+			}
+
+			resp, body := doJSON(t, app, http.MethodDelete, "/api/devices",
+				`{"device_name":"`+deviceName+`","confirmation":"DELETE `+deviceName+`"}`)
+			if resp.StatusCode != http.StatusNoContent {
+				t.Fatalf("collection delete: %d %s", resp.StatusCode, body)
+			}
+			var count int
+			if err := database.QueryRow(`SELECT COUNT(*) FROM devices WHERE name = $1`, deviceName).Scan(&count); err != nil || count != 0 {
+				t.Fatalf("registry row survived delete: count=%d err=%v", count, err)
+			}
+			if err := database.QueryRow(`SELECT COUNT(*) FROM functions WHERE interface = $1`, deviceName).Scan(&count); err != nil || count != 0 {
+				t.Fatalf("function rows survived delete: count=%d err=%v", count, err)
+			}
+		})
+	}
+}
+
 func TestDeviceDotScopeDoesNotBlockFunctionUpdate(t *testing.T) {
 	app, db := newDictionaryTestApp(t)
 	var id int64
