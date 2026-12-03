@@ -15,13 +15,14 @@
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
 	import DeviceDeleteDialog from '#lib/components/DeviceDeleteDialog.svelte';
 	import Dialog from '#lib/components/ui/dialog.svelte';
+	import Badge from '#lib/components/ui/badge.svelte';
 	import Button from '#lib/components/ui/button.svelte';
 	import Input from '#lib/components/ui/input.svelte';
 	import Label from '#lib/components/ui/label.svelte';
 	import Select from '#lib/components/ui/select.svelte';
 	import Textarea from '#lib/components/ui/textarea.svelte';
 	import Pagination from '#lib/components/ui/pagination.svelte';
-	import { ArrowUpDown, Pencil, Plus, Search, Trash2 } from '@lucide/svelte';
+	import { ArrowUpDown, Blocks, ChevronRight, CircuitBoard, Pencil, Plus, Search, Trash2 } from '@lucide/svelte';
 
 	// Device home: full-width onboarding surface shown while no Function is
 	// selected. The card grid reuses the page's server-side search/pagination;
@@ -214,10 +215,23 @@
 		<div class="overview-grid">
 			{#each result?.items ?? [] as row (row.id)}
 				<button class="overview-card" onclick={() => onSelect(row.id)}>
-					<span class="card-name">{row.name}</span>
+					<span class="card-header">
+						<span class="fn-icon" role="img" aria-label={`${row.source} type`} title={row.source}>
+							{#if row.source === 'BUILT-IN'}<CircuitBoard size={18} />
+							{:else}<Blocks size={18} />{/if}
+						</span>
+						<Badge variant="outline">{row.source}</Badge>
+					</span>
+					<span class="card-name-row">
+						<span class="card-name">{row.name}</span>
+						<ChevronRight size={16} />
+					</span>
 					{#if row.description}<span class="card-desc">{row.description}</span>{/if}
-					<span class="overview-card-updated" title={row.updated_at}>
-						{updatedLabel(row.updated_at)}
+					<span class="card-footer">
+						<span class="overview-card-updated" title={row.updated_at}>
+							{updatedLabel(row.updated_at)}
+						</span>
+						{#if row.category}<span class="card-category">{row.category}</span>{/if}
 					</span>
 				</button>
 			{:else}
@@ -367,24 +381,62 @@
 		flex-direction: column;
 		gap: 6px;
 		min-height: 118px;
-		padding: 14px 16px;
+		padding: 16px;
 		border: 1px solid var(--border);
-		border-radius: 12px;
+		border-radius: 14px;
 		background: var(--card);
 		color: var(--foreground);
 		text-align: left;
 		cursor: pointer;
+		box-shadow: 0 1px 2px color-mix(in srgb, var(--foreground) 3%, transparent);
 		transition:
-			border-color 0.15s,
-			box-shadow 0.15s;
+			border-color 150ms ease,
+			box-shadow 150ms ease,
+			transform 150ms ease;
 	}
-	.overview-card:hover {
-		border-color: color-mix(in oklab, var(--primary), transparent 55%);
-		box-shadow: 0 1px 4px color-mix(in oklab, var(--foreground), transparent 92%);
+	.overview-card:hover,
+	.overview-card:focus-visible {
+		border-color: color-mix(in oklab, var(--device-accent), transparent 54%);
+		box-shadow: 0 10px 28px color-mix(in srgb, var(--device-accent) 10%, transparent);
+		transform: translateY(-1px);
+	}
+	.card-header {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		margin-bottom: 8px;
+	}
+	.fn-icon {
+		display: grid;
+		place-items: center;
+		width: 32px;
+		height: 32px;
+		border: 1px solid color-mix(in oklab, var(--device-accent), transparent 78%);
+		border-radius: 9px;
+		background: var(--device-soft);
+		color: var(--device-accent);
+	}
+	.card-name-row {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+	}
+	.card-name-row :global(svg) {
+		flex-shrink: 0;
+		color: var(--muted-foreground);
+		transition:
+			transform 150ms ease,
+			color 150ms ease;
+	}
+	.overview-card:hover .card-name-row :global(svg) {
+		transform: translateX(2px);
+		color: var(--foreground);
 	}
 	.card-name {
-		font-size: 13px;
-		font-weight: 760;
+		font-size: 14px;
+		font-weight: 650;
+		line-height: 1.4;
 		overflow-wrap: anywhere;
 	}
 	.card-desc {
@@ -397,10 +449,23 @@
 		-webkit-line-clamp: 2;
 		-webkit-box-orient: vertical;
 	}
-	.overview-card-updated {
+	.card-footer {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
 		margin-top: auto;
+		padding-top: 10px;
+		border-top: 1px solid var(--border);
+	}
+	.overview-card-updated {
 		color: var(--muted-foreground);
 		font-size: 11px;
+	}
+	.card-category {
+		color: var(--muted-foreground);
+		font-size: 11px;
+		text-transform: capitalize;
 	}
 	.empty-list {
 		grid-column: 1 / -1;
