@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
 	import { toast } from 'svelte-sonner';
 	import {
 		deviceHref,
@@ -88,6 +89,7 @@
 			toast.success('Device saved');
 			editOpen = false;
 			if (normalizedEditName && normalizedEditName !== deviceName) {
+				// eslint-disable-next-line svelte/no-navigation-without-resolve -- deviceHref already percent-encodes the dynamic registry name
 				await goto(deviceHref(normalizedEditName));
 			}
 			onChanged();
@@ -102,7 +104,7 @@
 	let deleteOpen = $state(false);
 
 	async function afterDelete() {
-		await goto('/');
+		await goto(resolve('/'));
 	}
 </script>
 
