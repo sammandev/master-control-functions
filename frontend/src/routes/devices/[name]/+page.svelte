@@ -12,7 +12,6 @@
 	import FunctionDialog from '#lib/components/FunctionDialog.svelte';
 	import Button from '#lib/components/ui/button.svelte';
 	import Input from '#lib/components/ui/input.svelte';
-	import Badge from '#lib/components/ui/badge.svelte';
 	import Pagination from '#lib/components/ui/pagination.svelte';
 	import { Plus, Search } from '@lucide/svelte';
 
@@ -109,8 +108,9 @@
 				<Button size="sm" onclick={() => (createOpen = true)}><Plus size={14} /> Function</Button>
 			</header>
 			<label class="searchbox">
-				<Search size={14} /><Input
+				<Search size={14} class="search-icon" /><Input
 					bind:value={search}
+					class="search-input"
 					oninput={() => (currentPage = 1)}
 					placeholder="Filter functions"
 					aria-label="Filter functions"
@@ -120,11 +120,7 @@
 				<div class="function-list">
 					{#each result?.items ?? [] as row (row.id)}
 						<button class:selected={row.id === selectedId} onclick={() => void select(row.id)}>
-							<span class="fn-name">{row.name}</span><span class="fn-meta">
-								<Badge variant="outline">{row.source}</Badge>{#if row.category}<span>
-										{row.category}
-									</span>{/if}
-							</span>
+							<span class="fn-name">{row.name}</span>
 							{#if row.description}<small>{row.description}</small>{/if}
 						</button>
 					{:else}<div class="empty-list">No Functions match.</div>{/each}
@@ -189,7 +185,11 @@
 		display: flex;
 		align-items: start;
 		justify-content: space-between;
+		gap: 8px;
 		padding: 18px 16px 12px;
+	}
+	.function-rail header > div {
+		min-width: 0;
 	}
 	.function-rail header p {
 		margin: 0 0 3px;
@@ -198,6 +198,7 @@
 		font-weight: 800;
 		letter-spacing: 0.12em;
 		text-transform: uppercase;
+		white-space: nowrap;
 	}
 	.function-rail h2 {
 		margin: 0;
@@ -206,11 +207,20 @@
 		overflow-wrap: anywhere;
 	}
 	.searchbox {
-		display: flex;
-		align-items: center;
-		gap: 6px;
+		position: relative;
+		display: block;
 		margin: 0 14px 10px;
 		color: var(--muted-foreground);
+	}
+	.searchbox :global(.search-icon) {
+		position: absolute;
+		top: 50%;
+		left: 9px;
+		transform: translateY(-50%);
+		pointer-events: none;
+	}
+	.searchbox :global(.search-input) {
+		padding-left: 28px;
 	}
 	.function-list {
 		min-height: 0;
@@ -241,12 +251,6 @@
 		font-size: 13px;
 		font-weight: 760;
 		overflow-wrap: anywhere;
-	}
-	.fn-meta {
-		display: flex;
-		gap: 5px;
-		color: var(--muted-foreground);
-		font-size: 11px;
 	}
 	.function-list small {
 		display: -webkit-box;
