@@ -142,6 +142,7 @@
 </script>
 
 <section class="device-overview">
+	<div class="overview-sticky">
 	<header class="overview-head">
 		<div class="identity">
 			{#if breadcrumbs.length}<div class="overview-breadcrumbs"><Breadcrumbs items={breadcrumbs} /></div>{/if}
@@ -204,6 +205,7 @@
 				</DropdownMenu.RadioGroup>
 			</DropdownMenu.Content>
 		</DropdownMenu.Root>
+	</div>
 	</div>
 
 	{#if loading}
@@ -299,6 +301,12 @@
 		min-width: 0;
 		overflow: auto;
 	}
+	.overview-sticky {
+		position: sticky;
+		top: 0;
+		z-index: 5;
+		background: var(--background);
+	}
 	.overview-head {
 		display: flex;
 		justify-content: space-between;
@@ -344,7 +352,7 @@
 		display: flex;
 		align-items: center;
 		gap: 8px;
-		margin-bottom: 16px;
+		padding-bottom: 16px;
 	}
 	.overview-search {
 		position: relative;
