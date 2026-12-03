@@ -24,7 +24,7 @@
 	import Textarea from '#lib/components/ui/textarea.svelte';
 	import Badge from '#lib/components/ui/badge.svelte';
 	import AlertDialog from '#lib/components/ui/alert-dialog.svelte';
-	import { ChevronRight, RefreshCw, SearchX } from '@lucide/svelte';
+	import { ArrowDown, ArrowUp, ChevronRight, Pencil, RefreshCw, SearchX, Trash2 } from '@lucide/svelte';
 
 	// Step writes replace the ordered step list; metadata is saved separately.
 	// Reorder stays button-driven and gives no toast; durable saves and deletes toast.
@@ -408,47 +408,66 @@
 				{@const stepErrors =
 					stepEmit && Object.keys(stepEmit.errors).length > 0 ? stepEmit.errors : null}
 				{@const flagged = !step.function_exists || stepErrors !== null}
-				<li class="step" class:flagged>
-					<div class="step-head">
-						<strong>Step {step.position}</strong>
-						<span class="step-identity">
-							{step.function_source}{step.function_interface} · {step.function_name}
-							{#if !step.function_exists}
-								<Badge variant="warn" title="The referenced function is missing">orphan</Badge>
-							{/if}
-						</span>
-						<Button
-							type="button"
-							size="icon"
-							variant="outline"
-							aria-label="Move step up"
-							disabled={i === 0 || stepWritePending}
-							onclick={() => move(i, -1)}
-						>
-							↑
-						</Button>
-						<Button
-							type="button"
-							size="icon"
-							variant="outline"
-							aria-label="Move step down"
-							disabled={i === seq.steps.length - 1 || stepWritePending}
-							onclick={() => move(i, 1)}
-						>
-							↓
-						</Button>
-
-						<Button type="button" variant="outline" onclick={() => startEdit(i)}>Edit</Button>
-
-						<Button
-							type="button"
-							variant="destructive"
-							disabled={seq.steps.length <= 1 || stepWritePending}
-							onclick={() => removeStep(i)}
-						>
-							Remove
-						</Button>
-					</div>
+				<li class="step-item" class:flagged>
+					<div class="rail" aria-hidden="true"><span class="dot">{step.position}</span></div>
+					<div class="step">
+						<div class="step-head">
+							<div class="step-title">
+								<strong>{step.function_name}</strong>
+								<span class="step-origin">
+									{step.function_source} · {step.function_interface || 'Global'}
+								</span>
+								{#if !step.function_exists}
+									<Badge variant="warn" title="The referenced function is missing">orphan</Badge>
+								{/if}
+							</div>
+							<div class="step-actions">
+								<Button
+									type="button"
+									size="icon"
+									variant="ghost"
+									aria-label="Move step up"
+									title="Move up"
+									disabled={i === 0 || stepWritePending}
+									onclick={() => move(i, -1)}
+								>
+									<ArrowUp size={15} />
+								</Button>
+								<Button
+									type="button"
+									size="icon"
+									variant="ghost"
+									aria-label="Move step down"
+									title="Move down"
+									disabled={i === seq.steps.length - 1 || stepWritePending}
+									onclick={() => move(i, 1)}
+								>
+									<ArrowDown size={15} />
+								</Button>
+								<Button
+									type="button"
+									size="icon"
+									variant="ghost"
+									aria-label="Edit step"
+									title="Edit step"
+									onclick={() => startEdit(i)}
+								>
+									<Pencil size={15} />
+								</Button>
+								<Button
+									type="button"
+									size="icon"
+									variant="ghost"
+									class="step-remove"
+									aria-label="Remove step"
+									title="Remove step"
+									disabled={seq.steps.length <= 1 || stepWritePending}
+									onclick={() => removeStep(i)}
+								>
+									<Trash2 size={15} />
+								</Button>
+							</div>
+						</div>
 
 					{#if editingIndex === i}
 						<form
@@ -520,58 +539,79 @@
 							</div>
 						</form>
 					{:else}
-						<div class="chip-row">
-							{#each Object.entries(step.parameters) as [k, v] (k)}
-								<span class="chip">{k}={v}</span>
-							{:else}
-								<span class="muted">no parameters</span>
-							{/each}
-						</div>
-						<div class="chip-row">
-							{#each Object.entries(step.criteria) as [k, v] (k)}
-								<span class="chip chip-criteria">{k}={v}</span>
-							{:else}
-								<span class="muted">criteria: NULL</span>
-							{/each}
-						</div>
-						<dl class="step-fields">
-							<div>
-								<dt>Timeout-ms</dt>
-								<dd>{step.timeout_ms || 'Not set'}</dd>
-							</div>
-							<div>
-								<dt>Flow</dt>
-								<dd>{step.flow || 'Not set'}</dd>
-							</div>
-							<div>
-								<dt>On-fail</dt>
-								<dd>{step.on_fail || 'Not set'}</dd>
-							</div>
-							<div>
-								<dt>Device</dt>
-								<dd>{step.device_name || 'Not set'}</dd>
-							</div>
-							{#if step.note}
-								<div class="step-note">
-									<dt>Note</dt>
-									<dd>{step.note}</dd>
+						{@const paramEntries = Object.entries(step.parameters)}
+						{@const criteriaEntries = Object.entries(step.criteria)}
+						{#if paramEntries.length > 0}
+							<div class="kv-row">
+								<span class="kv-label">params</span>
+								<div class="chip-row">
+									{#each paramEntries as [k, v] (k)}
+										<span class="chip">{k}={v}</span>
+									{/each}
 								</div>
-							{/if}
-						</dl>
+							</div>
+						{/if}
+						{#if criteriaEntries.length > 0}
+							<div class="kv-row">
+								<span class="kv-label">criteria</span>
+								<div class="chip-row">
+									{#each criteriaEntries as [k, v] (k)}
+										<span class="chip chip-criteria">{k}={v}</span>
+									{/each}
+								</div>
+							</div>
+						{/if}
+						{#if step.timeout_ms || step.flow || step.on_fail || step.device_name || step.note}
+							<dl class="step-fields">
+								{#if step.timeout_ms}
+									<div>
+										<dt>Timeout-ms</dt>
+										<dd>{step.timeout_ms}</dd>
+									</div>
+								{/if}
+								{#if step.flow}
+									<div>
+										<dt>Flow</dt>
+										<dd>{step.flow}</dd>
+									</div>
+								{/if}
+								{#if step.on_fail}
+									<div>
+										<dt>On-fail</dt>
+										<dd>{step.on_fail}</dd>
+									</div>
+								{/if}
+								{#if step.device_name}
+									<div>
+										<dt>Device</dt>
+										<dd>{step.device_name}</dd>
+									</div>
+								{/if}
+								{#if step.note}
+									<div class="step-note">
+										<dt>Note</dt>
+										<dd>{step.note}</dd>
+									</div>
+								{/if}
+							</dl>
+						{/if}
 						{#if !step.function_exists}
-							<p class="step-error">The referenced function is missing.</p>
+							<div class="step-errors" role="alert">
+								<p>The referenced function is missing.</p>
+							</div>
 						{:else if stepErrors}
-							{#each Object.entries(stepErrors) as [k, msg] (k)}
-								<p class="step-error">{k}: {msg}</p>
-							{/each}
+							<div class="step-errors" role="alert">
+								{#each Object.entries(stepErrors) as [k, msg] (k)}
+									<p><strong>{k}</strong> — {msg}</p>
+								{/each}
+							</div>
 						{/if}
 					{/if}
+					</div>
 				</li>
 			{/each}
 		</ol>
 	</section>
-
-	<a class="mt-4 inline-block" href={resolve('sequences')}>Back to sequences</a>
 {/if}
 
 <AlertDialog
@@ -749,32 +789,103 @@
 	.steps {
 		display: flex;
 		flex-direction: column;
-		gap: 12px;
 		margin: 0;
 		padding: 0;
 		list-style: none;
 	}
+	.step-item {
+		display: grid;
+		grid-template-columns: 30px minmax(0, 1fr);
+		gap: 12px;
+		padding-bottom: 14px;
+	}
+	.step-item:last-child {
+		padding-bottom: 0;
+	}
+	.rail {
+		position: relative;
+		display: flex;
+		justify-content: center;
+	}
+	.step-item:not(:last-child) .rail::after {
+		content: '';
+		position: absolute;
+		top: 28px;
+		bottom: -14px;
+		width: 1px;
+		background: var(--border);
+	}
+	.dot {
+		position: relative;
+		z-index: 1;
+		display: grid;
+		place-items: center;
+		width: 26px;
+		height: 26px;
+		border: 1px solid var(--border);
+		border-radius: 50%;
+		background: var(--card);
+		color: var(--muted-foreground);
+		font: 600 12px/1 var(--mono);
+	}
+	.step-item.flagged .dot {
+		border-color: var(--warn);
+		color: var(--warn);
+	}
 	.step {
 		min-width: 0;
-		padding: 14px 16px;
+		padding: 12px 14px;
 		border: 1px solid var(--border);
 		border-radius: var(--radius);
 		background: var(--card);
 	}
-	.step.flagged {
-		border-color: var(--warn);
+	.step-item.flagged .step {
+		border-color: color-mix(in oklab, var(--warn) 55%, var(--border));
 	}
 	.step-head {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 8px 12px;
+		justify-content: space-between;
+		gap: 6px 12px;
 	}
-	.step-identity {
-		flex: 1 1 220px;
+	.step-title {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 4px 10px;
 		min-width: 0;
+	}
+	.step-title strong {
 		font: 600 13px/1.5 var(--mono);
 		overflow-wrap: anywhere;
+	}
+	.step-origin {
+		color: var(--muted-foreground);
+		font: 11px/1.5 var(--mono);
+		letter-spacing: 0.02em;
+		overflow-wrap: anywhere;
+	}
+	.step-actions {
+		display: flex;
+		align-items: center;
+		gap: 2px;
+	}
+	.step-actions :global(.step-remove:hover) {
+		color: var(--destructive);
+	}
+	.kv-row {
+		display: flex;
+		align-items: baseline;
+		gap: 10px;
+		margin-top: 10px;
+	}
+	.kv-label {
+		flex: 0 0 52px;
+		color: var(--muted-foreground);
+		font-size: 11px;
+		letter-spacing: 0.04em;
+		text-transform: uppercase;
 	}
 	.chip {
 		max-width: 100%;
@@ -790,11 +901,22 @@
 	.step-fields {
 		margin-top: 12px;
 	}
-	.step-error {
-		margin: 8px 0 0;
+	.step-errors {
+		margin-top: 10px;
+		padding: 8px 10px;
+		border-left: 2px solid var(--destructive);
+		border-radius: 0 4px 4px 0;
+		background: color-mix(in oklab, var(--destructive) 7%, transparent);
 		color: var(--destructive);
-		font-size: 13px;
+		font-size: 12px;
+		line-height: 1.6;
+	}
+	.step-errors p {
+		margin: 0;
 		overflow-wrap: anywhere;
+	}
+	.step-errors p + p {
+		margin-top: 2px;
 	}
 	.step-form {
 		display: flex;
