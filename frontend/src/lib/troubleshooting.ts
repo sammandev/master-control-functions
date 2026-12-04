@@ -242,17 +242,6 @@ export async function getTroubleshootingGuide(id: number): Promise<Troubleshooti
 	return request<TroubleshootingGuideDetail>(`/api/troubleshooting/${id}`);
 }
 
-export function postTroubleshootingFeedback(
-	id: number,
-	input: { helpful: boolean; note?: string }
-): Promise<{ helpful_count: number; not_helpful_count: number }> {
-	return request(`/api/troubleshooting/${id}/feedback`, {
-		method: 'POST',
-		headers: { 'Content-Type': 'application/json' },
-		body: JSON.stringify(input)
-	});
-}
-
 export async function fetchTroubleshootingGuideMarkdown(id: number): Promise<string> {
 	const res = await fetch(`/api/troubleshooting/${id}/markdown`);
 	if (res.ok) return res.text();

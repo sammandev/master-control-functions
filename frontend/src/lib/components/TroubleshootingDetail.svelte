@@ -22,7 +22,6 @@
 		type TroubleshootingGuideListItem
 	} from '#lib/troubleshooting.ts';
 	import type { TroubleshootingCategory } from '#lib/troubleshooting-registry.ts';
-	import GuideFeedback from '#lib/components/docs/GuideFeedback.svelte';
 	import MarkdownRenderer from '#lib/components/markdown/MarkdownRenderer.svelte';
 	import Button from '#lib/components/ui/button.svelte';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
@@ -318,7 +317,6 @@
 			</ol>
 		</section>
 
-		{#key guide.id}<GuideFeedback {guide} />{/key}
 		{#if loadingRelated}
 			<section
 				id="guide-alternatives"

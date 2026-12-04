@@ -163,41 +163,9 @@ describe('TroubleshootingDetail', () => {
 		expect(document.querySelector('.document-metadata')).toBeNull();
 	});
 
-	it('shows freshness and submits one feedback vote with optional note', async () => {
-		const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>(
-			async () => Response.json({ helpful_count: 3, not_helpful_count: 1 })
-		);
-		vi.stubGlobal('fetch', fetchMock);
-		renderDetail(guide({ feedback: { helpful_count: 2, not_helpful_count: 1 } }));
-
+	it('shows freshness metadata', async () => {
+		renderDetail(guide());
 		await expect.element(page.getByText('Last updated')).toBeVisible();
-		await expect.element(page.getByText('Was this guide helpful?')).toBeVisible();
-		await expect.element(page.getByText('2 helpful')).toBeVisible();
-		await page.getByRole('button', { name: 'Yes' }).click();
-		await page.getByLabelText('Feedback note (optional)').fill('This fixed the prompt');
-		await page.getByRole('button', { name: 'Submit feedback' }).click();
-		await expect.poll(() => fetchMock.mock.calls.length).toBe(1);
-		expect(String(fetchMock.mock.calls[0][0])).toBe('/api/troubleshooting/7/feedback');
-		expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({
-			helpful: true,
-			note: 'This fixed the prompt'
-		});
-		await expect.element(page.getByText('3 helpful')).toBeVisible();
-	});
-
-	it('rejects feedback notes over 500 characters before posting', async () => {
-		const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>(
-			async () => Response.json({ helpful_count: 1, not_helpful_count: 0 })
-		);
-		vi.stubGlobal('fetch', fetchMock);
-		localStorage.setItem('mcf.troubleshooting.feedback.v1.7', 'true');
-		renderDetail(guide({ feedback: { helpful_count: 0, not_helpful_count: 0 } }));
-		await page.getByRole('button', { name: 'Yes' }).click();
-		await page.getByLabelText('Feedback note (optional)').fill('x'.repeat(501));
-		await page.getByRole('button', { name: 'Submit feedback' }).click();
-		await expect.element(page.getByText('Note must be 500 characters or fewer.')).toBeVisible();
-		expect(fetchMock).not.toHaveBeenCalled();
-		localStorage.removeItem('mcf.troubleshooting.feedback.v1.7');
 	});
 
 	it('selects an alternate guide', async () => {

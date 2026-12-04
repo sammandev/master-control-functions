@@ -115,32 +115,6 @@ test('copies canonical Markdown for the selected guide', async ({ page, context,
 	expect(copied).toContain('```text\nLINE 1\n  INDENTED\n```');
 });
 
-test('submits one feedback vote with an optional note and renders aggregate counts', async ({
-	page,
-	request
-}) => {
-	const marker = `E2E_FEEDBACK_${Date.now()}`;
-	const guide = await createGuide(request, marker);
-	await page.goto(`/troubleshooting?guide=${guide.id}`);
-	await expect(page.getByText('Was this guide helpful?')).toBeVisible();
-	await expect(page.getByText('0 helpful')).toBeVisible();
-
-	const yes = page.getByRole('button', { name: 'Yes' });
-	await yes.focus();
-	await expect(yes).toBeFocused();
-	await page.keyboard.press('Enter');
-	await page.getByLabel('Feedback note (optional)').fill('Resolved the verification failure');
-	await page.getByRole('button', { name: 'Submit feedback' }).click();
-	await expect(page.getByText('1 helpful')).toBeVisible();
-	await expect(page.getByText('0 not helpful')).toBeVisible();
-
-	const stored = await request.get(`/api/troubleshooting/${guide.id}`);
-	const detail = (await stored.json()) as {
-		feedback: { helpful_count: number; not_helpful_count: number };
-	};
-	expect(detail.feedback).toEqual({ helpful_count: 1, not_helpful_count: 0 });
-});
-
 test('search exposes highlighted snippets and type filtering for guide content', async ({
 	page,
 	request
