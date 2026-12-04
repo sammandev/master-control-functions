@@ -795,7 +795,7 @@
 	}
 	.troubleshooting-docs-shell {
 		display: grid;
-		grid-template-columns: 250px minmax(0, 1fr) 220px;
+		grid-template-columns: 290px minmax(0, 1fr) 220px;
 		min-height: 620px;
 		height: calc(100dvh - var(--app-chrome-height, 102px));
 		background: var(--background);
@@ -1040,6 +1040,7 @@
 	.empty-document {
 		max-width: 760px;
 		padding-top: 36px;
+		margin-inline: auto;
 	}
 	.empty-document .eyebrow {
 		margin: 0 0 8px;
@@ -1150,7 +1151,7 @@
 	}
 	@media (max-width: 1180px) {
 		.troubleshooting-docs-shell {
-			grid-template-columns: 235px minmax(0, 1fr);
+			grid-template-columns: 255px minmax(0, 1fr);
 		}
 		.docs-outline {
 			display: none;

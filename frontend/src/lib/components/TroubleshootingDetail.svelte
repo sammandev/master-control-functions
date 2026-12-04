@@ -387,6 +387,7 @@
 		gap: 18px;
 		align-content: start;
 		max-width: 760px;
+		margin-inline: auto;
 	}
 	.documentation-hero {
 		padding: 4px 0 20px;

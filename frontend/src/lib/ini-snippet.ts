@@ -14,8 +14,6 @@ export type DeviceTokenResolution =
 	| { kind: 'prefixed'; device: DeviceInfo }
 	| { kind: 'unknown' };
 
-const controlFirstTokens = new Set(['macro', 'test program', 'testprogram']);
-
 function stripLine(line: string): string {
 	let value = line.trim();
 	if (value.length >= 2 && value.startsWith('"') && value.endsWith('"')) {
@@ -24,19 +22,13 @@ function stripLine(line: string): string {
 	return value;
 }
 
-function isControlRow(firstToken: string): boolean {
-	return controlFirstTokens.has(firstToken.toLowerCase());
-}
-
 // Parses one INI-looking line into pipe-separated tokens. Lines without a
-// pipe (legacy comma rows, prose, and INI spec blocks) and control rows are
-// deliberately outside this validator's scope.
+// pipe (legacy comma rows, prose, and INI spec blocks) are deliberately
+// outside this validator's scope.
 export function parseRow(line: string): string[] | null {
 	const stripped = stripLine(line);
 	if (!stripped || !stripped.includes('|')) return null;
-	const tokens = stripped.split('|').map((token) => token.trim());
-	if (isControlRow(tokens[0] ?? '')) return null;
-	return tokens;
+	return stripped.split('|').map((token) => token.trim());
 }
 
 function findDevice(devices: DeviceInfo[], name: string): DeviceInfo | undefined {
@@ -49,7 +41,9 @@ function findDevice(devices: DeviceInfo[], name: string): DeviceInfo | undefined
 // Bare catalog matches win before the DLL-prefix interpretation so a device
 // whose real name starts with "DLL" is not misread as a prefixed row.
 export function resolveDeviceToken(token: string, devices: DeviceInfo[]): DeviceTokenResolution {
-	const bare = findDevice(devices, token);
+	// Scripts write the control device both as 'Test Program' and 'TESTPROGRAM'.
+	const normalized = token.toLowerCase() === 'testprogram' ? 'TEST PROGRAM' : token;
+	const bare = findDevice(devices, normalized);
 	if (bare) return { kind: 'bare', device: bare };
 	if (token.length > 3 && token.slice(0, 3).toLowerCase() === 'dll') {
 		const stripped = findDevice(devices, token.slice(3));

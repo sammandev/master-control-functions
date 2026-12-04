@@ -15,7 +15,7 @@ describe('Troubleshooting documentation layout', () => {
 		expect(page).toContain('class="docs-sidebar"');
 		expect(page).toContain('class="docs-content detail-pane guide-document"');
 		expect(page).toContain('class="docs-outline"');
-		expect(page).toContain('grid-template-columns: 250px minmax(0, 1fr) 220px;');
+		expect(page).toContain('grid-template-columns: 290px minmax(0, 1fr) 220px;');
 		expect(page).not.toContain('class="docs-page-heading"');
 		expect(page).not.toContain('class="directory-heading"');
 	});

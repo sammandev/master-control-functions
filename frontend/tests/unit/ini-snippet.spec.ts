@@ -5,12 +5,16 @@ const devices: DeviceInfo[] = [
 	{ name: 'WIFI_TEST', source: 'DLL' },
 	{ name: 'SSH', source: 'BUILT-IN' },
 	{ name: 'DLLINK', source: 'BUILT-IN' },
-	{ name: 'INK', source: 'BUILT-IN' }
+	{ name: 'INK', source: 'BUILT-IN' },
+	{ name: 'TEST PROGRAM', source: 'BUILT-IN' },
+	{ name: 'MACRO', source: 'BUILT-IN' }
 ];
 
 const functionsByDevice: ReadonlyMap<string, readonly string[]> = new Map([
 	['WIFI_TEST', ['TX_MULTI_VERIFICATION', 'RX_MULTI_VERIFICATION']],
-	['SSH', ['SENDSTR_AND_WAITSTR']]
+	['SSH', ['SENDSTR_AND_WAITSTR']],
+	['TEST PROGRAM', ['Delay', 'CMD_PING', 'LABEL_COMPARE']],
+	['MACRO', ['FIXTURE_VERIFICATION']]
 ]);
 
 describe('validateSnippet', () => {
@@ -137,13 +141,32 @@ describe('validateSnippet', () => {
 		).toEqual([]);
 	});
 
-	it.each(['MACRO', 'Test Program', 'TESTPROGRAM'])(
-		'fully skips %s control rows even with unusual column counts',
+	it('validates MACRO rows against cataloged macro definitions', () => {
+		expect(
+			validateSnippet('MACRO|FIXTURE_VERIFICATION|BAND=2.4G|Criteria=X|120000|QUIT|FAIL', devices, functionsByDevice)
+		).toEqual([]);
+		const issues = validateSnippet(
+			'MACRO|NOPE_MACRO|BAND=2.4G|Criteria=X|120000|QUIT|FAIL',
+			devices,
+			functionsByDevice
+		);
+		expect(issues).toHaveLength(1);
+		expect(issues[0].message).toContain('not catalogued');
+	});
+
+	it.each(['Test Program', 'TEST PROGRAM', 'TESTPROGRAM', 'testprogram'])(
+		'validates %s control rows against the TEST PROGRAM catalog device',
 		(firstToken) => {
-			expect(validateSnippet(`${firstToken}|anything|at|all`, devices, functionsByDevice)).toEqual(
-				[]
+			expect(
+				validateSnippet(`${firstToken}|Delay|500|NULL|10000|NEXT|FAIL`, devices, functionsByDevice)
+			).toEqual([]);
+			const issues = validateSnippet(
+				`${firstToken}|NOPE_FN|500|NULL|10000|NEXT|FAIL`,
+				devices,
+				functionsByDevice
 			);
-			expect(validateSnippet(`${firstToken}|only-two`, devices, functionsByDevice)).toEqual([]);
+			expect(issues).toHaveLength(1);
+			expect(issues[0].message).toContain('not catalogued');
 		}
 	);
 
