@@ -82,7 +82,7 @@ describe('TroubleshootingDetail', () => {
 		await expect.element(page.getByRole('heading', { name: 'RX timeout' })).toBeVisible();
 		await expect.element(page.getByText('RX check times out.')).toBeVisible();
 		await expect
-			.element(page.getByRole('heading', { name: 'Possible Causes / Hypothesis' }))
+			.element(page.getByRole('heading', { name: 'Possible Cause / Hypothesis' }))
 			.toBeVisible();
 		await expect.element(page.getByText('Prompt mismatch.')).toBeVisible();
 		await expect

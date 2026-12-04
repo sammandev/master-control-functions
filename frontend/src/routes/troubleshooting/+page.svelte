@@ -100,14 +100,14 @@
 	const outlineItems = $derived<OutlineItem[]>(
 		selectedDetail
 			? [
-					{ id: 'guide-symptom', label: 'Observed symptom' },
-					{ id: 'guide-root-cause', label: 'Possible causes' },
-					{ id: 'guide-final-solution', label: 'Final solution' },
 					...(selectedDetail.test_log_normal || selectedDetail.test_log_debug
 						? [{ id: 'guide-test-log', label: 'Test log indication' }]
 						: []),
+					{ id: 'guide-symptom', label: 'Observed symptom' },
+					{ id: 'guide-root-cause', label: 'Possible cause' },
+					{ id: 'guide-resolution', label: 'Troubleshooting action' },
+					{ id: 'guide-final-solution', label: 'Final solution' },
 					...(selectedDetail.notes ? [{ id: 'guide-notes', label: 'Notes' }] : []),
-					{ id: 'guide-resolution', label: 'Resolution guide' },
 					...(relatedGuides.length > 0
 						? [{ id: 'guide-alternatives', label: 'Alternative solutions' }]
 						: [])

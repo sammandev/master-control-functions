@@ -10,6 +10,7 @@
 		GitBranchPlus,
 		Layers,
 		Pencil,
+		ScrollText,
 		Trash2
 	} from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
@@ -158,48 +159,17 @@
 	</header>
 
 	<div class="documentation-body">
-		<div class="documentation-sections">
-			<section id="guide-symptom" class="doc-section">
-				<div class="doc-section-heading">
-					<AlertTriangle size={15} class="text-warn shrink-0" />
-					<h3 class="text-muted-foreground text-xs font-semibold tracking-wider uppercase">
-						Observed Symptom / Log Signature
-					</h3>
-				</div>
-				<MarkdownRenderer text={guide.symptom} class="mt-2" />
-			</section>
-
-			<section id="guide-root-cause" class="doc-section">
-				<div class="doc-section-heading">
-					<FileCode2 size={15} class="text-primary shrink-0" />
-					<h3 class="text-muted-foreground text-xs font-semibold tracking-wider uppercase">
-						Possible Causes / Hypothesis
-					</h3>
-				</div>
-				<MarkdownRenderer text={guide.root_cause || 'No root cause recorded yet.'} class="mt-2" />
-			</section>
-
-			<section id="guide-final-solution" class="doc-section">
-				<div class="doc-section-heading">
-					<CheckCircle2 size={15} class="text-primary shrink-0" />
-					<h3 class="text-muted-foreground text-xs font-semibold tracking-wider uppercase">
-						Final Solution
-					</h3>
-				</div>
-				{#if guide.final_solution}
-					<MarkdownRenderer text={guide.final_solution} class="mt-2" />
-				{:else}
-					<p class="text-muted-foreground mt-2 text-sm">Not specified.</p>
-				{/if}
-			</section>
-		</div>
-
 		{#if guide.test_log_normal || guide.test_log_debug}
 			<section id="guide-test-log" aria-label="Test Log Indication" class="doc-section">
+			<div class="doc-section-heading">
+				<ScrollText size={15} class="text-primary shrink-0" />
+				<h3 class="text-muted-foreground text-xs font-semibold tracking-wider uppercase">
+					Test Log Indication
+				</h3>
+			</div>
 				<div class="log-reference-card">
 					<div class="log-reference-toolbar">
 						<div class="log-reference-controls">
-							<h3>Test Log Indication</h3>
 							<div class="log-segmented-control" role="radiogroup" aria-label="Test log">
 								<label class:active={logTab === 'normal'}>
 									<input
@@ -241,17 +211,31 @@
 				</div>
 			</section>
 		{/if}
-		{#if guide.notes}
-			<section id="guide-notes" class="doc-section">
-				<h3>Notes</h3>
-				<MarkdownRenderer text={guide.notes} />
-			</section>
-		{/if}
+
+		<section id="guide-symptom" class="doc-section">
+			<div class="doc-section-heading">
+				<AlertTriangle size={15} class="text-warn shrink-0" />
+				<h3 class="text-muted-foreground text-xs font-semibold tracking-wider uppercase">
+					Observed Symptom
+				</h3>
+			</div>
+			<MarkdownRenderer text={guide.symptom} class="mt-2" />
+		</section>
+
+		<section id="guide-root-cause" class="doc-section">
+			<div class="doc-section-heading">
+				<FileCode2 size={15} class="text-primary shrink-0" />
+				<h3 class="text-muted-foreground text-xs font-semibold tracking-wider uppercase">
+					Possible Cause / Hypothesis
+				</h3>
+			</div>
+			<MarkdownRenderer text={guide.root_cause || 'No root cause recorded yet.'} class="mt-2" />
+		</section>
 
 		<section id="guide-resolution" class="doc-section resolution-section" aria-labelledby="resolution-heading">
 			<div class="flex flex-wrap items-center justify-between gap-2">
 				<h3 id="resolution-heading" class="text-foreground text-sm font-semibold">
-					Step-by-Step Resolution Guide
+					Step-by-Step Troubleshooting Action
 				</h3>
 				<span class="text-muted-foreground text-xs">
 					{guide.steps.length}
@@ -316,6 +300,27 @@
 				{/each}
 			</ol>
 		</section>
+
+		<section id="guide-final-solution" class="doc-section">
+			<div class="doc-section-heading">
+				<CheckCircle2 size={15} class="text-primary shrink-0" />
+				<h3 class="text-muted-foreground text-xs font-semibold tracking-wider uppercase">
+					Final Solution
+				</h3>
+			</div>
+			{#if guide.final_solution}
+				<MarkdownRenderer text={guide.final_solution} class="mt-2" />
+			{:else}
+				<p class="text-muted-foreground mt-2 text-sm">Not specified.</p>
+			{/if}
+		</section>
+
+		{#if guide.notes}
+			<section id="guide-notes" class="doc-section">
+				<h3>Notes</h3>
+				<MarkdownRenderer text={guide.notes} />
+			</section>
+		{/if}
 
 		{#if loadingRelated}
 			<section
@@ -454,7 +459,7 @@
 	}
 	.documentation-body {
 		display: grid;
-		gap: 16px;
+		gap: 24px;
 		align-content: start;
 	}
 	.action-row {
@@ -462,10 +467,6 @@
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 6px;
-	}
-	.documentation-sections {
-		display: grid;
-		gap: 24px;
 	}
 	.doc-section {
 		min-width: 0;
@@ -520,14 +521,6 @@
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 8px 12px;
-	}
-	.log-reference-toolbar h3 {
-		margin: 0;
-		color: var(--muted-foreground);
-		font-family: var(--font-mono, monospace);
-		font-size: 11px;
-		font-weight: 650;
-		letter-spacing: 0;
 	}
 	.log-segmented-control {
 		display: inline-flex;
