@@ -825,19 +825,19 @@
 	.sidebar-kicker {
 		margin: 0 0 2px;
 		color: var(--device-badge-foreground);
-		font-size: 10px;
+		font-size: 11px;
 		font-weight: 700;
 		letter-spacing: 0.06em;
 		text-transform: uppercase;
 	}
 	.sidebar-heading h2 {
 		margin: 0;
-		font-size: 13px;
+		font-size: 15px;
 		font-weight: 680;
 	}
 	.sidebar-heading > span {
 		color: var(--muted-foreground);
-		font-size: 11px;
+		font-size: 12px;
 	}
 	.sidebar-actions {
 		display: grid;
@@ -851,7 +851,7 @@
 	:global(.new-guide-button),
 	:global(.test-log-button) {
 		height: 30px;
-		font-size: 12px;
+		font-size: 13px;
 	}
 	.sidebar-action-row {
 		display: grid;
@@ -863,7 +863,7 @@
 		height: 24px;
 		padding-inline: 4px;
 		color: var(--muted-foreground);
-		font-size: 10px;
+		font-size: 11px;
 	}
 	.sidebar-search-row {
 		position: relative;
@@ -909,13 +909,13 @@
 		padding-left: 29px;
 		border-color: var(--border);
 		background: transparent;
-		font-size: 11px;
+		font-size: 12px;
 	}
 	.sidebar-filter {
 		display: grid;
 		gap: 3px;
 		color: var(--muted-foreground);
-		font-size: 9px;
+		font-size: 10px;
 		font-weight: 650;
 		letter-spacing: 0.05em;
 		text-transform: uppercase;
@@ -924,13 +924,13 @@
 		height: 30px;
 		border-color: var(--border);
 		background: transparent;
-		font-size: 11px;
+		font-size: 12px;
 	}
 	:global(.clear-filters) {
 		justify-self: start;
 		height: 28px;
 		padding-inline: 6px;
-		font-size: 11px;
+		font-size: 12px;
 	}
 	.metadata-error {
 		display: grid;
@@ -938,7 +938,7 @@
 		gap: 8px;
 		padding: 10px;
 		border-radius: 8px;
-		font-size: 11px;
+		font-size: 12px;
 	}
 	.guide-nav-list {
 		display: grid;
@@ -948,7 +948,7 @@
 	.sidebar-section-label {
 		margin: 0;
 		color: var(--muted-foreground);
-		font-size: 9px;
+		font-size: 10px;
 		font-weight: 700;
 		letter-spacing: 0.07em;
 		text-transform: uppercase;
@@ -986,7 +986,7 @@
 	.guide-nav-title {
 		min-width: 0;
 		color: var(--foreground);
-		font-size: 11px;
+		font-size: 13px;
 		font-weight: 600;
 		line-height: 1.3;
 		overflow-wrap: anywhere;
@@ -997,7 +997,7 @@
 	.guide-nav-meta,
 	.guide-nav-count {
 		color: var(--muted-foreground);
-		font-size: 10px;
+		font-size: 11px;
 		line-height: 1.3;
 	}
 	.guide-nav-count {
@@ -1015,7 +1015,7 @@
 		border-color: var(--border);
 		background: transparent;
 		overflow: hidden;
-		font-size: 10px;
+		font-size: 11px;
 	}
 	:global(.sidebar-pagination > span:first-child > span[aria-hidden='true']) {
 		display: none;
@@ -1024,7 +1024,7 @@
 		width: 82px;
 		height: 26px;
 		padding-inline: 6px;
-		font-size: 10px;
+		font-size: 11px;
 	}
 	:global(.sidebar-pagination > button) {
 		width: 26px;
