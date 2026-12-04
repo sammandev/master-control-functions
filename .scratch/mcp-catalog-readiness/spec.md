@@ -1,6 +1,6 @@
 # Spec: MCP Catalog Readiness
 
-Status: in progress (01–06 resolved; 07–08 need user-run steps or future work)
+Status: in progress (01–06 resolved; 07–08 await user-run verification on the production host)
 
 Make the PostgreSQL catalog the single, reviewable source of truth for `script-audit-mcp` (in `MCP_Server/mcp-program-functions`). Governed by [ADR-0012](../../docs/adr/0012-mcp-catalog-contract.md) and MCP ADR-0006.
 
@@ -40,4 +40,4 @@ The source workbook was imported into a disposable local PostgreSQL:
 | 05 | [Definition and example checks](issues/05-definition-example-checks.md) | resolved |
 | 06 | [MCP reads grammar from the database](issues/06-mcp-database-grammar.md) | resolved |
 | 07 | [Health report and read-only MCP role](issues/07-health-report-role.md) | ready-for-human |
-| 08 | [Explicit interface on links and examples; catalog revision](issues/08-interface-disambiguation-revision.md) | needs-triage |
+| 08 | [Explicit interface on links and examples; catalog revision](issues/08-interface-disambiguation-revision.md) | ready-for-human |

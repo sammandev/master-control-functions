@@ -51,6 +51,30 @@ func TestParseFileExtractsExecutableRows(t *testing.T) {
 	}
 }
 
+func TestParseFileReportsMalformedPipeRows(t *testing.T) {
+	contents := strings.Join([]string{
+		`UNTERMINATED = "TELNET|SENDSTR_AND_WAITSTR|RX_GAIN@cd /tmp|#|5000|Set_Export|FAIL`,
+		`UNQUOTED = TELNET|SENDSTR_AND_WAITSTR|RX_GAIN@cd /tmp|#|5000|Set_Export|FAIL`,
+		`DATA_PIPE = WIFI_TEST|unchanged`,
+		`SCALAR = "PLAIN_VALUE"`,
+		`GOOD = "TELNET|CLOSE|NULL|NULL|1|NEXT|FAIL"`,
+	}, "\n")
+
+	rows, skipped := iniimport.ParseFile("sample.ini", contents)
+	if len(rows) != 1 || rows[0].Key != "GOOD" {
+		t.Fatalf("rows = %+v, want only GOOD", rows)
+	}
+	if len(skipped) != 2 {
+		t.Fatalf("skipped = %+v, want 2", skipped)
+	}
+	if skipped[0].Key != "UNTERMINATED" || !strings.Contains(skipped[0].Reason, "unterminated") {
+		t.Fatalf("skip[0] = %+v", skipped[0])
+	}
+	if skipped[1].Key != "UNQUOTED" || !strings.Contains(skipped[1].Reason, "missing surrounding quotes") {
+		t.Fatalf("skip[1] = %+v", skipped[1])
+	}
+}
+
 func TestParseDirScansOnlyTopLevelINIFiles(t *testing.T) {
 	dir := t.TempDir()
 	row := `STEP = "TELNET|OPEN|NULL|NULL|1000|NEXT|FAIL"` + "\n"

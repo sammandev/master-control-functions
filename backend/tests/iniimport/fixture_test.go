@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"testing"
 
 	workbookimporter "webprogfndb/internal/importer"
@@ -27,8 +28,15 @@ func TestProgramScriptsFillMeasuredCatalogGaps(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parse INI bundle: %v", err)
 	}
-	if len(parsed.Skipped) != 0 {
-		t.Fatalf("malformed pipe rows in fixture bundle: %+v", parsed.Skipped)
+	// The reference bundle carries two known unterminated Change_PATH rows;
+	// they are recorded as skips instead of vanishing silently.
+	if len(parsed.Skipped) != 2 {
+		t.Fatalf("skipped rows in fixture bundle = %+v, want the two unterminated Change_PATH rows", parsed.Skipped)
+	}
+	for _, skip := range parsed.Skipped {
+		if skip.Key != "Change_PATH" || !strings.Contains(skip.Reason, "unterminated") {
+			t.Fatalf("unexpected skip = %+v", skip)
+		}
 	}
 	wantMacroNames := []string{
 		"TX_MULTI_VERIFICATION",

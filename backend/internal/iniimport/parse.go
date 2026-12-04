@@ -64,7 +64,18 @@ func ParseFile(fileName, contents string) (rows []Row, skipped []SkippedRow) {
 			continue
 		}
 		value, key, ok := quotedAssignment(line)
-		if !ok || !strings.Contains(value, "|") {
+		if !ok {
+			if skipKey, reason, malformed := malformedPipeRow(line); malformed {
+				skipped = append(skipped, SkippedRow{
+					File:   fileName,
+					Line:   lineNumber,
+					Key:    skipKey,
+					Reason: reason,
+				})
+			}
+			continue
+		}
+		if !strings.Contains(value, "|") {
 			continue
 		}
 		columns := splitColumns(value)
@@ -206,6 +217,26 @@ func quotedAssignment(line string) (value, key string, ok bool) {
 		return "", key, false
 	}
 	return line[firstQuote+1 : endQuote], key, true
+}
+
+// malformedPipeRow detects assignments that look like executable rows but
+// failed quotedAssignment: an unterminated quoted value or a pipe row with
+// no surrounding quotes. Row shape requires at least six pipes (seven
+// columns); anything smaller is ordinary data and stays silent.
+func malformedPipeRow(line string) (key, reason string, ok bool) {
+	equals := strings.Index(line, "=")
+	if equals < 0 {
+		return "", "", false
+	}
+	rest := strings.TrimSpace(line[equals+1:])
+	if strings.Count(rest, "|") < 6 {
+		return "", "", false
+	}
+	key = cleanKey(line[:equals])
+	if strings.HasPrefix(rest, "\"") {
+		return key, "unterminated quoted pipe row", true
+	}
+	return key, "pipe row missing surrounding quotes", true
 }
 
 func splitColumns(value string) []string {
