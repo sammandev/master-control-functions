@@ -125,11 +125,16 @@ test('formatTroubleshootingAiContext includes problem tags, steps, script snippe
 		'# MCV2 Troubleshooting Guide: TX_MULTI_VERIFICATION Power Out of Spec'
 	);
 	expect(context).toContain('## Possible Causes / Hypothesis');
-	expect(context).toContain('## Final Solution');
-	expect(context).toContain('Corrected POWER criterion to relative tolerance -1.5~1.5 dB.');
+	expect(context).not.toContain('## Final Solution');
+	expect(context).not.toContain(baseGuide.final_solution);
 	expect(context).toContain('ERRCODE:104');
 	expect(context).toContain('- **Device/Function**: DLLWIFI_TEST|TX_MULTI_VERIFICATION');
-	const builtin = { ...baseGuide, device_name: 'SSH', function_name: 'SENDSTR_AND_WAITSTR', function_source: 'BUILT-IN' };
+	const builtin = {
+		...baseGuide,
+		device_name: 'SSH',
+		function_name: 'SENDSTR_AND_WAITSTR',
+		function_source: 'BUILT-IN'
+	};
 	expect(formatTroubleshootingAiContext(builtin, [])).toContain(
 		'- **Device/Function**: SSH|SENDSTR_AND_WAITSTR'
 	);

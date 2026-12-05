@@ -15,6 +15,7 @@
 		title,
 		description = '',
 		class: className = '',
+		onCloseAutoFocus,
 		children
 	}: {
 		open: boolean;
@@ -22,6 +23,7 @@
 		title: string;
 		description?: string;
 		class?: string;
+		onCloseAutoFocus?: (event: Event) => void;
 		children?: Snippet;
 	} = $props();
 </script>
@@ -30,6 +32,7 @@
 	<Dialog.Portal>
 		<Dialog.Overlay class="bg-overlay/45 fixed inset-0 z-50" />
 		<Dialog.Content
+			{onCloseAutoFocus}
 			class={cn(
 				'border-border bg-card dialog-shell fixed top-4 left-1/2 z-50 flex max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-[640px] -translate-x-1/2 flex-col overflow-hidden rounded-lg border p-5 shadow-lg',
 				className

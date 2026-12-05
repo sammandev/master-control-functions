@@ -3,6 +3,7 @@ package api
 import (
 	"database/sql"
 	"errors"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -127,6 +128,8 @@ func validateAndEmit(fn store.Function, params, criteria []composeField, req com
 		segs.Criteria + "|" + segs.TimeoutMs + "|" + segs.Flow + "|" + segs.OnFail, nil
 }
 
+var namedDataRate = regexp.MustCompile(`^(?:MCS|OFDM|CCK)([0-9]+)$`)
+
 const segmentDelimiterMessage = "must not contain '|' or a line break"
 
 // breaksSegment reports whether a free-text segment value would split the
@@ -160,6 +163,9 @@ func emitAssignments(fs []composeField, values map[string]string, keyPrefix stri
 // field's type and allowed-values constraint, returning 0..n messages.
 func validateFieldValue(f composeField, raw string) []string {
 	var msgs []string
+	if strings.ContainsAny(raw, "|&=\r\n") {
+		return []string{"must not contain '|', '&', '=' or a line break"}
+	}
 
 	multi := f.Cardinality == "MULTIPLE" || f.Type == "list[int]"
 	vals := []string{raw}
@@ -171,12 +177,14 @@ func validateFieldValue(f composeField, raw string) []string {
 	}
 
 	for _, v := range vals {
-		if strings.ContainsAny(v, "|&=") {
-			msgs = append(msgs, "must not contain '|', '&' or '='")
-			continue
+		validationValue := v
+		if f.Name == "DATA_RATE" && f.Type == "int" {
+			if match := namedDataRate.FindStringSubmatch(v); match != nil {
+				validationValue = match[1]
+			}
 		}
-		msgs = append(msgs, checkType(f, v)...)
-		msgs = append(msgs, checkAllowed(f, v)...)
+		msgs = append(msgs, checkType(f, validationValue)...)
+		msgs = append(msgs, checkAllowed(f, validationValue)...)
 	}
 	return msgs
 }

@@ -284,7 +284,9 @@
 			event.metaKey ||
 			event.shiftKey ||
 			(event.target instanceof Element &&
-				event.target.closest('input, textarea, select, [contenteditable], [role="tablist"]'))
+				event.target.closest(
+					'input, textarea, select, [contenteditable], [role="tablist"], [role="combobox"]'
+				))
 		)
 			return;
 		if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
@@ -410,10 +412,18 @@
 			<div class="catalog-sorting">
 				<span>Catalog sorting</span>
 				<div>
-					<Select ariaLabel="Sort functions" bind:value={sort} options={sortOptions} /><Select
+					<Select
+						ariaLabel="Sort functions"
+						bind:value={sort}
+						options={sortOptions}
+						searchable={false}
+						class="w-auto"
+					/><Select
 						ariaLabel="Sort direction"
 						bind:value={order}
 						options={orderOptions}
+						searchable={false}
+						class="w-auto"
 					/>
 				</div>
 			</div>
@@ -437,6 +447,8 @@
 				bind:value={pageSize}
 				options={pageSizeOptions}
 				onchange={() => (currentPage = 1)}
+				searchable={false}
+				class="w-auto"
 			/>
 		</div>
 		<span>{Math.min(currentPage, pages)} / {pages}</span><button
@@ -772,15 +784,20 @@
 			{:else if variant.key === 'B'}<div class="catalog-bar">
 					<div><strong>Function catalog</strong><span>{filtered.length} results</span></div>
 					<div class="sorting">
-						<label>
-							Sort <select bind:value={sort}>
-								<option value="name">Name</option><option value="device">
-									Device / Interface
-								</option><option value="updated">Updated</option>
-							</select>
-						</label><select aria-label="Sort direction" bind:value={order}>
-							<option value="asc">Ascending</option><option value="desc">Descending</option>
-						</select>
+						<label for="prototype-table-sort">Sort</label><Select
+							id="prototype-table-sort"
+							bind:value={sort}
+							ariaLabel="Sort by"
+							options={sortOptions}
+							searchable={false}
+							class="w-auto"
+						/><Select
+							ariaLabel="Sort direction"
+							bind:value={order}
+							options={orderOptions}
+							searchable={false}
+							class="w-auto"
+						/>
 					</div>
 				</div>
 				<div class="table-scroll catalog-table">
@@ -813,11 +830,14 @@
 					</table>
 				</div>
 				<div class="table-pagination">
-					<label>
-						Rows <select aria-label="Rows per page" bind:value={pageSize}>
-							<option>10</option><option>20</option><option>50</option>
-						</select>
-					</label><span>{Math.min(currentPage, pages)} / {pages}</span><button
+					<label for="prototype-table-page-size">Rows</label><Select
+						id="prototype-table-page-size"
+						ariaLabel="Rows per page"
+						bind:value={pageSize}
+						options={pageSizeOptions}
+						searchable={false}
+						class="w-auto"
+					/><span>{Math.min(currentPage, pages)} / {pages}</span><button
 						aria-label="Previous page"
 						disabled={currentPage <= 1}
 						onclick={() => currentPage--}
@@ -840,17 +860,21 @@
 						</div>
 						{@render filters()}
 						<div class="sorting">
-							<label>
-								Sort by<select bind:value={sort}>
-									<option value="name">Name</option><option value="device">
-										Device / Interface
-									</option><option value="updated">Updated</option>
-								</select>
-							</label><label>
-								Direction<select bind:value={order}>
-									<option value="asc">Ascending</option><option value="desc">Descending</option>
-								</select>
-							</label>
+							<label for="prototype-modal-sort">Sort by</label><Select
+								id="prototype-modal-sort"
+								bind:value={sort}
+								ariaLabel="Sort by"
+								options={sortOptions}
+								searchable={false}
+								class="w-auto"
+							/><label for="prototype-modal-order">Direction</label><Select
+								id="prototype-modal-order"
+								bind:value={order}
+								ariaLabel="Sort direction"
+								options={orderOptions}
+								searchable={false}
+								class="w-auto"
+							/>
 						</div>
 					</aside>
 					<div class="explorer-content">
@@ -1262,7 +1286,6 @@
 		flex: 1 1 130px;
 	}
 	input:not([type='checkbox']),
-	select,
 	textarea {
 		min-width: 0;
 		border: 1px solid var(--border);
@@ -1274,7 +1297,6 @@
 		min-height: 34px;
 	}
 	input:focus-visible,
-	select:focus-visible,
 	textarea:focus-visible,
 	button:focus-visible {
 		outline: 2px solid var(--ring);
@@ -1424,10 +1446,6 @@
 	}
 	.page-size :global(button) {
 		width: 64px;
-	}
-	.table-pagination select {
-		min-height: 28px;
-		padding: 3px;
 	}
 	.pagination button,
 	.table-pagination button,

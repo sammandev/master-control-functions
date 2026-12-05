@@ -12,7 +12,7 @@ import (
 
 const countDeviceNameUsages = `-- name: CountDeviceNameUsages :one
 SELECT (SELECT COUNT(*) FROM functions f WHERE f.interface = $1)
-     + (SELECT COUNT(*) FROM troubleshooting_guides g WHERE g.device_name = $1)
+     + (SELECT COUNT(*) FROM troubleshooting_guides g WHERE g.device_name = $1::text OR (g.scope_tags->'device_names') ? $1::text)
 `
 
 // Content that carries a device name: Function interfaces and
@@ -132,6 +132,10 @@ SELECT v.device_name, $1, $1
 FROM (
     SELECT interface AS device_name FROM functions
     UNION SELECT device_name FROM troubleshooting_guides
+    UNION
+    SELECT tags.value AS device_name
+    FROM troubleshooting_guides g
+    CROSS JOIN LATERAL jsonb_array_elements_text(g.scope_tags->'device_names') AS tags(value)
 ) v
 WHERE v.device_name <> ''
 ON CONFLICT (name) DO NOTHING

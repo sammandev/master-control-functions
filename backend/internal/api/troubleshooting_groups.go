@@ -116,8 +116,13 @@ func listTroubleshootingGroupGuides(q *store.Queries) fiber.Handler {
 			if err != nil {
 				return serverError(c, "read troubleshooting group guide projects", err)
 			}
+			tags, err := decodeTroubleshootingScope(row.ScopeTags)
+			if err != nil {
+				return serverError(c, "decode guide scope", err)
+			}
 			items = append(items, troubleshootingListItem{
 				ID: row.ID, Title: row.Title, Description: row.Description, Category: row.Category, DeviceName: row.DeviceName, FunctionName: row.FunctionName,
+				ScopeTags:   tags,
 				ProjectKeys: keys, Symptom: row.Symptom, RootCause: row.RootCause, FinalSolution: row.FinalSolution, StepCount: row.StepCount, RelatedCount: row.RelatedCount,
 				TestLogNormal: row.TestLogNormal, TestLogDebug: row.TestLogDebug, Notes: row.Notes,
 				CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,

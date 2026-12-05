@@ -1,35 +1,52 @@
 <script lang="ts">
 	import { Popover } from 'bits-ui';
-	import { Check, ChevronDown, Plus, Search } from '@lucide/svelte';
-	import type { TroubleshootingProject } from '#lib/troubleshooting-registry.ts';
+	import { ChevronDown, Plus, Search } from '@lucide/svelte';
+	import { SvelteMap } from 'svelte/reactivity';
+	import Select from '#lib/components/ui/select.svelte';
+
+	type Source = 'DLL' | 'BUILT-IN';
+	type Option = { key: string; label: string };
 
 	let {
 		items,
 		values = $bindable([]),
 		id,
+		label,
+		placeholder,
 		invalid = false,
 		describedBy,
-		onCreate
+		onCreate,
+		onOpen,
+		loading = false,
+		createSource,
+		selectValue
 	}: {
-		items: TroubleshootingProject[];
+		items: readonly Option[];
 		values?: string[];
 		id?: string;
+		label: string;
+		placeholder: string;
 		invalid?: boolean;
 		describedBy?: string;
-		onCreate: (label: string) => Promise<TroubleshootingProject>;
+		onCreate?: (label: string, source: Source) => Promise<Option>;
+		onOpen?: () => void;
+		loading?: boolean;
+		createSource?: Source;
+		selectValue?: (values: string[], key: string) => string[];
 	} = $props();
 
 	let open = $state(false);
 	let term = $state('');
 	let error = $state('');
 	let creating = $state(false);
-	let createdItems = $state<TroubleshootingProject[]>([]);
+	let source = $state<Source>('DLL');
+	let createdItems = $state<Option[]>([]);
 
 	const allItems = $derived.by(() => {
-		const known = new Set(items.map((item) => item.key));
-		return [...items, ...createdItems.filter((item) => !known.has(item.key))].toSorted(
-			(left, right) => left.sort_order - right.sort_order
-		);
+		const known = new SvelteMap(items.map((item) => [item.key, item]));
+		for (const item of createdItems) if (!known.has(item.key)) known.set(item.key, item);
+		for (const key of values) if (!known.has(key)) known.set(key, { key, label: key });
+		return [...known.values()];
 	});
 	const normalizedTerm = $derived(term.trim().toLocaleLowerCase());
 	const filteredItems = $derived(
@@ -42,10 +59,8 @@
 	);
 	const selectedLabel = $derived(
 		values.length
-			? values
-					.map((key) => allItems.find((item) => item.key === key)?.label ?? key)
-					.join(', ')
-			: 'Select projects'
+			? values.map((key) => allItems.find((item) => item.key === key)?.label ?? key).join(', ')
+			: placeholder
 	);
 	const hasExactMatch = $derived(
 		allItems.some(
@@ -54,21 +69,25 @@
 				item.key.trim().toLocaleLowerCase() === normalizedTerm
 		)
 	);
-	const canCreate = $derived(normalizedTerm.length > 0 && !hasExactMatch);
+	const canCreate = $derived(!loading && normalizedTerm.length > 0 && !hasExactMatch);
 
 	function toggleValue(key: string) {
-		values = values.includes(key) ? values.filter((value) => value !== key) : [...values, key];
+		values = selectValue
+			? selectValue(values, key)
+			: values.includes(key)
+				? values.filter((value) => value !== key)
+				: [...values, key];
 	}
 
 	async function createItem() {
 		const label = term.trim();
-		if (!canCreate || creating || !label) return;
+		if (!onCreate || !canCreate || creating || !label) return;
 		creating = true;
 		error = '';
 		try {
-			const item = await onCreate(label);
+			const item = await onCreate(label, source);
 			createdItems = [...createdItems, item];
-			if (!values.includes(item.key)) values = [...values, item.key];
+			if (!values.includes(item.key)) toggleValue(item.key);
 			term = '';
 			open = false;
 		} catch (cause) {
@@ -85,6 +104,8 @@
 		if (next) {
 			term = '';
 			error = '';
+			source = createSource ?? 'DLL';
+			onOpen?.();
 		}
 	}}
 >
@@ -92,7 +113,7 @@
 		{id}
 		aria-haspopup="dialog"
 		aria-expanded={open}
-		aria-label={`Projects: ${selectedLabel}`}
+		aria-label={`${label}: ${selectedLabel}`}
 		aria-invalid={invalid || undefined}
 		aria-describedby={describedBy}
 		class="border-border bg-card text-foreground focus-visible:outline-ring flex h-10 w-full min-w-0 items-center justify-between gap-2 rounded-[4px] border px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-2"
@@ -103,7 +124,7 @@
 	<Popover.Portal>
 		<Popover.Content
 			role="dialog"
-			aria-label="Choose projects"
+			aria-label={`Choose ${label}`}
 			sideOffset={6}
 			align="start"
 			class="border-border bg-card text-foreground z-50 w-[360px] max-w-[calc(100vw-32px)] rounded-[4px] border p-2 shadow-md"
@@ -117,8 +138,8 @@
 			<div class="border-border relative mb-2 border-b pb-2">
 				<Search class="text-muted-foreground absolute top-2.5 left-2.5" />
 				<input
-					aria-label="Search projects"
-					placeholder="Search projects"
+					aria-label={`Search ${label.toLowerCase()}`}
+					placeholder="Search options"
 					autocomplete="off"
 					class="border-border bg-background placeholder:text-muted-foreground focus-visible:outline-ring h-10 w-full rounded-[4px] border pr-3 pl-9 text-sm focus-visible:outline-2"
 					value={term}
@@ -129,24 +150,39 @@
 				/>
 			</div>
 
-			<div role="listbox" aria-label="Projects" aria-multiselectable="true" class="max-h-64 overflow-y-auto overscroll-contain">
+			<div role="group" aria-label={label} class="max-h-64 overflow-y-auto overscroll-contain">
 				{#each filteredItems as item (item.key)}
-					<button
-						type="button"
-						role="option"
-						aria-selected={values.includes(item.key)}
-						class="hover:bg-accent relative flex min-h-10 w-full cursor-pointer items-center justify-between gap-2 rounded-sm px-2 py-2 text-left text-sm outline-none aria-selected:font-semibold"
-						onclick={() => toggleValue(item.key)}
+					<label
+						class="hover:bg-accent flex min-h-9 cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-sm"
 					>
-						<span class="flex min-w-0 flex-col gap-0.5">
-							<span class="truncate">{item.label}</span>
-						</span>
-						{#if values.includes(item.key)}<Check />{/if}
-					</button>
+						<input
+							type="checkbox"
+							class="accent-primary size-4 shrink-0"
+							checked={values.includes(item.key)}
+							onchange={() => toggleValue(item.key)}
+						/>
+						<span class="min-w-0 break-words">{item.label}</span>
+					</label>
 				{/each}
 			</div>
 
-			{#if canCreate}
+			{#if onCreate && canCreate}
+				{#if createSource}
+					<div class="mt-2 flex items-center gap-2 text-xs">
+						Source
+						<Select
+							ariaLabel="Source"
+							bind:value={source}
+							inline
+							searchable={false}
+							class="h-7 flex-1 text-xs"
+							options={[
+								{ value: 'DLL', label: 'DLL' },
+								{ value: 'BUILT-IN', label: 'BUILT-IN' }
+							]}
+						/>
+					</div>
+				{/if}
 				<button
 					type="button"
 					disabled={creating}
@@ -156,8 +192,10 @@
 					<Plus data-icon="inline-start" />
 					{creating ? 'Creating…' : `Create “${term.trim()}”`}
 				</button>
-			{:else if filteredItems.length === 0}
-				<p role="status" class="text-muted-foreground px-2 py-3 text-sm">No matching projects.</p>
+			{:else if loading || filteredItems.length === 0}
+				<p role="status" class="text-muted-foreground px-2 py-3 text-sm">
+					{loading ? 'Loading options...' : 'No matching options.'}
+				</p>
 			{/if}
 
 			{#if error}

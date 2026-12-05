@@ -2,8 +2,6 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { toast } from 'svelte-sonner';
-	import { SvelteURLSearchParams } from 'svelte/reactivity';
-	import type { Component } from 'svelte';
 	import type { DeviceFunctionRow } from '#lib/devices.ts';
 	import type { FunctionRow } from '#lib/api.ts';
 	import Breadcrumbs from '#lib/components/docs/Breadcrumbs.svelte';
@@ -15,15 +13,8 @@
 	import McpReadinessPanel from '#lib/components/McpReadinessPanel.svelte';
 	import Button from '#lib/components/ui/button.svelte';
 	import Badge from '#lib/components/ui/badge.svelte';
-	import {
-		Pencil,
-		Trash2,
-		CopyPlus,
-		ShieldCheck,
-		Settings2,
-		ListChecks,
-		BookOpenText
-	} from '@lucide/svelte';
+	import * as Tabs from '#lib/components/ui/tabs/index.ts';
+	import { Pencil, Trash2, CopyPlus, ShieldCheck, BookOpenText } from '@lucide/svelte';
 
 	let {
 		fn,
@@ -36,21 +27,27 @@
 		onDeleted?: () => void;
 		onChanged?: () => void;
 	} = $props();
-	type Tab = 'parameters' | 'criteria' | 'examples' | 'compose' | 'readiness';
-	const tabs: { id: Tab; label: string; icon: Component }[] = [
-		{ id: 'parameters', label: 'Parameters', icon: Settings2 },
-		{ id: 'criteria', label: 'Criteria', icon: ListChecks },
-		{ id: 'examples', label: 'Examples', icon: BookOpenText },
+	const tabs = [
+		{ id: 'reference', label: 'Reference', icon: BookOpenText },
 		{ id: 'compose', label: 'Compose', icon: CopyPlus },
 		{ id: 'readiness', label: 'MCP readiness', icon: ShieldCheck }
-	];
+	] as const;
+	const requestedTab = $derived(page.url.searchParams.get('tab'));
+	const active = $derived(
+		requestedTab === 'compose' || requestedTab === 'readiness' ? requestedTab : 'reference'
+	);
+	const field = $derived(page.url.searchParams.get('field') ?? '');
+	const example = $derived(page.url.searchParams.get('example') ?? '');
 	let dialog = $state<'edit' | 'delete' | null>(null);
-	const active = $derived((page.url.searchParams.get('tab') as Tab | null) ?? 'parameters');
-	function choose(tab: Tab) {
-		const qs = new SvelteURLSearchParams(page.url.search);
-		qs.set('tab', tab);
+
+	function choose(tab: string) {
+		if (tab === active) return;
+		const url = new URL(page.url.href);
+		url.searchParams.set('tab', tab);
+		url.searchParams.delete('field');
+		url.searchParams.delete('example');
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- preserves arbitrary existing query parameters on this dynamic route
-		void goto(`${page.url.pathname}?${qs}`, { replace: true });
+		void goto(url, { replace: true, reset: false });
 	}
 	async function saved(row: FunctionRow | null) {
 		if (row === null) {
@@ -75,7 +72,9 @@
 	<section class="function-workspace">
 		<header class="workspace-head">
 			<div class="identity">
-				{#if breadcrumbs.length}<div class="workspace-breadcrumbs"><Breadcrumbs items={breadcrumbs} /></div>{/if}
+				{#if breadcrumbs.length}<div class="workspace-breadcrumbs">
+						<Breadcrumbs items={breadcrumbs} />
+					</div>{/if}
 				<h1>{fn.name}</h1>
 				<p>{fn.description || 'No Function description recorded.'}</p>
 				<div class="tags">
@@ -96,21 +95,43 @@
 				</Button>
 			</div>
 		</header>
-		<nav class="tabs" aria-label="Function workspace sections">
-			{#each tabs as tab (tab.id)}<button
-					class:active={active === tab.id}
-					onclick={() => choose(tab.id)}
-				>
-					<tab.icon size={15} />{tab.label}
-				</button>{/each}
-		</nav>
-		<div class="tab-panel">
-			{#if active === 'parameters'}<FunctionFieldsPanel fnId={fn.id} kind="parameters" />
-			{:else if active === 'criteria'}<FunctionFieldsPanel fnId={fn.id} kind="criteria" />
-			{:else if active === 'examples'}<FunctionExamplesPanel fnId={fn.id} />
-			{:else if active === 'compose'}{#key fn.id}<ComposePanel fnId={fn.id} />{/key}
-			{:else}<McpReadinessPanel fnId={fn.id} auditor="" />{/if}
-		</div>
+		<Tabs.Root value={active} onValueChange={choose} class="workspace-tabs">
+			<Tabs.List aria-label="Function workspace sections" class="workspace-tab-list">
+				{#each tabs as tab (tab.id)}
+					<Tabs.Trigger value={tab.id} class="workspace-tab-trigger">
+						<tab.icon size={15} aria-hidden="true" />
+						{tab.label}
+					</Tabs.Trigger>
+				{/each}
+			</Tabs.List>
+			<Tabs.Content value="reference" class="tab-panel">
+				{#if active === 'reference'}
+					{#key fn.id}
+						<div class="reference-sections">
+							<FunctionFieldsPanel
+								fnId={fn.id}
+								kind="parameters"
+								highlighted={requestedTab === 'criteria' || requestedTab === 'examples'
+									? ''
+									: field}
+							/>
+							<FunctionFieldsPanel
+								fnId={fn.id}
+								kind="criteria"
+								highlighted={requestedTab === 'criteria' ? field : ''}
+							/>
+							<FunctionExamplesPanel fnId={fn.id} highlighted={example} />
+						</div>
+					{/key}
+				{/if}
+			</Tabs.Content>
+			<Tabs.Content value="compose" class="tab-panel">
+				{#if active === 'compose'}{#key fn.id}<ComposePanel fnId={fn.id} />{/key}{/if}
+			</Tabs.Content>
+			<Tabs.Content value="readiness" class="tab-panel">
+				{#if active === 'readiness'}<McpReadinessPanel fnId={fn.id} auditor="" />{/if}
+			</Tabs.Content>
+		</Tabs.Root>
 		{#if dialog}<FunctionDialog
 				mode={dialog}
 				{fn}
@@ -177,8 +198,12 @@
 		gap: 7px;
 		align-items: start;
 	}
-	.tabs {
+	.function-workspace :global(.workspace-tabs) {
+		min-width: 0;
+	}
+	.function-workspace :global(.workspace-tab-list) {
 		display: flex;
+		max-width: 100%;
 		gap: 2px;
 		padding: 3px;
 		border: 1px solid var(--border);
@@ -186,26 +211,37 @@
 		background: var(--card);
 		overflow: auto;
 	}
-	.tabs button {
+	.function-workspace :global(.workspace-tab-trigger) {
 		display: flex;
+		flex-shrink: 0;
 		align-items: center;
 		gap: 6px;
 		padding: 7px 11px;
 		border: 0;
 		border-radius: 8px;
-		color: var(--muted-foreground);
 		background: transparent;
+		color: var(--muted-foreground);
 		font-size: 12px;
 		font-weight: 650;
 		cursor: pointer;
 		white-space: nowrap;
 	}
-	.tabs button.active {
-		color: var(--primary);
+	.function-workspace :global(.workspace-tab-trigger[data-state='active']) {
 		background: color-mix(in oklab, var(--primary), transparent 90%);
+		color: var(--primary);
 	}
-	.tab-panel {
+	.function-workspace :global(.workspace-tab-trigger:focus-visible) {
+		outline: 2px solid var(--ring);
+		outline-offset: -2px;
+	}
+	.function-workspace :global(.tab-panel) {
+		min-width: 0;
 		padding-top: 16px;
+	}
+	.reference-sections {
+		display: grid;
+		gap: 18px;
+		min-width: 0;
 	}
 	@media (max-width: 900px) {
 		.workspace-head {
@@ -213,6 +249,11 @@
 		}
 		.head-actions {
 			justify-content: start;
+		}
+		.function-workspace :global(.workspace-tab-trigger) {
+			gap: 4px;
+			padding-inline: 8px;
+			font-size: 12px;
 		}
 	}
 </style>

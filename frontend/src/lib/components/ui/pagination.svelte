@@ -2,6 +2,7 @@
 	import { Pagination } from 'bits-ui';
 	import { ChevronLeft, ChevronRight } from '@lucide/svelte';
 	import Select from './select.svelte';
+	import Input from './input.svelte';
 	import { cn } from '#lib/utils.ts';
 
 	// Pagination wrapper (shadcn-svelte pattern, compact density): one
@@ -30,12 +31,13 @@
 		onPageSizeChange?: (size: number) => void;
 		pageSizeLabel?: string;
 		/** `rail` is the compact sticky footer used by list/detail sidebars. */
-		variant?: 'default' | 'rail';
+		variant?: 'default' | 'rail' | 'split';
 		class?: string;
 	} = $props();
 
 	const totalPages = $derived(Math.max(1, Math.ceil(total / Math.max(1, pageSize))));
 	const rail = $derived(variant === 'rail');
+	const split = $derived(variant === 'split');
 
 	const rootBase = 'mt-3 flex flex-wrap items-center justify-end gap-2';
 	const railBase =
@@ -45,8 +47,17 @@
 	const railBtnBase =
 		'inline-grid size-8 shrink-0 cursor-pointer place-items-center rounded-[4px] text-foreground transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring disabled:cursor-default disabled:opacity-40';
 	const sizeOptions = $derived(
-		pageSizeOptions.map((n) => ({ value: String(n), label: `${n} / page` }))
+		pageSizeOptions.map((n) => ({ value: String(n), label: String(n) }))
 	);
+
+	function jumpToPage(input: HTMLInputElement, currentPage: number) {
+		const entered = input.valueAsNumber;
+		const next = Number.isSafeInteger(entered)
+			? Math.min(totalPages, Math.max(1, entered))
+			: currentPage;
+		input.value = String(next);
+		if (next !== currentPage) page = next;
+	}
 
 	function changeSize(value: string) {
 		pageSize = Number(value);
@@ -67,11 +78,12 @@
 			<span class="mr-auto flex shrink-0 items-center gap-1.5">
 				<span aria-hidden="true">Rows</span>
 				<Select
-					class="w-28"
+					class="w-16 px-2 text-xs tabular-nums"
 					ariaLabel={pageSizeLabel}
 					value={String(pageSize)}
 					options={sizeOptions}
 					onchange={changeSize}
+					searchable={false}
 				/>
 			</span>
 			<span class="sr-only">Page {currentPage} of {totalPages}</span>
@@ -88,6 +100,56 @@
 			>
 				<ChevronRight size={16} aria-hidden="true" />
 			</Pagination.NextButton>
+		{:else if split}
+			<div class="mr-auto flex flex-wrap items-center gap-2">
+				<span class="text-muted-foreground text-xs whitespace-nowrap tabular-nums">
+					Showing {total ? (currentPage - 1) * pageSize + 1 : 0}-{Math.min(
+						currentPage * pageSize,
+						total
+					)} of {total}
+				</span>
+				<Select
+					class="w-16 px-2 text-xs tabular-nums"
+					ariaLabel={pageSizeLabel}
+					value={String(pageSize)}
+					options={sizeOptions}
+					onchange={changeSize}
+					searchable={false}
+				/>
+			</div>
+			<div class="ml-auto flex shrink-0 items-center gap-2">
+				<Pagination.PrevButton class={navBtnBase} disabled={page <= 1} aria-label="Previous page">
+					<ChevronLeft size={14} aria-hidden="true" /> Prev
+				</Pagination.PrevButton>
+				<div
+					class="text-muted-foreground flex items-center gap-1.5 text-xs whitespace-nowrap tabular-nums"
+				>
+					<Input
+						class="w-12 [appearance:textfield] px-1 text-center [&::-webkit-inner-spin-button]:appearance-none"
+						type="number"
+						min={1}
+						max={totalPages}
+						step={1}
+						value={currentPage}
+						aria-label="Page number"
+						onchange={(event) => jumpToPage(event.currentTarget, currentPage)}
+						onkeydown={(event) => {
+							if (event.key === 'Enter') {
+								event.preventDefault();
+								jumpToPage(event.currentTarget, currentPage);
+							}
+						}}
+					/>
+					<span>of {totalPages}</span>
+				</div>
+				<Pagination.NextButton
+					class={navBtnBase}
+					disabled={page >= totalPages}
+					aria-label="Next page"
+				>
+					Next <ChevronRight size={14} aria-hidden="true" />
+				</Pagination.NextButton>
+			</div>
 		{:else}
 			<span class="text-muted-foreground text-xs">Page {currentPage} of {totalPages}</span>
 			<Pagination.PrevButton class={navBtnBase} disabled={page <= 1} aria-label="Previous page">
@@ -101,7 +163,7 @@
 				Next <ChevronRight size={14} aria-hidden="true" />
 			</Pagination.NextButton>
 			<Select
-				class="w-28"
+				class="w-16 px-2 text-xs tabular-nums"
 				ariaLabel={pageSizeLabel}
 				value={String(pageSize)}
 				options={sizeOptions}

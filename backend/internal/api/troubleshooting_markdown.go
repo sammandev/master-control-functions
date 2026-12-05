@@ -72,7 +72,18 @@ func troubleshootingGuideMarkdown(guide troubleshootingGuideResponse, alternativ
 	metadata.WriteString(markdownMetadata("Category", guide.Category))
 	metadata.WriteString(markdownMetadata("Device/Function", combinedDeviceFunction(guide.FunctionSource, guide.DeviceName, guide.FunctionName)))
 	if len(guide.ProjectKeys) > 0 {
-		metadata.WriteString(markdownMetadata("Projects", strings.Join(guide.ProjectKeys, ", ")))
+		metadata.WriteString(markdownMetadata("Stations", strings.Join(guide.ProjectKeys, ", ")))
+	}
+	if tags := guide.ScopeTags; tags != nil {
+		devices := append([]string(nil), tags.DeviceNames...)
+		for i, name := range devices {
+			if name == "" {
+				devices[i] = "Global"
+			}
+		}
+		metadata.WriteString(markdownMetadata("Device / Interface Scope", strings.Join(devices, ", ")))
+		metadata.WriteString(markdownMetadata("Related Function Names", strings.Join(tags.FunctionNames, ", ")))
+		metadata.WriteString(markdownMetadata("Testing Stages / Categories", strings.Join(tags.CategoryKeys, ", ")))
 	}
 	metadata.WriteString(markdownMetadata("Updated", guide.UpdatedAt))
 	if metadata.Len() > 0 {
@@ -84,11 +95,6 @@ func troubleshootingGuideMarkdown(guide troubleshootingGuideResponse, alternativ
 		rootCause = "No root cause recorded yet."
 	}
 	out.WriteString("## Possible Causes / Hypothesis\n\n" + rootCause + "\n\n")
-	finalSolution := guide.FinalSolution
-	if strings.TrimSpace(finalSolution) == "" {
-		finalSolution = "No final solution recorded yet."
-	}
-	out.WriteString("## Final Solution\n\n" + finalSolution + "\n\n")
 	if guide.TestLogNormal != "" || guide.TestLogDebug != "" {
 		out.WriteString("## Test Log Indication\n\n")
 		if guide.TestLogNormal != "" {

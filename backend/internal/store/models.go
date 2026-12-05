@@ -432,6 +432,7 @@ type TroubleshootingGuide struct {
 	TestLogDebug  string
 	Description   string
 	FinalSolution string
+	ScopeTags     json.RawMessage
 }
 
 type TroubleshootingGuideProject struct {

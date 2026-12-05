@@ -78,8 +78,10 @@ describe('FunctionNamePicker', () => {
 		await page.getByRole('button', { name: 'Related Function Name: Select function' }).click();
 		await page.getByRole('combobox', { name: 'Search functions' }).fill('NEW_FN');
 		await page.getByRole('button', { name: 'Create function “NEW_FN” on WIFI_TEST' }).click();
+		await page.getByRole('combobox', { name: 'Source', exact: true }).click();
+		await page.getByRole('option', { name: 'BUILT-IN', exact: true }).click();
 		await page.getByRole('button', { name: 'Create', exact: true }).click();
-		expect(onCreateFunction).toHaveBeenCalledWith('NEW_FN', 'DLL');
+		expect(onCreateFunction).toHaveBeenCalledWith('NEW_FN', 'BUILT-IN');
 		await expect
 			.element(page.getByRole('button', { name: 'Related Function Name: NEW_FN' }))
 			.toBeVisible();

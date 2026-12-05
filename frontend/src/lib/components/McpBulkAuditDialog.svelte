@@ -9,6 +9,7 @@
 	import Button from '#lib/components/ui/button.svelte';
 	import Dialog from '#lib/components/ui/dialog.svelte';
 	import Input from '#lib/components/ui/input.svelte';
+	import Select from '#lib/components/ui/select.svelte';
 	import { toast } from 'svelte-sonner';
 
 	type Selection = { function_id: number; label: string };
@@ -104,13 +105,18 @@
 >
 	<div class="bulk-form">
 		<div class="grid gap-4 md:grid-cols-3">
-			<label class="field">
+			<div class="field">
 				<span>Scope</span>
-				<select bind:value={scope} aria-label="Bulk audit scope">
-					<option value="line">line</option>
-					<option value="bundle">bundle</option>
-				</select>
-			</label>
+				<Select
+					bind:value={scope}
+					ariaLabel="Bulk audit scope"
+					searchable={false}
+					options={[
+						{ value: 'line', label: 'line' },
+						{ value: 'bundle', label: 'bundle' }
+					]}
+				/>
+			</div>
 			<label class="field">
 				<span>Audited by</span>
 				<Input
@@ -194,13 +200,6 @@
 		gap: 5px;
 		font-size: 0.82rem;
 		font-weight: 600;
-	}
-	select {
-		height: 2rem;
-		border: 1px solid var(--border);
-		border-radius: 4px;
-		background: var(--card);
-		padding: 0 0.55rem;
 	}
 	.integrity,
 	.warning,

@@ -45,6 +45,7 @@ type troubleshootingBody struct {
 	ProjectKeys   []string                  `json:"project_keys"`
 	DeviceName    string                    `json:"device_name"`
 	FunctionName  string                    `json:"function_name"`
+	ScopeTags     *troubleshootingScopeTags `json:"scope_tags,omitempty"`
 	Symptom       string                    `json:"symptom"`
 	RootCause     string                    `json:"root_cause"`
 	FinalSolution string                    `json:"final_solution"`
@@ -80,6 +81,7 @@ func (b *troubleshootingBody) validateWithTextNormalization(trimText bool) map[s
 	b.ProjectKeys = normalizeTroubleshootingProjects(b.ProjectKeys)
 	b.DeviceName = normalizeDeviceName(b.DeviceName)
 	b.FunctionName = strings.TrimSpace(b.FunctionName)
+	b.validateScopeTags(fields)
 	if trimText {
 		b.Symptom = strings.TrimSpace(b.Symptom)
 		b.RootCause = strings.TrimSpace(b.RootCause)
@@ -97,8 +99,10 @@ func (b *troubleshootingBody) validateWithTextNormalization(trimText bool) map[s
 			fields["project_keys"] = "must contain non-empty stable project keys (max 64 bytes)"
 		}
 	}
-	if problem := validateDeviceName(b.DeviceName); problem != "" {
-		fields["device_name"] = problem
+	if b.ScopeTags == nil {
+		if problem := validateDeviceName(b.DeviceName); problem != "" {
+			fields["device_name"] = problem
+		}
 	}
 	if strings.TrimSpace(b.Symptom) == "" {
 		fields["symptom"] = "is required"
@@ -177,13 +181,15 @@ func validateTroubleshootingScriptSnippet(snippet string) string {
 	return ""
 }
 
-func validateTroubleshootingRegistryKeys(c fiber.Ctx, q *store.Queries, category string, projects []string) (map[string]string, error) {
+func validateTroubleshootingRegistryKeys(c fiber.Ctx, q *store.Queries, categories []string, projects []string) (map[string]string, error) {
 	fields := map[string]string{}
-	if _, err := q.GetTroubleshootingCategory(c.Context(), category); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			fields["category"] = "does not exist"
-		} else {
-			return nil, err
+	for _, category := range categories {
+		if _, err := q.GetTroubleshootingCategory(c.Context(), category); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				fields["category"] = "unknown category: " + category
+			} else {
+				return nil, err
+			}
 		}
 	}
 	for _, key := range projects {
@@ -215,46 +221,48 @@ type troubleshootingStepResponse struct {
 }
 
 type troubleshootingGuideResponse struct {
-	ID            int64                         `json:"id"`
-	Title         string                        `json:"title"`
-	Description   string                        `json:"description"`
-	Category      string                        `json:"category"`
-	ProjectKeys   []string                      `json:"project_keys"`
-	DeviceName    string                        `json:"device_name"`
-	FunctionName  string                        `json:"function_name"`
+	ID           int64    `json:"id"`
+	Title        string   `json:"title"`
+	Description  string   `json:"description"`
+	Category     string   `json:"category"`
+	ProjectKeys  []string `json:"project_keys"`
+	DeviceName   string   `json:"device_name"`
+	FunctionName string   `json:"function_name"`
 	// FunctionSource is resolved from the catalog by (device, function
 	// name); "" when the referenced function is unknown to the catalog.
-	FunctionSource string                       `json:"function_source"`
-	Symptom       string                        `json:"symptom"`
-	RootCause     string                        `json:"root_cause"`
-	FinalSolution string                        `json:"final_solution"`
-	TestLogNormal string                        `json:"test_log_normal"`
-	TestLogDebug  string                        `json:"test_log_debug"`
-	Notes         string                        `json:"notes"`
-	Steps         []troubleshootingStepResponse `json:"steps"`
-	CreatedAt     string                        `json:"created_at"`
-	UpdatedAt     string                        `json:"updated_at"`
-	Feedback      troubleshootingFeedbackCounts `json:"feedback"`
+	FunctionSource string                        `json:"function_source"`
+	ScopeTags      *troubleshootingScopeTags     `json:"scope_tags,omitempty"`
+	Symptom        string                        `json:"symptom"`
+	RootCause      string                        `json:"root_cause"`
+	FinalSolution  string                        `json:"final_solution"`
+	TestLogNormal  string                        `json:"test_log_normal"`
+	TestLogDebug   string                        `json:"test_log_debug"`
+	Notes          string                        `json:"notes"`
+	Steps          []troubleshootingStepResponse `json:"steps"`
+	CreatedAt      string                        `json:"created_at"`
+	UpdatedAt      string                        `json:"updated_at"`
+	Feedback       troubleshootingFeedbackCounts `json:"feedback"`
 }
 
 type troubleshootingListItem struct {
-	ID            int64    `json:"id"`
-	Title         string   `json:"title"`
-	Description   string   `json:"description"`
-	Category      string   `json:"category"`
-	ProjectKeys   []string `json:"project_keys"`
-	DeviceName    string   `json:"device_name"`
-	FunctionName  string   `json:"function_name"`
-	Symptom       string   `json:"symptom"`
-	RootCause     string   `json:"root_cause"`
-	FinalSolution string   `json:"final_solution"`
-	TestLogNormal string   `json:"test_log_normal"`
-	TestLogDebug  string   `json:"test_log_debug"`
-	Notes         string   `json:"notes"`
-	StepCount     int64    `json:"step_count"`
-	RelatedCount  int64    `json:"related_count"`
-	CreatedAt     string   `json:"created_at"`
-	UpdatedAt     string   `json:"updated_at"`
+	ID            int64                     `json:"id"`
+	Title         string                    `json:"title"`
+	Description   string                    `json:"description"`
+	Category      string                    `json:"category"`
+	ProjectKeys   []string                  `json:"project_keys"`
+	DeviceName    string                    `json:"device_name"`
+	FunctionName  string                    `json:"function_name"`
+	ScopeTags     *troubleshootingScopeTags `json:"scope_tags,omitempty"`
+	Symptom       string                    `json:"symptom"`
+	RootCause     string                    `json:"root_cause"`
+	FinalSolution string                    `json:"final_solution"`
+	TestLogNormal string                    `json:"test_log_normal"`
+	TestLogDebug  string                    `json:"test_log_debug"`
+	Notes         string                    `json:"notes"`
+	StepCount     int64                     `json:"step_count"`
+	RelatedCount  int64                     `json:"related_count"`
+	CreatedAt     string                    `json:"created_at"`
+	UpdatedAt     string                    `json:"updated_at"`
 }
 
 func registerTroubleshootingRoutes(app *fiber.App, q *store.Queries, d *sql.DB) {
@@ -306,25 +314,30 @@ func troubleshootingDetail(c fiber.Ctx, q *store.Queries, id int64) (troubleshoo
 			return troubleshootingGuideResponse{}, err
 		}
 	}
+	tags, err := decodeTroubleshootingScope(g.ScopeTags)
+	if err != nil {
+		return troubleshootingGuideResponse{}, err
+	}
 	return troubleshootingGuideResponse{
-		ID:            g.ID,
-		Title:         g.Title,
-		Description:   g.Description,
-		Category:      g.Category,
-		ProjectKeys:   projects,
-		DeviceName:    g.DeviceName,
-		FunctionName:  g.FunctionName,
+		ID:             g.ID,
+		Title:          g.Title,
+		Description:    g.Description,
+		Category:       g.Category,
+		ProjectKeys:    projects,
+		DeviceName:     g.DeviceName,
+		FunctionName:   g.FunctionName,
 		FunctionSource: functionSource,
-		Symptom:       g.Symptom,
-		RootCause:     g.RootCause,
-		FinalSolution: g.FinalSolution,
-		TestLogNormal: g.TestLogNormal,
-		TestLogDebug:  g.TestLogDebug,
-		Notes:         g.Notes,
-		Steps:         steps,
-		CreatedAt:     g.CreatedAt,
-		UpdatedAt:     g.UpdatedAt,
-		Feedback:      feedback,
+		ScopeTags:      tags,
+		Symptom:        g.Symptom,
+		RootCause:      g.RootCause,
+		FinalSolution:  g.FinalSolution,
+		TestLogNormal:  g.TestLogNormal,
+		TestLogDebug:   g.TestLogDebug,
+		Notes:          g.Notes,
+		Steps:          steps,
+		CreatedAt:      g.CreatedAt,
+		UpdatedAt:      g.UpdatedAt,
+		Feedback:       feedback,
 	}, nil
 }
 
@@ -414,8 +427,13 @@ func listTroubleshootingGuides(q *store.Queries) fiber.Handler {
 			if err != nil {
 				return serverError(c, "decode troubleshooting projects", err)
 			}
+			tags, err := decodeTroubleshootingScope(r.ScopeTags)
+			if err != nil {
+				return serverError(c, "decode guide scope", err)
+			}
 			items = append(items, troubleshootingListItem{
 				ID:            r.ID,
+				ScopeTags:     tags,
 				Title:         r.Title,
 				Description:   r.Description,
 				Category:      r.Category,
@@ -452,7 +470,7 @@ func createTroubleshootingGuide(q *store.Queries, d *sql.DB) fiber.Handler {
 		if fields := b.validate(); len(fields) > 0 {
 			return validationError(c, fields)
 		}
-		fields, err := validateTroubleshootingRegistryKeys(c, q, b.Category, b.ProjectKeys)
+		fields, err := validateTroubleshootingRegistryKeys(c, q, b.categoryKeys(), b.ProjectKeys)
 		if err != nil {
 			return serverError(c, "validate troubleshooting registry keys", err)
 		}
@@ -460,6 +478,10 @@ func createTroubleshootingGuide(q *store.Queries, d *sql.DB) fiber.Handler {
 			return registryFieldError(c, fields)
 		}
 		now := time.Now().UTC().Format(time.RFC3339)
+		tags, err := b.scopeJSON(nil)
+		if err != nil {
+			return serverError(c, "encode guide scope", err)
+		}
 
 		var id int64
 		err = func() error {
@@ -475,6 +497,7 @@ func createTroubleshootingGuide(q *store.Queries, d *sql.DB) fiber.Handler {
 				Category:      b.Category,
 				DeviceName:    b.DeviceName,
 				FunctionName:  b.FunctionName,
+				ScopeTags:     tags,
 				Symptom:       b.Symptom,
 				RootCause:     b.RootCause,
 				FinalSolution: b.FinalSolution,
@@ -529,8 +552,13 @@ func listRelatedTroubleshootingGuides(q *store.Queries) fiber.Handler {
 			if err != nil {
 				return serverError(c, "decode related troubleshooting projects", err)
 			}
+			tags, err := decodeTroubleshootingScope(row.ScopeTags)
+			if err != nil {
+				return serverError(c, "decode guide scope", err)
+			}
 			items = append(items, troubleshootingListItem{
 				ID: row.ID, Title: row.Title, Description: row.Description, Category: row.Category, ProjectKeys: projects,
+				ScopeTags:  tags,
 				DeviceName: row.DeviceName, FunctionName: row.FunctionName,
 				Symptom: row.Symptom, RootCause: row.RootCause, FinalSolution: row.FinalSolution, StepCount: row.StepCount, RelatedCount: row.RelatedCount,
 				TestLogNormal: row.TestLogNormal, TestLogDebug: row.TestLogDebug, Notes: row.Notes,
@@ -571,7 +599,7 @@ func updateTroubleshootingGuide(q *store.Queries, d *sql.DB) fiber.Handler {
 		if fields := b.validate(); len(fields) > 0 {
 			return validationError(c, fields)
 		}
-		fields, err := validateTroubleshootingRegistryKeys(c, q, b.Category, b.ProjectKeys)
+		fields, err := validateTroubleshootingRegistryKeys(c, q, b.categoryKeys(), b.ProjectKeys)
 		if err != nil {
 			return serverError(c, "validate troubleshooting registry keys", err)
 		}
@@ -589,6 +617,10 @@ func updateTroubleshootingGuide(q *store.Queries, d *sql.DB) fiber.Handler {
 		if b.Description != nil {
 			description = *b.Description
 		}
+		tags, err := b.scopeJSON(&existing)
+		if err != nil {
+			return serverError(c, "encode guide scope", err)
+		}
 		now := time.Now().UTC().Format(time.RFC3339)
 
 		err = func() error {
@@ -604,6 +636,7 @@ func updateTroubleshootingGuide(q *store.Queries, d *sql.DB) fiber.Handler {
 				Category:      b.Category,
 				DeviceName:    b.DeviceName,
 				FunctionName:  b.FunctionName,
+				ScopeTags:     tags,
 				Symptom:       b.Symptom,
 				RootCause:     b.RootCause,
 				FinalSolution: b.FinalSolution,

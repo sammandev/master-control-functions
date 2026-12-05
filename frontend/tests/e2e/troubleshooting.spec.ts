@@ -73,7 +73,9 @@ test('opens a deep-linked guide with documentation outline and rendered Markdown
 
 	await expect(page.getByRole('heading', { name: guide.title })).toBeVisible();
 	await expect(page.getByText('WIFI_TEST / TX_MULTI_VERIFICATION')).toBeVisible();
-	const copyMainHeight = await page.locator('.copy-page-main').evaluate((el) => el.getBoundingClientRect().height);
+	const copyMainHeight = await page
+		.locator('.copy-page-main')
+		.evaluate((el) => el.getBoundingClientRect().height);
 	const copyTriggerHeight = await page
 		.locator('.copy-page-menu-trigger')
 		.evaluate((el) => el.getBoundingClientRect().height);
@@ -105,8 +107,7 @@ test('copies canonical Markdown for the selected guide', async ({ page, context,
 	await page.goto(`/troubleshooting?guide=${guide.id}`);
 	await expect(page.getByRole('heading', { name: guide.title })).toBeVisible();
 
-	await page.getByRole('button', { name: 'Copy page options' }).click();
-	await page.getByRole('menuitem', { name: 'Copy Markdown' }).click();
+	await page.getByRole('button', { name: 'Copy as Markdown' }).click();
 	await expect
 		.poll(() => page.evaluate(() => navigator.clipboard.readText()))
 		.toContain(`# ${guide.title}`);

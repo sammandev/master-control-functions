@@ -23,13 +23,16 @@ func normalizeTransferDescriptionForTest(doc troubleshootingTransfer) troublesho
 }
 
 func TestTroubleshootingTransferRoundTrip(t *testing.T) {
-	raw := `{"guides":[{"id":42,"title":"Network","category":"connection","severity":"high","symptom":"1. Timeout\n2. Reset","root_cause":"Damaged cable","final_solution":"Replaced the cable","steps":[{"title":"Reset","instruction":"- Exit\n- Reconnect"}]}]}`
+	raw := `{"guides":[{"id":42,"title":"Network","category":"connection","severity":"high","scope_tags":{"device_names":["WIFI_TEST","BT_TEST"],"function_names":["CHECK_RX","CHECK_RSSI"],"category_keys":["connection","measurement"]},"symptom":"1. Timeout\n2. Reset","root_cause":"Damaged cable","final_solution":"Replaced the cable","steps":[{"title":"Reset","instruction":"- Exit\n- Reconnect"}]}]}`
 	doc, err := parseTroubleshootingTransfer(strings.NewReader(raw), "json")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got := doc.Guides[0]; got.ID == nil || *got.ID != 42 || got.FinalSolution != "Replaced the cable" || got.Steps[0].Instruction != "- Exit\n- Reconnect" {
 		t.Fatalf("decode: %+v", got)
+	}
+	if tags := doc.Guides[0].ScopeTags; tags == nil || !reflect.DeepEqual(tags.FunctionNames, []string{"CHECK_RX", "CHECK_RSSI"}) {
+		t.Fatalf("decode scope tags: %+v", tags)
 	}
 	for _, format := range []string{"json", "xlsx"} {
 		t.Run(format, func(t *testing.T) {

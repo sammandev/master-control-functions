@@ -7,6 +7,37 @@ import (
 	"testing"
 )
 
+func TestTroubleshootingScopeTagsPersistAndFilter(t *testing.T) {
+	app, _ := newLinksTestApp(t)
+	payload := `{"title":"Multiple scopes","symptom":"Timeout","final_solution":"Legacy text","scope_tags":{"device_names":["WIFI_TEST","SECONDARY_DEVICE"],"function_names":["CHECK_RX","SECONDARY_FUNCTION"],"category_keys":["connection","measurement"]},"steps":[{"title":"Retry","instruction":"Reconnect"}]}`
+	resp, body := postJSON(t, app, "/api/troubleshooting", payload)
+	if resp.StatusCode != 201 {
+		t.Fatalf("create: %d %s", resp.StatusCode, body)
+	}
+	var created struct {
+		ID int64 `json:"id"`
+	}
+	if err := json.Unmarshal([]byte(body), &created); err != nil || created.ID == 0 {
+		t.Fatalf("invalid created guide: %v %s", err, body)
+	}
+	path := fmt.Sprintf("/api/troubleshooting/%d", created.ID)
+	resp, body = doRequest(t, app, "GET", path)
+	if resp.StatusCode != 200 || !strings.Contains(body, `"function_names":["CHECK_RX","SECONDARY_FUNCTION"]`) {
+		t.Fatalf("read saved selections: %d %s", resp.StatusCode, body)
+	}
+	for _, endpoint := range []string{"/api/troubleshooting", "/api/troubleshooting/groups"} {
+		resp, body = doRequest(t, app, "GET", endpoint+"?device=SECONDARY_DEVICE&category=measurement&search=SECONDARY_FUNCTION")
+		if resp.StatusCode != 200 || !strings.Contains(body, `"total":1`) || !strings.Contains(body, `"device_name":"WIFI_TEST"`) {
+			t.Fatalf("filter %s: %d %s", endpoint, resp.StatusCode, body)
+		}
+	}
+	update := strings.Replace(payload, "SECONDARY_FUNCTION", "OTHER_FUNCTION", 1)
+	resp, body = doJSON(t, app, "PUT", path, update)
+	if resp.StatusCode != 200 || !strings.Contains(body, `"function_names":["CHECK_RX","OTHER_FUNCTION"]`) || !strings.Contains(body, `"final_solution":"Legacy text"`) {
+		t.Fatalf("update selections: %d %s", resp.StatusCode, body)
+	}
+}
+
 func TestTroubleshootingCRUDAndMultiSolutionPerGroup(t *testing.T) {
 	app, _ := newLinksTestApp(t)
 
@@ -113,7 +144,6 @@ func TestTroubleshootingCRUDAndMultiSolutionPerGroup(t *testing.T) {
 	}
 }
 
-
 func TestTroubleshootingGuideMarkdownEndpoint(t *testing.T) {
 	app, _ := newLinksTestApp(t)
 	payload := `{"title":"Markdown export fixture","description":"Operator summary","category":"connection","device_name":"WIFI_TEST","function_name":"TX_MULTI_VERIFICATION","symptom":"**Signal lost**","root_cause":"Cable mismatch","final_solution":"Replaced the mismatched cable","steps":[{"title":"Inspect","instruction":"Check cable","script_snippet":"LINE 1\n  INDENTED","verification":"Link returns"}]}`
@@ -134,7 +164,7 @@ func TestTroubleshootingGuideMarkdownEndpoint(t *testing.T) {
 	if got := resp.Header.Get("Content-Type"); got != "text/markdown; charset=utf-8" {
 		t.Fatalf("content type = %q", got)
 	}
-	for _, want := range []string{"# Markdown export fixture", "Operator summary", "## Observed Symptom", "**Signal lost**", "## Final Solution\n\nReplaced the mismatched cable", "```text\nLINE 1\n  INDENTED\n```", "**Expected verification:**"} {
+	for _, want := range []string{"# Markdown export fixture", "Operator summary", "## Observed Symptom", "**Signal lost**", "```text\nLINE 1\n  INDENTED\n```", "**Expected verification:**"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("markdown missing %q:\n%s", want, body)
 		}

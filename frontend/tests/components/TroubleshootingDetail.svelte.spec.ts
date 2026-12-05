@@ -87,20 +87,23 @@ describe('TroubleshootingDetail', () => {
 		await expect.element(page.getByText('Prompt mismatch.')).toBeVisible();
 		await expect
 			.element(page.getByRole('heading', { name: 'Final Solution', exact: true }))
-			.toBeVisible();
-		await expect
-			.element(page.getByText('Aligned the RD_SETTING prompt with the DUT shell.'))
-			.toBeVisible();
+			.not.toBeInTheDocument();
 		await expect.element(page.getByText('Inspect the prompt.')).toBeVisible();
 	});
 
-	it('shows a muted fallback when no final solution is recorded', async () => {
-		renderDetail(guide({ final_solution: '' }));
-
-		const section = document.getElementById('guide-final-solution');
-		expect(section).not.toBeNull();
-		expect(section?.textContent).toContain('Not specified.');
-		expect(section?.querySelector('p')?.className).toContain('text-muted-foreground');
+	it('shows all selected devices and functions in the scope', async () => {
+		renderDetail(
+			guide({
+				scope_tags: {
+					device_names: ['WIFI_TEST', 'BT_TEST'],
+					function_names: ['RX_VERIFY_PER', 'CHECK_RSSI'],
+					category_keys: ['measurement']
+				}
+			})
+		);
+		await expect
+			.element(page.getByLabelText('Guide scope'))
+			.toHaveTextContent('WIFI_TEST, BT_TEST / RX_VERIFY_PER, CHECK_RSSI');
 	});
 
 	it('renders markdown in guide fields while preserving script snippets exactly', async () => {
@@ -138,27 +141,28 @@ describe('TroubleshootingDetail', () => {
 		vi.stubGlobal('open', openMock);
 		renderDetail(guide());
 
-		await expect.element(page.getByRole('button', { name: 'Copy page' })).toBeVisible();
+		await expect.element(page.getByRole('button', { name: 'Copy as Markdown' })).toBeVisible();
 		await expect.element(page.getByRole('button', { name: 'Copy page options' })).toBeVisible();
 		expect(page.getByRole('button', { name: 'Copy Markdown' }).elements()).toHaveLength(0);
 		expect(page.getByRole('button', { name: 'Copy link' }).elements()).toHaveLength(0);
 		expect(page.getByRole('button', { name: 'Copy AI Context' }).elements()).toHaveLength(0);
 
-		await page.getByRole('button', { name: 'Copy page options' }).click();
-		await page.getByRole('menuitem', { name: 'Copy Markdown' }).click();
+		await page.getByRole('button', { name: 'Copy as Markdown' }).click();
 		await expect.poll(() => fetchMock.mock.calls.length).toBe(1);
 		expect(String(fetchMock.mock.calls[0][0])).toBe('/api/troubleshooting/7/markdown');
 
 		await page.getByRole('button', { name: 'Copy page options' }).click();
+		await expect.element(page.getByRole('menuitem', { name: 'Copy page' })).toBeVisible();
+		expect(page.getByRole('menuitem').elements()).toHaveLength(2);
 		await page.getByRole('menuitem', { name: 'View as Markdown' }).click();
 		expect(openMock).toHaveBeenCalledWith('/api/troubleshooting/7/markdown', '_blank', 'noopener');
 	});
 
 	it('keeps document metadata compact and free of badge pills', async () => {
 		renderDetail(guide());
-		await expect.element(page.getByLabelText('Guide scope')).toHaveTextContent(
-			'WIFI_TEST / RX_VERIFY_PER'
-		);
+		await expect
+			.element(page.getByLabelText('Guide scope'))
+			.toHaveTextContent('WIFI_TEST / RX_VERIFY_PER');
 		expect(document.querySelector('.badge-row')).toBeNull();
 		expect(document.querySelector('.document-metadata')).toBeNull();
 	});

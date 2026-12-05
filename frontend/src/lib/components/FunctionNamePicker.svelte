@@ -2,6 +2,7 @@
 	import { Combobox, Popover } from 'bits-ui';
 	import { Check, ChevronDown, Plus, Search, X } from '@lucide/svelte';
 	import { listFunctions } from '#lib/api.ts';
+	import Select from '#lib/components/ui/select.svelte';
 
 	// Function-name combobox scoped to a device/interface: options come from
 	// the catalog, and an unmatched search term can be created as a bare
@@ -180,9 +181,7 @@
 					{/if}
 				</div>
 				{#if loading}
-					<p role="status" class="text-muted-foreground px-2 py-3 text-sm">
-						Loading functions…
-					</p>
+					<p role="status" class="text-muted-foreground px-2 py-3 text-sm">Loading functions…</p>
 				{/if}
 				{#if error}
 					<div role="alert" class="text-destructive px-2 py-3 text-sm">
@@ -209,7 +208,7 @@
 								class="data-[highlighted]:bg-accent relative flex min-h-9 cursor-pointer items-center justify-between gap-2 rounded-sm px-2 py-2 text-sm outline-none data-[selected]:font-semibold"
 							>
 								{#snippet children({ selected })}
-									<span class="min-w-0 break-all font-mono">{name}</span>
+									<span class="min-w-0 font-mono break-all">{name}</span>
 									{#if selected}<Check size={16} class="shrink-0" />{/if}
 								{/snippet}
 							</Combobox.Item>
@@ -242,16 +241,20 @@
 							<p class="text-foreground truncate text-sm font-medium">
 								Create function “{term.trim()}” on {scopeLabel}
 							</p>
-							<label class="text-muted-foreground flex items-center gap-2 text-xs">
+							<div class="text-muted-foreground flex items-center gap-2 text-xs">
 								<span>Source</span>
-								<select
+								<Select
+									ariaLabel="Source"
 									bind:value={createSource}
-									class="border-border bg-background text-foreground h-7 flex-1 rounded-[4px] border px-1.5 text-xs"
-								>
-									<option value="DLL">DLL</option>
-									<option value="BUILT-IN">BUILT-IN</option>
-								</select>
-							</label>
+									inline
+									searchable={false}
+									class="h-7 flex-1 text-xs"
+									options={[
+										{ value: 'DLL', label: 'DLL' },
+										{ value: 'BUILT-IN', label: 'BUILT-IN' }
+									]}
+								/>
+							</div>
 							<div class="flex items-center justify-end gap-1.5">
 								<button
 									type="button"

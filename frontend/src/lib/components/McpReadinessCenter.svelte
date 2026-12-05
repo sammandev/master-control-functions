@@ -13,6 +13,8 @@
 	import Button from '#lib/components/ui/button.svelte';
 	import Checkbox from '#lib/components/ui/checkbox.svelte';
 	import Input from '#lib/components/ui/input.svelte';
+	import Select from '#lib/components/ui/select.svelte';
+	import SidebarResizeHandle from '#lib/components/ui/sidebar-resize-handle.svelte';
 	import { RefreshCw } from '@lucide/svelte';
 
 	const statusOrder: ReadinessStatus[] = ['ready', 'bundle_ready', 'not_ready'];
@@ -33,6 +35,18 @@
 	let checkedIds = $state<number[]>([]);
 	let auditor = $state('');
 	let dialogOpen = $state(false);
+	let splitWidth = $state(0);
+	let desiredSidebar = $state<number>();
+	const sidebarMin = 390;
+	const sidebarMax = $derived(
+		Math.max(sidebarMin, Math.min(760, splitWidth ? splitWidth - 574 : 760))
+	);
+	const sidebarWidth = $derived(
+		Math.min(
+			sidebarMax,
+			Math.max(sidebarMin, desiredSidebar ?? Math.max(390, Math.round((splitWidth - 14) / 2.45)))
+		)
+	);
 
 	function deviceName(item: McpReadinessSummaryItem) {
 		return item.source === 'DLL' ? `DLL${item.interface}` : item.interface;
@@ -142,27 +156,42 @@
 			aria-label="Search readiness queue"
 			placeholder="Search Function, Device, or source"
 		/>
-		<select bind:value={grammarFilter} aria-label="Grammar filter">
-			<option value="">All grammar states</option><option value="none">none</option><option
-				value="raw"
-			>
-				raw
-			</option><option value="named">named</option>
-		</select>
-		<select bind:value={gapFilter} aria-label="Key gap filter">
-			<option value="">All key gaps</option><option value="line">missing line keys</option><option
-				value="bundle"
-			>
-				missing bundle keys
-			</option>
-		</select>
-		<select bind:value={sortKey} aria-label="Sort readiness queue">
-			<option value="function">Function</option><option value="device">Device</option><option
-				value="grammar"
-			>
-				grammar
-			</option><option value="issues">issue counts</option><option value="keys">key counts</option>
-		</select>
+		<Select
+			bind:value={grammarFilter}
+			ariaLabel="Grammar filter"
+			searchable={false}
+			class="min-w-0"
+			options={[
+				{ value: '', label: 'All grammar states' },
+				{ value: 'none', label: 'none' },
+				{ value: 'raw', label: 'raw' },
+				{ value: 'named', label: 'named' }
+			]}
+		/>
+		<Select
+			bind:value={gapFilter}
+			ariaLabel="Key gap filter"
+			searchable={false}
+			class="min-w-0"
+			options={[
+				{ value: '', label: 'All key gaps' },
+				{ value: 'line', label: 'missing line keys' },
+				{ value: 'bundle', label: 'missing bundle keys' }
+			]}
+		/>
+		<Select
+			bind:value={sortKey}
+			ariaLabel="Sort readiness queue"
+			searchable={false}
+			class="min-w-0"
+			options={[
+				{ value: 'function', label: 'Function' },
+				{ value: 'device', label: 'Device' },
+				{ value: 'grammar', label: 'grammar' },
+				{ value: 'issues', label: 'issue counts' },
+				{ value: 'keys', label: 'key counts' }
+			]}
+		/>
 		<Button
 			variant="outline"
 			size="sm"
@@ -173,7 +202,7 @@
 	</div>
 	{#if error}<p class="error" role="alert">{error}</p>{/if}
 
-	<div class="workspace">
+	<div class="workspace" bind:clientWidth={splitWidth} style:--sidebar-width={`${sidebarWidth}px`}>
 		<section class="queue" aria-label="MCP readiness queue">
 			{#if loading}
 				<p class="empty">Loading readiness catalog…</p>
@@ -238,7 +267,21 @@
 				</div>
 			{/if}
 		</section>
-		<aside class="detail" aria-label="Selected Function readiness detail">
+		<SidebarResizeHandle
+			class="hidden min-[1101px]:block"
+			controls="mcp-readiness-detail-sidebar"
+			label="Resize MCP readiness detail sidebar"
+			side="right"
+			width={sidebarWidth}
+			min={sidebarMin}
+			max={sidebarMax}
+			onResize={(width) => (desiredSidebar = width)}
+		/>
+		<aside
+			id="mcp-readiness-detail-sidebar"
+			class="detail"
+			aria-label="Selected Function readiness detail"
+		>
 			{#if detailId}
 				{#key detailId}
 					<McpReadinessPanel fnId={detailId} bind:auditor />
@@ -295,18 +338,10 @@
 		gap: 8px;
 		align-items: center;
 	}
-	select {
-		height: 2rem;
-		border: 1px solid var(--border);
-		border-radius: 4px;
-		background: var(--card);
-		padding: 0 0.5rem;
-		font-size: 0.82rem;
-	}
 	.workspace {
 		display: grid;
-		grid-template-columns: minmax(560px, 1.45fr) minmax(390px, 1fr);
-		gap: 14px;
+		grid-template-columns: minmax(560px, 1fr) 14px var(--sidebar-width, 390px);
+		row-gap: 14px;
 		align-items: start;
 		min-width: 0;
 	}

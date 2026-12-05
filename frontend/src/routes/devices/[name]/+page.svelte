@@ -20,6 +20,7 @@
 	import Button from '#lib/components/ui/button.svelte';
 	import Input from '#lib/components/ui/input.svelte';
 	import Pagination from '#lib/components/ui/pagination.svelte';
+	import SidebarResizeHandle from '#lib/components/ui/sidebar-resize-handle.svelte';
 	import { Plus, Search } from '@lucide/svelte';
 
 	const deviceName = $derived(
@@ -46,6 +47,13 @@
 	const selected = $derived(
 		result?.items.find((row) => row.id === selectedId) ?? result?.selected ?? null
 	);
+	let splitWidth = $state(0);
+	let desiredSidebar = $state<number>();
+	const sidebarMin = 240;
+	const sidebarMax = $derived(
+		Math.max(sidebarMin, Math.min(600, splitWidth ? splitWidth - 408 : 600))
+	);
+	const sidebarWidth = $derived(Math.min(sidebarMax, Math.max(sidebarMin, desiredSidebar ?? 330)));
 	const breadcrumbs = $derived(
 		selected
 			? [
@@ -121,8 +129,12 @@
 
 <div class="device-page">
 	{#if selectedId}
-	<div class="device-shell">
-		<aside class="function-rail">
+	<div
+		class="device-shell"
+		bind:clientWidth={splitWidth}
+		style:--sidebar-width={`${sidebarWidth}px`}
+	>
+		<aside id="device-functions-sidebar" class="function-rail">
 			<header>
 				<div>
 					<p>Device Functions</p>
@@ -157,6 +169,16 @@
 					pageSizeOptions={[25, 50, 100]}
 				/>{/if}
 		</aside>
+		<SidebarResizeHandle
+			class="hidden min-[921px]:block"
+			controls="device-functions-sidebar"
+			label="Resize Device Functions sidebar"
+			side="left"
+			width={sidebarWidth}
+			min={sidebarMin}
+			max={sidebarMax}
+			onResize={(width) => (desiredSidebar = width)}
+		/>
 		<main>
 			<FunctionWorkspace
 				fn={selected}
@@ -222,7 +244,7 @@
 		display: grid;
 		flex: 1;
 		min-height: 0;
-		grid-template-columns: 330px minmax(0, 1fr);
+		grid-template-columns: var(--sidebar-width, 330px) 8px minmax(0, 1fr);
 		overflow: hidden;
 		background: var(--background);
 	}
@@ -230,7 +252,6 @@
 		display: flex;
 		min-height: 0;
 		flex-direction: column;
-		border-right: 1px solid var(--border);
 		background: color-mix(in oklab, var(--card), var(--background) 35%);
 	}
 	.function-rail header {

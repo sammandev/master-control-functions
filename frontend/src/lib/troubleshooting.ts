@@ -9,6 +9,12 @@ export { ApiError };
 // troubleshooting-registry.ts; these aliases keep existing form imports compatible.
 export type TroubleshootingCategory = string;
 
+export interface TroubleshootingScopeTags {
+	device_names: string[];
+	function_names: string[];
+	category_keys: string[];
+}
+
 export interface TroubleshootingStep {
 	id: number;
 	position: number;
@@ -26,6 +32,7 @@ export interface TroubleshootingGuideDetail {
 	project_keys: string[];
 	device_name: string;
 	function_name: string;
+	scope_tags?: TroubleshootingScopeTags;
 	/** Source of the referenced function resolved from the catalog;
 	 * empty when the function is unknown. */
 	function_source?: string;
@@ -49,6 +56,7 @@ export interface TroubleshootingGuideListItem {
 	project_keys: string[];
 	device_name: string;
 	function_name: string;
+	scope_tags?: TroubleshootingScopeTags;
 	symptom: string;
 	root_cause: string;
 	final_solution: string;
@@ -97,6 +105,7 @@ export interface TroubleshootingGuideInput {
 	project_keys: string[];
 	device_name: string;
 	function_name: string;
+	scope_tags?: TroubleshootingScopeTags;
 	symptom: string;
 	root_cause: string;
 	final_solution: string;
@@ -335,17 +344,21 @@ export function formatTroubleshootingAiContext(
 		`# MCV2 Troubleshooting Guide: ${guide.title}`,
 		...(guide.description ? [guide.description, ''] : []),
 		`- **Category**: ${categoryLabel(guide.category)} (\`${guide.category}\`)`,
-		`- **Projects**: ${guide.project_keys.join(', ') || 'None'}`,
+		`- **Stations**: ${guide.project_keys.join(', ') || 'None'}`,
 		`- **Device/Function**: ${combinedDeviceFunction(guide)}`,
+		...(guide.scope_tags
+			? [
+					`- **Device / Interface Scope**: ${guide.scope_tags.device_names.map((name) => name || 'Global').join(', ')}`,
+					`- **Related Function Names**: ${guide.scope_tags.function_names.join(', ')}`,
+					`- **Testing Stages / Categories**: ${guide.scope_tags.category_keys.map((key) => categoryLabel(key)).join(', ')}`
+				]
+			: []),
 		'',
-		'## Observed Symptom / Log Signature',
+		'## Observed Symptom',
 		guide.symptom,
 		'',
 		'## Possible Causes / Hypothesis',
 		guide.root_cause || 'Not specified.',
-		'',
-		'## Final Solution',
-		guide.final_solution || 'Not specified.',
 		'',
 		'## Normal Test Log',
 		guide.test_log_normal || 'Not specified.',

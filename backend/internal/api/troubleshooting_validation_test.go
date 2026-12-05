@@ -5,14 +5,50 @@ import (
 	"testing"
 )
 
+func TestTroubleshootingScopeValidation(t *testing.T) {
+	guide := troubleshootingBody{
+		Title: "Guide", Symptom: "Timeout", Category: "measurement",
+		Steps: []troubleshootingStepBody{{Title: "Retry", Instruction: "Reconnect"}},
+	}
+	if errors := guide.validate(); len(errors) != 0 {
+		t.Fatalf("legacy input rejected: %v", errors)
+	}
+	guide.ScopeTags = &troubleshootingScopeTags{}
+	if errors := guide.validate(); errors["device_name"] == "" || errors["function_name"] == "" {
+		t.Fatalf("missing selections not reported: %v", errors)
+	}
+	guide.ScopeTags = &troubleshootingScopeTags{
+		DeviceNames:   []string{" wifi_test ", "WIFI_TEST", "bt_test"},
+		FunctionNames: []string{" CHECK_RX ", "CHECK_RX", "CHECK_RSSI"},
+		CategoryKeys:  []string{" Measurement ", " CONNECTION "},
+	}
+	if errors := guide.validate(); len(errors) != 0 {
+		t.Fatalf("explicit selections rejected: %v", errors)
+	}
+	if guide.DeviceName != "WIFI_TEST" || guide.FunctionName != "CHECK_RX" || guide.Category != "measurement" {
+		t.Fatalf("primary grouping fields do not match first selections: %+v", guide)
+	}
+	if len(guide.ScopeTags.DeviceNames) != 2 || len(guide.ScopeTags.FunctionNames) != 2 {
+		t.Fatalf("duplicate selections were not removed: %+v", guide.ScopeTags)
+	}
+	guide.ScopeTags.DeviceNames = []string{"", "WIFI_TEST"}
+	if errors := guide.validate(); errors["device_name"] == "" {
+		t.Fatal("Global and a specific device must not be combined")
+	}
+	guide.ScopeTags.DeviceNames = []string{""}
+	if errors := guide.validate(); len(errors) != 0 || guide.DeviceName != "" {
+		t.Fatalf("explicit Global scope rejected: %v", errors)
+	}
+}
+
 func TestTroubleshootingBodyValidation(t *testing.T) {
 	valid := troubleshootingBody{
-		Title:        "  TX Power Low Due to Cable Loss  ",
-		Description:  troubleshootingDescription("  Concise guide summary for operators.  "),
-		Category:     "MEASUREMENT",
-		ProjectKeys:  []string{" beta ", "alpha", "beta"},
-		DeviceName:   " wifi_test ",
-		FunctionName: " TX_MULTI_VERIFICATION ",
+		Title:         "  TX Power Low Due to Cable Loss  ",
+		Description:   troubleshootingDescription("  Concise guide summary for operators.  "),
+		Category:      "MEASUREMENT",
+		ProjectKeys:   []string{" beta ", "alpha", "beta"},
+		DeviceName:    " wifi_test ",
+		FunctionName:  " TX_MULTI_VERIFICATION ",
 		Symptom:       "  Measured TX power is 4 dB low across all channels. ",
 		RootCause:     "  Path loss table not calibrated. ",
 		FinalSolution: "  Calibrated the station path loss table. ",

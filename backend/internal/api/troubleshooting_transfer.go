@@ -119,9 +119,12 @@ func previewTroubleshootingTransfer(ctx context.Context, q troubleshootingTransf
 		g := &doc.Guides[i]
 		fields := g.validateWithTextNormalization(false)
 		row := troubleshootingPreviewRow{Index: i + 1, ID: g.ID, Title: g.Title, Action: "create", Reasons: g.issues}
-		if g.Category != "" {
-			if _, err := q.GetTroubleshootingCategory(ctx, g.Category); errors.Is(err, sql.ErrNoRows) {
-				fields["category"] = fmt.Sprintf("unknown category %q", g.Category)
+		for _, category := range g.categoryKeys() {
+			if category == "" {
+				continue
+			}
+			if _, err := q.GetTroubleshootingCategory(ctx, category); errors.Is(err, sql.ErrNoRows) {
+				fields["category"] = fmt.Sprintf("unknown category %q", category)
 			} else if err != nil {
 				return out, err
 			}
@@ -215,11 +218,16 @@ func writeTroubleshootingTransferGuide(c fiber.Ctx, q *store.Queries, guide trou
 	b := guide.troubleshootingBody
 	var id int64
 	if guide.ID == nil {
+		tags, err := b.scopeJSON(nil)
+		if err != nil {
+			return err
+		}
 		g, err := q.InsertTroubleshootingGuide(c.Context(), store.InsertTroubleshootingGuideParams{
 			Title: b.Title, Description: troubleshootingDescriptionValue(b.Description), Category: b.Category, DeviceName: b.DeviceName,
 			FunctionName: b.FunctionName, Symptom: b.Symptom, RootCause: b.RootCause, FinalSolution: b.FinalSolution,
 			TestLogNormal: b.TestLogNormal, TestLogDebug: b.TestLogDebug, Notes: b.Notes,
 			CreatedAt: now, UpdatedAt: now,
+			ScopeTags: tags,
 		})
 		if err != nil {
 			return err
@@ -235,11 +243,16 @@ func writeTroubleshootingTransferGuide(c fiber.Ctx, q *store.Queries, guide trou
 		if b.Description != nil {
 			description = *b.Description
 		}
+		tags, err := b.scopeJSON(&existing)
+		if err != nil {
+			return err
+		}
 		if err := q.UpdateTroubleshootingGuideMeta(c.Context(), store.UpdateTroubleshootingGuideMetaParams{
 			ID: id, Title: b.Title, Description: description, Category: b.Category, DeviceName: b.DeviceName,
 			FunctionName: b.FunctionName, Symptom: b.Symptom, RootCause: b.RootCause, FinalSolution: b.FinalSolution,
 			TestLogNormal: b.TestLogNormal, TestLogDebug: b.TestLogDebug, Notes: b.Notes,
 			UpdatedAt: now,
+			ScopeTags: tags,
 		}); err != nil {
 			return err
 		}
@@ -384,6 +397,7 @@ func loadTroubleshootingExport(c fiber.Ctx, q *store.Queries, d *sql.DB, in trou
 		}
 		b := troubleshootingBody{
 			Title: g.Title, Description: troubleshootingDescription(g.Description), Category: g.Category, ProjectKeys: g.ProjectKeys, DeviceName: g.DeviceName,
+			ScopeTags:    g.ScopeTags,
 			FunctionName: g.FunctionName, Symptom: g.Symptom, RootCause: g.RootCause, FinalSolution: g.FinalSolution,
 			TestLogNormal: g.TestLogNormal, TestLogDebug: g.TestLogDebug, Notes: g.Notes,
 			Steps: make([]troubleshootingStepBody, 0, len(g.Steps)),
@@ -413,10 +427,15 @@ func loadTroubleshootingExportGuides(ctx context.Context, q *store.Queries, filt
 		if err != nil {
 			return nil, err
 		}
+		tags, err := decodeTroubleshootingScope(row.ScopeTags)
+		if err != nil {
+			return nil, err
+		}
 		guides[i] = troubleshootingTransferGuide{
 			ID: &row.ID,
 			troubleshootingBody: troubleshootingBody{
 				Title: row.Title, Description: troubleshootingDescription(row.Description), Category: row.Category, ProjectKeys: projects, DeviceName: row.DeviceName,
+				ScopeTags:    tags,
 				FunctionName: row.FunctionName, Symptom: row.Symptom, RootCause: row.RootCause, FinalSolution: row.FinalSolution,
 				TestLogNormal: row.TestLogNormal, TestLogDebug: row.TestLogDebug, Notes: row.Notes,
 				Steps: []troubleshootingStepBody{},

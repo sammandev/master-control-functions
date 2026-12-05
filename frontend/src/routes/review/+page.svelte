@@ -24,9 +24,11 @@
 	import PageHeader from '#lib/components/docs/PageHeader.svelte';
 	import Button from '#lib/components/ui/button.svelte';
 	import Input from '#lib/components/ui/input.svelte';
+	import Select from '#lib/components/ui/select.svelte';
 	import Badge from '#lib/components/ui/badge.svelte';
 	import Checkbox from '#lib/components/ui/checkbox.svelte';
 	import Pagination from '#lib/components/ui/pagination.svelte';
+	import SidebarResizeHandle from '#lib/components/ui/sidebar-resize-handle.svelte';
 	import { Inbox, MoveRight, RefreshCw, Trash2 } from '@lucide/svelte';
 
 	let data = $state<ReviewListResult | null>(null),
@@ -48,6 +50,13 @@
 		movingGlobal = $state<number | null>(null),
 		globalDevice = $state('');
 	const counts = $derived(data?.counts ?? { pending: 0, global_functions: 0 });
+	let splitWidth = $state(0);
+	let desiredSidebar = $state<number>();
+	const sidebarMin = 260;
+	const sidebarMax = $derived(
+		Math.max(sidebarMin, Math.min(560, splitWidth ? splitWidth - 516 : 560))
+	);
+	const sidebarWidth = $derived(Math.min(sidebarMax, Math.max(sidebarMin, desiredSidebar ?? 330)));
 	const highlightedItem = $derived(appPage.url.searchParams.get('item') ?? '');
 	$effect(() => {
 		if (!highlightedItem || loading) return;
@@ -177,6 +186,25 @@
 		}
 	}
 	const reasonLabel = (v: string) => v.replaceAll('_', ' ');
+	const kindOptions = [
+		{ value: '', label: 'All kinds' },
+		{ value: 'parameter', label: 'Parameters' },
+		{ value: 'criterion', label: 'Criteria' },
+		{ value: 'example', label: 'Examples' }
+	];
+	const reasonOptions = [
+		{ value: '', label: 'All reasons' },
+		...(
+			[
+				'orphan',
+				'cross_device',
+				'ambiguous',
+				'duplicate',
+				'unlinked_definition',
+				'missing_function'
+			] as const
+		).map((value) => ({ value, label: reasonLabel(value) }))
+	];
 </script>
 
 <div class="review-shell">
@@ -205,26 +233,30 @@
 			bind:value={search}
 			placeholder="Filter names, payloads, Functions…"
 			oninput={() => (page = 1)}
-		/><select bind:value={kind} onchange={() => (page = 1)} aria-label="Kind">
-			<option value="">All kinds</option><option value="parameter">Parameters</option><option
-				value="criterion"
-			>
-				Criteria
-			</option><option value="example">Examples</option>
-		</select><select bind:value={reason} onchange={() => (page = 1)} aria-label="Reason">
-			<option value="">
-				All reasons
-			</option>{#each ['orphan', 'cross_device', 'ambiguous', 'duplicate', 'unlinked_definition', 'missing_function'] as r (r)}<option
-					value={r}
-				>
-					{reasonLabel(r)}
-				</option>{/each}
-		</select>
+		/>
+		<Select
+			bind:value={kind}
+			onchange={() => (page = 1)}
+			ariaLabel="Kind"
+			searchable={false}
+			options={kindOptions}
+		/>
+		<Select
+			bind:value={reason}
+			onchange={() => (page = 1)}
+			ariaLabel="Reason"
+			searchable={false}
+			options={reasonOptions}
+		/>
 	</section>
 	{#if loading}<p class="state">Loading review queue…</p>{:else if error}<p class="error">
 			{error}
 		</p>{:else}
-		<div class="queue-grid">
+		<div
+			class="queue-grid"
+			bind:clientWidth={splitWidth}
+			style:--sidebar-width={`${sidebarWidth}px`}
+		>
 			<section class="items-panel">
 				{#each data?.items ?? [] as row (row.id)}
 					<article
@@ -255,23 +287,23 @@
 							{#if assigning === row.id}
 								<div class="assign-box">
 									<div>
-										<span>Device</span><select
+										<span>Device</span><Select
 											bind:value={destinationDevice}
+											ariaLabel="Device"
+											options={devices.map((d) => ({
+												value: d.device_name,
+												label: `${d.device_name || 'Global'} · ${deviceTypeLabel(d)}`
+											}))}
 											onchange={reloadDestination}
-										>
-											{#each devices as d (d.device_name)}<option value={d.device_name}>
-													{d.device_name || 'Global'} · {deviceTypeLabel(d)}
-												</option>{/each}
-										</select>
+										/>
 									</div>
 									<div>
-										<span>Owning Function</span><select bind:value={destinationFunction}>
-											<option value={0}>Choose…</option>{#each destinations as f (f.id)}<option
-													value={f.id}
-												>
-													{f.name}
-												</option>{/each}
-										</select>
+										<span>Owning Function</span><Select
+											value={String(destinationFunction || '')}
+											ariaLabel="Owning Function"
+											options={destinations.map((f) => ({ value: String(f.id), label: f.name }))}
+											onchange={(value) => (destinationFunction = Number(value))}
+										/>
 									</div>
 									<Button size="sm" onclick={() => void assign(row)}>
 										<MoveRight size={14} /> Assign
@@ -296,7 +328,21 @@
 						bind:pageSize
 					/>{/if}
 			</section>
-			<aside class="global-panel">
+			<SidebarResizeHandle
+				class="hidden min-[1001px]:block"
+				controls="legacy-global-functions-sidebar"
+				label="Resize Legacy Global Functions sidebar"
+				side="right"
+				width={sidebarWidth}
+				min={sidebarMin}
+				max={sidebarMax}
+				onResize={(width) => (desiredSidebar = width)}
+			/>
+			<aside
+				id="legacy-global-functions-sidebar"
+				class="global-panel"
+				aria-label="Legacy Global Functions"
+			>
 				<h2>Legacy Global Functions</h2>
 				<p>
 					New Functions require a named Device. Move these legacy rows once their owner is known.
@@ -308,15 +354,14 @@
 								{fn.source}{#if fn.description}
 									· {fn.description}{/if}
 							</small>{#if movingGlobal === fn.id}<div class="movebox">
-									<select bind:value={globalDevice}>
-										<option value="">
-											Choose device…
-										</option>{#each devices.filter((d) => d.device_name) as d (d.device_name)}<option
-												value={d.device_name}
-											>
-												{d.device_name}
-											</option>{/each}
-									</select><Button size="sm" onclick={() => void moveGlobal(fn)}>Move</Button>
+									<Select
+										bind:value={globalDevice}
+										ariaLabel="Destination device"
+										placeholder="Choose device…"
+										options={devices
+											.filter((d) => d.device_name)
+											.map((d) => ({ value: d.device_name, label: d.device_name }))}
+									/><Button size="sm" onclick={() => void moveGlobal(fn)}>Move</Button>
 								</div>{/if}
 						</div>
 						<Button
@@ -374,19 +419,10 @@
 		grid-template-columns: minmax(220px, 1fr) 180px 190px;
 		gap: 10px;
 	}
-	select {
-		height: 32px;
-		padding: 0 8px;
-		border: 1px solid var(--border);
-		border-radius: 6px;
-		background: var(--card);
-		color: var(--foreground);
-		font-size: 13px;
-	}
 	.queue-grid {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) 330px;
-		gap: 16px;
+		grid-template-columns: minmax(0, 1fr) 16px var(--sidebar-width, 330px);
+		row-gap: 16px;
 		align-items: start;
 	}
 	.items-panel {

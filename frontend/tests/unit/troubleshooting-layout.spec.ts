@@ -15,7 +15,9 @@ describe('Troubleshooting documentation layout', () => {
 		expect(page).toContain('class="docs-sidebar"');
 		expect(page).toContain('class="docs-content detail-pane guide-document"');
 		expect(page).toContain('class="docs-outline"');
-		expect(page).toContain('grid-template-columns: 290px minmax(0, 1fr) 220px;');
+		expect(page).toMatch(
+			/grid-template-columns:\s*var\(--guides-width,\s*290px\)\s+8px\s+minmax\(0,\s*1fr\)\s+8px\s+var\(\s*--outline-width,\s*220px\s*\);/
+		);
 		expect(page).not.toContain('class="docs-page-heading"');
 		expect(page).not.toContain('class="directory-heading"');
 	});
@@ -32,13 +34,11 @@ describe('Troubleshooting documentation layout', () => {
 		expect(page).toContain('class="guide-nav-main"');
 		expect(page).toContain('box-shadow: inset 2px 0 0 var(--device-accent);');
 		expect(page).toContain('padding: 16px 14px 20px 18px;');
-		expect(page).toContain('grid-template-columns: repeat(3, minmax(0, 1fr));');
 		expect(page).toContain('box-sizing: border-box;');
 		expect(page).toContain('width: 82px;');
 		expect(page).toContain('min-width: 0;');
 		expect(page).toContain("url.searchParams.set('guide', String(id))");
 		expect(page).toContain('shallow: true');
-		expect(page).toContain('url.href !== window.location.href');
 		expect(page).toContain('background: var(--background);\n\t}\n\t.docs-sidebar');
 		expect(page).not.toContain('class="variant-nav"');
 	});
@@ -94,7 +94,6 @@ describe('Troubleshooting documentation layout', () => {
 	test('renders guide scope, description, and alternatives as documentation cards', () => {
 		expect(detail).toContain('class="document-scope"');
 		expect(detail).toContain('documentScopeLabel');
-		expect(detail).toContain("{guide.device_name || 'Global'}");
 		expect(detail).toContain('class="guide-description"');
 		expect(detail.indexOf('class="guide-description"')).toBeLessThan(
 			detail.indexOf('class="document-actions action-row"')

@@ -13,8 +13,8 @@ test('device workspace consumes the full canvas beneath the documentation header
 
 test('device workspace uses Home-first breadcrumbs without narrowing the two-pane workspace', () => {
 	expect(page.indexOf("label: 'Home'")).toBeLessThan(page.indexOf('label: deviceCrumbLabel'));
-	expect(page).toContain('grid-template-columns: 330px minmax(0, 1fr);');
-	expect(page).toContain('<aside class="function-rail">');
+	expect(page).toContain('grid-template-columns: var(--sidebar-width, 330px) 8px minmax(0, 1fr);');
+	expect(page).toContain('class="function-rail"');
 	expect(page).toContain('<FunctionWorkspace');
 });
 

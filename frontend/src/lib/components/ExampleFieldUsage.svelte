@@ -1,85 +1,79 @@
 <script lang="ts">
 	import Badge from '#lib/components/ui/badge.svelte';
 
-	let {
-		script,
-		parameters = [],
-		criteria = [],
-		loading = false,
-		unavailable = false
-	}: {
-		script: string;
-		parameters?: string[];
-		criteria?: string[];
-		loading?: boolean;
-		unavailable?: boolean;
-	} = $props();
+	let { script }: { script: string } = $props();
 
-	function assignmentKeys(segment: string): string[] {
-		const keys: string[] = [];
-		for (const part of segment.split(/[|&]/)) {
-			const separator = part.indexOf('=');
-			if (separator <= 0) continue;
-			const key = part.slice(0, separator).trim().toUpperCase();
-			if (key && !keys.includes(key)) keys.push(key);
+	function describeSegment(segment: string, named: boolean) {
+		const value = segment.trim();
+		if (!value || value.toUpperCase() === 'NULL') return { names: [], raw: '' };
+		if (!named) return { names: [], raw: value };
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- local parser accumulator is not reactive state
+		const names = new Set<string>();
+		for (const assignment of value.split('&')) {
+			const equals = assignment.indexOf('=');
+			const name = equals > 0 ? assignment.slice(0, equals).trim() : '';
+			if (name) names.add(name);
 		}
-		return keys;
-	}
-
-	function matchingFields(fields: string[], keys: string[]): string[] {
-		const matched: string[] = [];
-		return fields.filter((field) => {
-			const normalized = field.trim().toUpperCase();
-			if (!normalized || !keys.includes(normalized) || matched.includes(normalized)) return false;
-			matched.push(normalized);
-			return true;
-		});
+		return { names: [...names], raw: names.size ? '' : value };
 	}
 
 	const usage = $derived.by(() => {
-		if (loading || unavailable) return null;
 		const segments = script.split('|');
-		const canonical = segments.length >= 4;
-		const allKeys = assignmentKeys(script);
-		const parameterKeys = canonical ? assignmentKeys(segments[2] ?? '') : allKeys;
-		const criteriaKeys = canonical ? assignmentKeys(segments[3] ?? '') : allKeys;
-		const usedParameters = matchingFields(parameters, parameterKeys);
-		const usedCriteria = matchingFields(criteria, criteriaKeys);
-		const usedKeys = [...usedParameters, ...usedCriteria].map((field) => field.toUpperCase());
-
+		const [, , parameters = '', criteria = ''] = segments;
+		// Convention 1 stores raw, positional values in five segments.
+		const named = segments.length !== 5;
 		return {
-			parameters: usedParameters,
-			criteria: usedCriteria,
-			other: allKeys.filter((key) => !usedKeys.includes(key))
+			parameters: describeSegment(parameters, named),
+			criteria: describeSegment(criteria, named)
 		};
 	});
+	const empty = $derived(
+		!usage.parameters.names.length &&
+			!usage.parameters.raw &&
+			!usage.criteria.names.length &&
+			!usage.criteria.raw
+	);
 </script>
 
 <div class="example-usage" role="group" aria-label="Fields used in script">
-	{#if loading}
-		<span class="usage-state">Loading field usage...</span>
-	{:else if unavailable}
-		<span class="usage-state">Field usage unavailable</span>
-	{:else if usage}
-		{#if usage.parameters.length}
+	{#if empty}
+		<span class="usage-state">No parameters or criteria in this script.</span>
+	{:else}
+		{#if usage.parameters.names.length}
 			<div class="usage-group">
 				<span class="usage-label">Parameters</span>
-				{#each usage.parameters as field (field)}<Badge variant="outline">{field}</Badge>{/each}
+				{#each usage.parameters.names as field (field)}<Badge
+						variant="outline"
+						class="max-w-full [overflow-wrap:anywhere] whitespace-normal"
+					>
+						{field}
+					</Badge>{/each}
+			</div>
+		{:else if usage.parameters.raw}
+			<div class="usage-group">
+				<span class="usage-label">Raw parameters</span>
+				<Badge variant="outline" class="max-w-full [overflow-wrap:anywhere] whitespace-normal">
+					<code>{usage.parameters.raw}</code>
+				</Badge>
 			</div>
 		{/if}
-		{#if usage.criteria.length}
+		{#if usage.criteria.names.length}
 			<div class="usage-group">
 				<span class="usage-label">Criteria</span>
-				{#each usage.criteria as field (field)}<Badge variant="outline">{field}</Badge>{/each}
+				{#each usage.criteria.names as field (field)}<Badge
+						variant="outline"
+						class="max-w-full [overflow-wrap:anywhere] whitespace-normal"
+					>
+						{field}
+					</Badge>{/each}
 			</div>
-		{/if}
-		{#if usage.other.length}
+		{:else if usage.criteria.raw}
 			<div class="usage-group">
-				<span class="usage-label">Other script fields</span>
-				{#each usage.other as field (field)}<Badge variant="outline">{field}</Badge>{/each}
+				<span class="usage-label">Raw criteria</span>
+				<Badge variant="outline" class="max-w-full [overflow-wrap:anywhere] whitespace-normal">
+					<code>{usage.criteria.raw}</code>
+				</Badge>
 			</div>
-		{:else if !usage.parameters.length && !usage.criteria.length}
-			<span class="usage-state">No named fields detected</span>
 		{/if}
 	{/if}
 </div>
@@ -90,7 +84,7 @@
 		align-items: center;
 		flex-wrap: wrap;
 		gap: 6px 12px;
-		margin-top: 8px;
+		min-width: 0;
 		font-family: var(--default-font-family);
 		white-space: normal;
 	}
@@ -99,11 +93,18 @@
 		align-items: center;
 		flex-wrap: wrap;
 		gap: 4px;
+		min-width: 0;
 	}
 	.usage-label,
 	.usage-state {
 		color: var(--muted-foreground);
 		font-size: 11px;
 		font-weight: 600;
+	}
+	code {
+		font-family: var(--mono);
+		font-size: 10px;
+		overflow-wrap: anywhere;
+		white-space: normal;
 	}
 </style>

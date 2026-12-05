@@ -116,7 +116,7 @@
 	});
 
 	function kindLabel(kind: Kind) {
-		return kind === 'category' ? 'Category' : 'Project';
+		return kind === 'category' ? 'Category' : 'Station';
 	}
 
 	function rowsFor(kind: Kind): (CategoryRow | ProjectRow)[] {
@@ -284,7 +284,7 @@
 	{open}
 	{onOpenChange}
 	title="Manage Labels"
-	description="Add and edit the categories and projects used on troubleshooting guides."
+	description="Add and edit the categories and stations used on troubleshooting guides."
 	class="max-w-[880px]"
 >
 	<Tabs.Root bind:value={tab} activationMode="automatic">
@@ -296,7 +296,7 @@
 				Categories <span aria-hidden="true">({categoryRows.length})</span>
 			</Tabs.Trigger>
 			<Tabs.Trigger value="project">
-				Projects <span aria-hidden="true">({projectRows.length})</span>
+				Stations <span aria-hidden="true">({projectRows.length})</span>
 			</Tabs.Trigger>
 		</Tabs.List>
 
@@ -413,7 +413,7 @@
 						</section>
 					{:else}
 						<p class="text-muted-foreground p-3 text-sm">
-							No {kind === 'category' ? 'categories' : 'projects'} yet. Add a label to get started.
+							No {kind === 'category' ? 'categories' : 'stations'} yet. Add a label to get started.
 						</p>
 					{/each}
 				</div>
@@ -436,8 +436,8 @@
 		title={`Delete ${deleteTarget.row.label}?`}
 		description={deleteTarget.kind === 'category'
 			? `${deleteTarget.row.guide_count} guides use this category. Select a replacement before deleting it.`
-			: `${deleteTarget.row.guide_count} guides use this project. Deleting it removes their project assignment.`}
-		confirmLabel={`Delete ${deleteTarget.kind}`}
+			: `${deleteTarget.row.guide_count} guides use this station. Deleting it removes their station assignment.`}
+		confirmLabel={`Delete ${kindLabel(deleteTarget.kind).toLowerCase()}`}
 		onConfirm={confirmDelete}
 	>
 		{#if deleteTarget.kind === 'category'}<div class="mt-4 grid gap-1 text-sm">

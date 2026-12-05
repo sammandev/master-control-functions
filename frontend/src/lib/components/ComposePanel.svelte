@@ -3,7 +3,12 @@
 	import { toast } from 'svelte-sonner';
 	import { ApiError, formatApiError } from '#lib/client.ts';
 	import { copyText } from '#lib/clipboard.ts';
-	import { getComposeFields, composeScript, type ComposeFields } from '#lib/compose.ts';
+	import {
+		getComposeFields,
+		composeScript,
+		type ComposeFields,
+		type ComposeField
+	} from '#lib/compose.ts';
 	import { createFunctionExample } from '#lib/function-examples.ts';
 	import {
 		createSequence,
@@ -31,6 +36,7 @@
 		onFail = $state('FAIL');
 	let script = $state(''),
 		fieldErrors = $state<Record<string, string>>({}),
+		composeError = $state(''),
 		meaning = $state(''),
 		saving = $state(false),
 		composing = $state(false);
@@ -38,6 +44,30 @@
 	let composeToken = 0;
 	const parameterSnapshot = $derived(JSON.stringify(parameters));
 	const criterionSnapshot = $derived(JSON.stringify(criteria));
+	const quotedScript = $derived(script ? `"${script}"` : '');
+	const previewErrors = $derived(
+		Object.entries(fieldErrors).map(([key, message]) => ({
+			key,
+			label: previewFieldLabel(key),
+			message
+		}))
+	);
+	// Imported multiline defaults document alternative values for a single-line
+	// input; the first line is the composer default.
+	function initialValue(field: ComposeField): string {
+		return field.default_value
+			.trim()
+			.split(/\r\n|\r|\n/, 1)[0]
+			.trim();
+	}
+	function previewFieldLabel(key: string): string {
+		if (key.startsWith('criteria.')) return `Criteria · ${key.slice('criteria.'.length)}`;
+		return (
+			({ timeout_ms: 'Timeout (ms)', flow: 'Flow', on_fail: 'On fail' } as Record<string, string>)[
+				key
+			] ?? key
+		);
+	}
 	async function load() {
 		loading = true;
 		error = '';
@@ -45,12 +75,13 @@
 		clearTimeout(timer);
 		script = '';
 		fieldErrors = {};
+		composeError = '';
 		meaning = '';
 		composing = false;
 		try {
 			meta = await getComposeFields(fnId);
-			parameters = Object.fromEntries(meta.parameters.map((f) => [f.name, f.default_value]));
-			criteria = Object.fromEntries(meta.criteria.map((f) => [f.name, f.default_value]));
+			parameters = Object.fromEntries(meta.parameters.map((f) => [f.name, initialValue(f)]));
+			criteria = Object.fromEntries(meta.criteria.map((f) => [f.name, initialValue(f)]));
 			seqDevice = meta.function.interface;
 			void loadSequences();
 		} catch (e) {
@@ -75,11 +106,13 @@
 				if (token !== composeToken) return;
 				script = r.script;
 				fieldErrors = {};
+				composeError = '';
 			})
 			.catch((e) => {
 				if (token !== composeToken) return;
 				script = '';
-				fieldErrors = e instanceof ApiError ? e.fields : { form: formatApiError(e) };
+				fieldErrors = e instanceof ApiError ? e.fields : {};
+				composeError = Object.keys(fieldErrors).length ? '' : formatApiError(e);
 			})
 			.finally(() => {
 				if (token === composeToken) composing = false;
@@ -95,6 +128,7 @@
 		composeToken++;
 		script = '';
 		fieldErrors = {};
+		composeError = '';
 		composing = true;
 		clearTimeout(timer);
 		timer = setTimeout(compose, 160);
@@ -104,7 +138,8 @@
 		return fieldErrors[(criterion ? 'criteria.' : '') + name];
 	}
 	async function copy() {
-		await copyText(script);
+		if (!quotedScript) return;
+		await copyText(quotedScript);
 		toast.success('Script copied');
 	}
 
@@ -225,7 +260,7 @@
 							</small>
 						</span><Input
 							bind:value={parameters[field.name]}
-							placeholder={field.default_value || field.type}
+							placeholder={initialValue(field) || field.type}
 						/>{#if message(field.name)}<small class="err">{message(field.name)}</small>{/if}
 					</label>{:else}<p class="none">No parameters defined.</p>{/each}
 			</div>
@@ -240,7 +275,7 @@
 							</small>
 						</span><Input
 							bind:value={criteria[field.name]}
-							placeholder={field.default_value || field.type}
+							placeholder={initialValue(field) || field.type}
 						/>{#if message(field.name, true)}<small class="err">
 								{message(field.name, true)}
 							</small>{/if}
@@ -263,14 +298,26 @@
 					</small>{/if}
 			</label>
 		</div>
-		<div class="output-panel">
-			<div><strong>Script</strong><span>{composing ? 'Composing…' : 'Live preview'}</span></div>
-			<code>{script || 'Resolve field errors to emit a script.'}</code>
-			<div class="output-actions">
-				<Button variant="outline" size="sm" disabled={!script} onclick={copy}>
-					<ClipboardCopy size={14} /> Copy
-				</Button>
+		<div class="output-panel" role="region" aria-label="Script preview">
+			<div class="output-heading">
+				<strong>Script</strong>{#if quotedScript}<Button variant="outline" size="sm" onclick={copy}>
+						<ClipboardCopy size={14} /> Copy
+					</Button>{/if}
 			</div>
+			{#if script}<code>{quotedScript}</code>{:else if composeError}<p
+					class="preview-error"
+					role="alert"
+				>
+					{composeError}
+				</p>{:else if previewErrors.length}<div class="preview-error" role="alert">
+					<p>Fix these fields to generate a script:</p>
+					<ul>
+						{#each previewErrors as issue (issue.key)}<li>
+								<strong>{issue.label}:</strong>
+								{issue.message}
+							</li>{/each}
+					</ul>
+				</div>{:else}<p class="preview-status">Generating script preview...</p>{/if}
 		</div>
 		<section class="sequence-box">
 			<div class="sequence-head">
@@ -421,24 +468,44 @@
 			var(--card)
 		);
 	}
-	.output-panel > div:first-child {
+	.output-heading {
 		display: flex;
+		align-items: center;
 		justify-content: space-between;
+		gap: 8px;
 		color: var(--muted-foreground);
-		font-size: 11px;
+		font-size: 15px;
 	}
 	.output-panel strong {
 		color: var(--foreground);
+	}
+	.preview-error {
+		margin: 0;
+		color: var(--destructive);
+		font-size: 14px;
+		line-height: 1.5;
+	}
+	.preview-error p {
+		margin: 0;
+	}
+	.preview-error ul {
+		display: grid;
+		gap: 3px;
+		margin: 5px 0 0;
+		padding-left: 18px;
+	}
+	.preview-status {
+		margin: 0;
+		color: var(--muted-foreground);
+		font-size: 14px;
+		line-height: 1.5;
 	}
 	code {
 		overflow: auto;
 		white-space: nowrap;
 		color: var(--primary);
-		font-size: 12px;
-	}
-	.output-actions {
-		display: flex;
-		justify-content: end;
+		font-size: 15px;
+		line-height: 1.55;
 	}
 	.sequence-box {
 		display: grid;

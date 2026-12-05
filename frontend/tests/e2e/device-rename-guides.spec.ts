@@ -31,7 +31,6 @@ test('renaming a Device keeps its Troubleshooting guide under the new filter', a
 
 	async function filterByDevice(name: string) {
 		await page.goto('/troubleshooting');
-		await page.getByRole('button', { name: 'Guide filters' }).click();
 		await page.getByRole('button', { name: 'Device / Interface: All Devices' }).click();
 		await page.getByRole('combobox', { name: 'Search devices' }).fill(name);
 		const filtered = page.waitForResponse((response) => {
@@ -41,7 +40,11 @@ test('renaming a Device keeps its Troubleshooting guide under the new filter', a
 		await page.getByRole('option', { name, exact: true }).click();
 		expect((await filtered).status()).toBe(200);
 		await expect(page.getByRole('button', { name: `Device / Interface: ${name}` })).toBeVisible();
-		await expect(page.getByText('Loading troubleshooting guides…')).toBeHidden();
+		await page
+			.locator('.library-grid')
+			.getByRole('button', { name: /Unassigned function/ })
+			.click();
+		await page.getByRole('button', { name: new RegExp(guide.title) }).click();
 	}
 
 	try {

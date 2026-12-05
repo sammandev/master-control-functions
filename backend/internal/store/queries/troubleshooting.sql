@@ -1,11 +1,11 @@
 -- name: InsertTroubleshootingGuide :one
-INSERT INTO troubleshooting_guides (title, description, category, device_name, function_name, symptom, root_cause, final_solution, test_log_normal, test_log_debug, notes, created_at, updated_at)
-VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+INSERT INTO troubleshooting_guides (title, description, category, device_name, function_name, symptom, root_cause, final_solution, test_log_normal, test_log_debug, notes, created_at, updated_at, scope_tags)
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
 RETURNING *;
 
 -- name: UpdateTroubleshootingGuideMeta :exec
 UPDATE troubleshooting_guides SET title=$1, description=$2, category=$3, device_name=$4, function_name=$5,
-symptom=$6, root_cause=$7, final_solution=$8, test_log_normal=$9, test_log_debug=$10, notes=$11, updated_at=$12 WHERE id=$13;
+symptom=$6, root_cause=$7, final_solution=$8, test_log_normal=$9, test_log_debug=$10, notes=$11, updated_at=$12, scope_tags=$14 WHERE id=$13;
 
 -- name: DeleteTroubleshootingGuide :execrows
 DELETE FROM troubleshooting_guides WHERE id=$1;
@@ -14,7 +14,13 @@ DELETE FROM troubleshooting_guides WHERE id=$1;
 SELECT * FROM troubleshooting_guides WHERE id=$1;
 
 -- name: ListTroubleshootingDeviceNames :many
-SELECT DISTINCT device_name FROM troubleshooting_guides WHERE device_name <> '' ORDER BY device_name;
+SELECT device_name FROM troubleshooting_guides WHERE device_name <> ''
+UNION
+SELECT tags.value AS device_name
+FROM troubleshooting_guides g
+CROSS JOIN LATERAL jsonb_array_elements_text(g.scope_tags->'device_names') AS tags(value)
+WHERE tags.value <> ''
+ORDER BY device_name;
 
 -- name: CountTroubleshootingGuides :one
 SELECT count(*) FROM troubleshooting_guides g
@@ -23,9 +29,10 @@ WHERE (sqlc.narg('search')::text IS NULL
  OR lower(g.symptom) LIKE lower(sqlc.narg('search')::text)
  OR lower(g.root_cause) LIKE lower(sqlc.narg('search')::text)
  OR lower(g.final_solution) LIKE lower(sqlc.narg('search')::text)
- OR lower(g.function_name) LIKE lower(sqlc.narg('search')::text))
-AND (sqlc.narg('category')::text IS NULL OR g.category=sqlc.narg('category')::text)
-AND (sqlc.narg('device_name')::text IS NULL OR g.device_name=sqlc.narg('device_name')::text);
+ OR lower(g.function_name) LIKE lower(sqlc.narg('search')::text)
+ OR EXISTS (SELECT 1 FROM jsonb_array_elements_text(g.scope_tags->'function_names') AS tags(value) WHERE lower(tags.value) LIKE lower(sqlc.narg('search')::text)))
+AND (sqlc.narg('category')::text IS NULL OR g.category=sqlc.narg('category')::text OR (g.scope_tags->'category_keys') ? sqlc.narg('category')::text)
+AND (sqlc.narg('device_name')::text IS NULL OR g.device_name=sqlc.narg('device_name')::text OR (g.scope_tags->'device_names') ? sqlc.narg('device_name')::text);
 
 -- name: ListTroubleshootingGuides :many
 WITH guide_counts AS (
@@ -44,9 +51,10 @@ WHERE (sqlc.narg('search')::text IS NULL
  OR lower(g.symptom) LIKE lower(sqlc.narg('search')::text)
  OR lower(g.root_cause) LIKE lower(sqlc.narg('search')::text)
  OR lower(g.final_solution) LIKE lower(sqlc.narg('search')::text)
- OR lower(g.function_name) LIKE lower(sqlc.narg('search')::text))
-AND (sqlc.narg('category')::text IS NULL OR g.category=sqlc.narg('category')::text)
-AND (sqlc.narg('device_name')::text IS NULL OR g.device_name=sqlc.narg('device_name')::text)
+ OR lower(g.function_name) LIKE lower(sqlc.narg('search')::text)
+ OR EXISTS (SELECT 1 FROM jsonb_array_elements_text(g.scope_tags->'function_names') AS tags(value) WHERE lower(tags.value) LIKE lower(sqlc.narg('search')::text)))
+AND (sqlc.narg('category')::text IS NULL OR g.category=sqlc.narg('category')::text OR (g.scope_tags->'category_keys') ? sqlc.narg('category')::text)
+AND (sqlc.narg('device_name')::text IS NULL OR g.device_name=sqlc.narg('device_name')::text OR (g.scope_tags->'device_names') ? sqlc.narg('device_name')::text)
 ORDER BY c.sort_order, lower(g.title), g.id
 LIMIT sqlc.arg('limit')::bigint OFFSET sqlc.arg('offset')::bigint;
 
@@ -59,9 +67,10 @@ WHERE (sqlc.narg('search')::text IS NULL
  OR lower(g.symptom) LIKE lower(sqlc.narg('search')::text)
  OR lower(g.root_cause) LIKE lower(sqlc.narg('search')::text)
  OR lower(g.final_solution) LIKE lower(sqlc.narg('search')::text)
- OR lower(g.function_name) LIKE lower(sqlc.narg('search')::text))
-AND (sqlc.narg('category')::text IS NULL OR g.category=sqlc.narg('category')::text)
-AND (sqlc.narg('device_name')::text IS NULL OR g.device_name=sqlc.narg('device_name')::text)
+ OR lower(g.function_name) LIKE lower(sqlc.narg('search')::text)
+ OR EXISTS (SELECT 1 FROM jsonb_array_elements_text(g.scope_tags->'function_names') AS tags(value) WHERE lower(tags.value) LIKE lower(sqlc.narg('search')::text)))
+AND (sqlc.narg('category')::text IS NULL OR g.category=sqlc.narg('category')::text OR (g.scope_tags->'category_keys') ? sqlc.narg('category')::text)
+AND (sqlc.narg('device_name')::text IS NULL OR g.device_name=sqlc.narg('device_name')::text OR (g.scope_tags->'device_names') ? sqlc.narg('device_name')::text)
 ORDER BY c.sort_order, lower(g.title), g.id;
 
 -- name: GetTroubleshootingRelatedGuides :many
@@ -89,9 +98,10 @@ WHERE (sqlc.narg('search')::text IS NULL
  OR lower(g.symptom) LIKE lower(sqlc.narg('search')::text)
  OR lower(g.root_cause) LIKE lower(sqlc.narg('search')::text)
  OR lower(g.final_solution) LIKE lower(sqlc.narg('search')::text)
- OR lower(g.function_name) LIKE lower(sqlc.narg('search')::text))
-AND (sqlc.narg('category')::text IS NULL OR g.category=sqlc.narg('category')::text)
-AND (sqlc.narg('device_name')::text IS NULL OR g.device_name=sqlc.narg('device_name')::text)
+ OR lower(g.function_name) LIKE lower(sqlc.narg('search')::text)
+ OR EXISTS (SELECT 1 FROM jsonb_array_elements_text(g.scope_tags->'function_names') AS tags(value) WHERE lower(tags.value) LIKE lower(sqlc.narg('search')::text)))
+AND (sqlc.narg('category')::text IS NULL OR g.category=sqlc.narg('category')::text OR (g.scope_tags->'category_keys') ? sqlc.narg('category')::text)
+AND (sqlc.narg('device_name')::text IS NULL OR g.device_name=sqlc.narg('device_name')::text OR (g.scope_tags->'device_names') ? sqlc.narg('device_name')::text)
 GROUP BY g.device_name,g.function_name,g.category
 ) matched;
 
@@ -103,9 +113,10 @@ WHERE (sqlc.narg('search')::text IS NULL
  OR lower(g.symptom) LIKE lower(sqlc.narg('search')::text)
  OR lower(g.root_cause) LIKE lower(sqlc.narg('search')::text)
  OR lower(g.final_solution) LIKE lower(sqlc.narg('search')::text)
- OR lower(g.function_name) LIKE lower(sqlc.narg('search')::text))
-AND (sqlc.narg('category')::text IS NULL OR g.category=sqlc.narg('category')::text)
-AND (sqlc.narg('device_name')::text IS NULL OR g.device_name=sqlc.narg('device_name')::text)
+ OR lower(g.function_name) LIKE lower(sqlc.narg('search')::text)
+ OR EXISTS (SELECT 1 FROM jsonb_array_elements_text(g.scope_tags->'function_names') AS tags(value) WHERE lower(tags.value) LIKE lower(sqlc.narg('search')::text)))
+AND (sqlc.narg('category')::text IS NULL OR g.category=sqlc.narg('category')::text OR (g.scope_tags->'category_keys') ? sqlc.narg('category')::text)
+AND (sqlc.narg('device_name')::text IS NULL OR g.device_name=sqlc.narg('device_name')::text OR (g.scope_tags->'device_names') ? sqlc.narg('device_name')::text)
 )
 SELECT g.device_name,g.function_name,g.category,count(*) AS guide_count,
 COALESCE((SELECT json_agg(p.project_key ORDER BY p.project_key)::text FROM (
@@ -146,7 +157,8 @@ WHERE (sqlc.narg('search')::text IS NULL
  OR lower(g.symptom) LIKE lower(sqlc.narg('search')::text)
  OR lower(g.root_cause) LIKE lower(sqlc.narg('search')::text)
  OR lower(g.final_solution) LIKE lower(sqlc.narg('search')::text)
- OR lower(g.function_name) LIKE lower(sqlc.narg('search')::text))
-AND (sqlc.narg('category')::text IS NULL OR g.category=sqlc.narg('category')::text)
-AND (sqlc.narg('device_name')::text IS NULL OR g.device_name=sqlc.narg('device_name')::text)
+ OR lower(g.function_name) LIKE lower(sqlc.narg('search')::text)
+ OR EXISTS (SELECT 1 FROM jsonb_array_elements_text(g.scope_tags->'function_names') AS tags(value) WHERE lower(tags.value) LIKE lower(sqlc.narg('search')::text)))
+AND (sqlc.narg('category')::text IS NULL OR g.category=sqlc.narg('category')::text OR (g.scope_tags->'category_keys') ? sqlc.narg('category')::text)
+AND (sqlc.narg('device_name')::text IS NULL OR g.device_name=sqlc.narg('device_name')::text OR (g.scope_tags->'device_names') ? sqlc.narg('device_name')::text)
 ORDER BY s.guide_id,s.position,s.id;

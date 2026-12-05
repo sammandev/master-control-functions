@@ -70,7 +70,7 @@ test('opens a Device workspace whose name contains a percent sign', async ({ pag
 	await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
 });
 
-test('function workspace exposes owned parameters, criteria, examples, compose and MCP tabs', async ({
+test('function workspace exposes Reference, compose and MCP readiness tabs', async ({
 	page,
 	request
 }) => {
@@ -79,15 +79,17 @@ test('function workspace exposes owned parameters, criteria, examples, compose a
 	await expect(
 		page.getByRole('heading', { name: 'TX_MULTI_VERIFICATION', exact: true })
 	).toBeVisible();
-	for (const tab of ['Parameters', 'Criteria', 'Examples', 'Compose', 'MCP readiness']) {
-		await expect(page.getByRole('button', { name: tab, exact: true })).toBeVisible();
+	for (const tab of ['Reference', 'Compose', 'MCP readiness']) {
+		await expect(page.getByRole('tab', { name: tab, exact: true })).toBeVisible();
 	}
-	await page.getByRole('button', { name: 'Examples', exact: true }).click();
-	await expect(page.getByRole('heading', { name: 'Examples', exact: true })).toBeVisible();
-	await page.getByRole('button', { name: 'Compose', exact: true }).click();
+	const reference = page.getByRole('tabpanel', { name: 'Reference' });
+	for (const section of ['Parameters', 'Criteria', 'Examples']) {
+		await expect(reference.getByRole('heading', { name: section, exact: true })).toBeVisible();
+	}
+	await page.getByRole('tab', { name: 'Compose', exact: true }).click();
 	await expect(page.getByRole('heading', { name: 'Compose', exact: true })).toBeVisible();
-	await expect(page.getByText('Live preview')).toBeVisible();
-	await page.getByRole('button', { name: 'MCP readiness', exact: true }).click();
+	await expect(page.getByRole('region', { name: 'Script preview' })).toBeVisible();
+	await page.getByRole('tab', { name: 'MCP readiness', exact: true }).click();
 	await expect(page.getByText(/MCP|readiness/i).first()).toBeVisible();
 });
 

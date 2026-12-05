@@ -42,7 +42,7 @@ DELETE FROM devices WHERE name = $1;
 -- Content that carries a device name: Function interfaces and
 -- Troubleshooting guide scopes. Owned rows follow their Function.
 SELECT (SELECT COUNT(*) FROM functions f WHERE f.interface = sqlc.arg(device))
-     + (SELECT COUNT(*) FROM troubleshooting_guides g WHERE g.device_name = sqlc.arg(device));
+     + (SELECT COUNT(*) FROM troubleshooting_guides g WHERE g.device_name = sqlc.arg(device)::text OR (g.scope_tags->'device_names') ? sqlc.arg(device)::text);
 
 -- name: RegisterImportedDeviceScopes :execrows
 -- Auto-populate the registry from imported content (ADR-0013): every
@@ -54,6 +54,10 @@ SELECT v.device_name, $1, $1
 FROM (
     SELECT interface AS device_name FROM functions
     UNION SELECT device_name FROM troubleshooting_guides
+    UNION
+    SELECT tags.value AS device_name
+    FROM troubleshooting_guides g
+    CROSS JOIN LATERAL jsonb_array_elements_text(g.scope_tags->'device_names') AS tags(value)
 ) v
 WHERE v.device_name <> ''
 ON CONFLICT (name) DO NOTHING;

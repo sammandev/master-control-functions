@@ -12,7 +12,7 @@ import (
 const countTroubleshootingCategoryGuides = `-- name: CountTroubleshootingCategoryGuides :one
 SELECT COUNT(*)::BIGINT
 FROM troubleshooting_guides
-WHERE category = $1
+WHERE category = $1 OR (scope_tags->'category_keys') ? $1
 `
 
 func (q *Queries) CountTroubleshootingCategoryGuides(ctx context.Context, category string) (int64, error) {
@@ -185,7 +185,13 @@ func (q *Queries) ListTroubleshootingCategories(ctx context.Context) ([]Troubles
 
 const listTroubleshootingCategoryGuideCounts = `-- name: ListTroubleshootingCategoryGuideCounts :many
 SELECT category AS key, COUNT(*)::BIGINT AS guide_count
-FROM troubleshooting_guides
+FROM (
+    SELECT id, category FROM troubleshooting_guides
+    UNION
+    SELECT g.id, tags.value AS category
+    FROM troubleshooting_guides g
+    CROSS JOIN LATERAL jsonb_array_elements_text(g.scope_tags->'category_keys') AS tags(value)
+) assignments
 GROUP BY category
 `
 
@@ -286,20 +292,31 @@ func (q *Queries) ListTroubleshootingProjects(ctx context.Context) ([]Troublesho
 }
 
 const reassignTroubleshootingGuideCategories = `-- name: ReassignTroubleshootingGuideCategories :execrows
-UPDATE troubleshooting_guides
-SET category = $1,
-    updated_at = $2
-WHERE category = $3
+UPDATE troubleshooting_guides g
+SET category = CASE WHEN g.category = $1::text THEN $2::text ELSE g.category END,
+    scope_tags = CASE WHEN (g.scope_tags->'category_keys') ? $1::text
+      THEN jsonb_set(g.scope_tags, '{category_keys}', (
+          SELECT jsonb_agg(replacement ORDER BY first_position)
+          FROM (
+              SELECT CASE WHEN tags.value = $1::text THEN $2::text ELSE tags.value END AS replacement,
+                     min(tags.position) AS first_position
+              FROM jsonb_array_elements_text(g.scope_tags->'category_keys') WITH ORDINALITY AS tags(value, position)
+              GROUP BY 1
+          ) replacements
+      ))
+      ELSE g.scope_tags END,
+    updated_at = $3
+WHERE g.category = $1::text OR (g.scope_tags->'category_keys') ? $1::text
 `
 
 type ReassignTroubleshootingGuideCategoriesParams struct {
+	OldKey    string
 	NewKey    string
 	UpdatedAt string
-	OldKey    string
 }
 
 func (q *Queries) ReassignTroubleshootingGuideCategories(ctx context.Context, arg ReassignTroubleshootingGuideCategoriesParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, reassignTroubleshootingGuideCategories, arg.NewKey, arg.UpdatedAt, arg.OldKey)
+	result, err := q.db.ExecContext(ctx, reassignTroubleshootingGuideCategories, arg.OldKey, arg.NewKey, arg.UpdatedAt)
 	if err != nil {
 		return 0, err
 	}

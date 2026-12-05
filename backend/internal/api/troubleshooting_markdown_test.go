@@ -7,14 +7,17 @@ import (
 
 func TestTroubleshootingGuideMarkdown(t *testing.T) {
 	guide := troubleshootingGuideResponse{
-		ID:            7,
-		Title:         "RX timeout",
-		Description:   "Diagnose receive verification timeouts.",
-		Category:      "connection",
-		ProjectKeys:   []string{"alpha", "critical"},
-		DeviceName:    "WIFI_TEST",
-		FunctionName:  "RX_VERIFY_PER",
+		ID:             7,
+		Title:          "RX timeout",
+		Description:    "Diagnose receive verification timeouts.",
+		Category:       "connection",
+		ProjectKeys:    []string{"alpha", "critical"},
+		DeviceName:     "WIFI_TEST",
+		FunctionName:   "RX_VERIFY_PER",
 		FunctionSource: "DLL",
+		ScopeTags: &troubleshootingScopeTags{
+			DeviceNames: []string{"WIFI_TEST", "BT_TEST"}, FunctionNames: []string{"RX_VERIFY_PER", "CHECK_RSSI"}, CategoryKeys: []string{"connection", "measurement"},
+		},
 		Symptom:       "**Power loss** causes retries\n\n- Check cable",
 		RootCause:     "Prompt mismatch.",
 		FinalSolution: "Aligned the prompt setting with the firmware shell prompt.",
@@ -36,12 +39,13 @@ func TestTroubleshootingGuideMarkdown(t *testing.T) {
 		"Diagnose receive verification timeouts.",
 		"- **Category:** connection",
 		"- **Device/Function:** DLLWIFI_TEST|RX_VERIFY_PER",
-		"- **Projects:** alpha, critical",
+		"- **Stations:** alpha, critical",
+		"- **Device / Interface Scope:** WIFI_TEST, BT_TEST",
+		"- **Related Function Names:** RX_VERIFY_PER, CHECK_RSSI",
+		"- **Testing Stages / Categories:** connection, measurement",
 		"## Observed Symptom",
 		"**Power loss** causes retries\n\n- Check cable",
 		"## Possible Causes / Hypothesis",
-		"## Final Solution",
-		"Aligned the prompt setting with the firmware shell prompt.",
 		"## Test Log Indication",
 		"normal line",
 		"## Notes",
@@ -59,10 +63,12 @@ func TestTroubleshootingGuideMarkdown(t *testing.T) {
 	}
 	observed := strings.Index(got, "## Observed Symptom")
 	rootCause := strings.Index(got, "## Possible Causes / Hypothesis")
-	finalSolution := strings.Index(got, "## Final Solution")
+	if strings.Contains(got, "## Final Solution") || strings.Contains(got, guide.FinalSolution) {
+		t.Fatalf("markdown includes legacy final solution:\n%s", got)
+	}
 	testLog := strings.Index(got, "## Test Log Indication")
 	resolution := strings.Index(got, "## Step-by-Step Resolution")
-	if !(observed < rootCause && rootCause < finalSolution && finalSolution < testLog && testLog < resolution) {
+	if !(observed < rootCause && rootCause < testLog && testLog < resolution) {
 		t.Fatalf("sections out of order:\n%s", got)
 	}
 }
@@ -96,9 +102,6 @@ func TestTroubleshootingGuideMarkdownFallbacksAndOptionalSections(t *testing.T) 
 	}
 	if !strings.Contains(got, "No root cause recorded yet.") {
 		t.Fatalf("missing root-cause fallback:\n%s", got)
-	}
-	if !strings.Contains(got, "## Final Solution\n\nNo final solution recorded yet.") {
-		t.Fatalf("missing final-solution fallback:\n%s", got)
 	}
 }
 

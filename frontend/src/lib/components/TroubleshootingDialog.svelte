@@ -8,7 +8,6 @@
 		moveDraftStep,
 		updateTroubleshootingGuide,
 		validateTroubleshootingDraftSteps,
-		type TroubleshootingCategory,
 		type TroubleshootingGuideDetail,
 		type TroubleshootingGuideInput,
 		type TroubleshootingDraftStep
@@ -20,7 +19,12 @@
 		type TroubleshootingProject
 	} from '#lib/troubleshooting-registry.ts';
 	import { createDevice, listDevices, type DeviceSummary } from '#lib/devices.ts';
-	import { createFunction, listFunctions } from '#lib/api.ts';
+	import {
+		createFunction,
+		listFunctionOptions,
+		listFunctions,
+		type FunctionOption
+	} from '#lib/api.ts';
 	import {
 		parseRow,
 		resolveDeviceToken,
@@ -33,16 +37,13 @@
 		getTroubleshootingImportDraft,
 		troubleshootingTransferFileTypes
 	} from '#lib/troubleshooting-transfer.ts';
-	import DevicePicker from '#lib/components/DevicePicker.svelte';
-	import FunctionNamePicker from '#lib/components/FunctionNamePicker.svelte';
 	import Badge from '#lib/components/ui/badge.svelte';
 	import Button from '#lib/components/ui/button.svelte';
 	import Dialog from '#lib/components/ui/dialog.svelte';
 	import Input from '#lib/components/ui/input.svelte';
 	import Textarea from '#lib/components/ui/textarea.svelte';
 	import StructuredTextEditor from '#lib/components/StructuredTextEditor.svelte';
-	import TroubleshootingRegistryPicker from '#lib/components/TroubleshootingRegistryPicker.svelte';
-	import TroubleshootingProjectPicker from '#lib/components/TroubleshootingProjectPicker.svelte';
+	import TroubleshootingMultiPicker from '#lib/components/TroubleshootingMultiPicker.svelte';
 
 	export type TroubleshootingDialogMode = 'create' | 'edit' | 'alternate';
 
@@ -97,15 +98,27 @@
 
 	let title = $state(untrack(() => (prefillDraft ? (initialGuide?.title ?? '') : '')));
 	let description = $state(untrack(() => (prefillDraft ? (initialGuide?.description ?? '') : '')));
-	let category = $state<TroubleshootingCategory>(
-		untrack(() => initialGuide?.category ?? 'connection')
+	let categoryKeys = $state(
+		untrack(() => [
+			...(initialGuide?.scope_tags?.category_keys ?? [initialGuide?.category || 'connection'])
+		])
 	);
 	let projectKeys = $state<string[]>(untrack(() => [...(initialGuide?.project_keys ?? [])]));
-	let deviceName = $state(untrack(() => initialGuide?.device_name ?? ''));
-	let functionName = $state(untrack(() => initialGuide?.function_name ?? ''));
+	let deviceNames = $state(
+		untrack(() => [
+			...(initialGuide?.scope_tags?.device_names ??
+				(initialGuide ? [initialGuide.device_name] : []))
+		])
+	);
+	let functionNames = $state(
+		untrack(() => [
+			...(initialGuide?.scope_tags?.function_names ??
+				(initialGuide?.function_name ? [initialGuide.function_name] : []))
+		])
+	);
 	let symptom = $state(untrack(() => (prefillDraft ? (initialGuide?.symptom ?? '') : '')));
 	let rootCause = $state(untrack(() => (prefillDraft ? (initialGuide?.root_cause ?? '') : '')));
-	let finalSolution = $state(
+	let legacyFinalSolution = $state(
 		untrack(() => (prefillDraft ? (initialGuide?.final_solution ?? '') : ''))
 	);
 	let testLogNormal = $state(
@@ -165,7 +178,14 @@
 	let catalogRequested = false;
 	let createdDevices = $state<DeviceInfo[]>([]);
 	const validationDevices = $derived.by(() => {
-		const merged = [...(catalogDevicesLoaded ? catalogDevices : toDeviceInfo(deviceSummaries))];
+		const merged = [...toDeviceInfo(deviceSummaries)];
+		if (catalogDevicesLoaded) {
+			for (const device of catalogDevices) {
+				const index = merged.findIndex((entry) => entry.name === device.name);
+				if (index >= 0) merged[index] = device;
+				else merged.push(device);
+			}
+		}
 		for (const created of createdDevices) {
 			const index = merged.findIndex(
 				(device) => device.name.toLowerCase() === created.name.toLowerCase()
@@ -280,14 +300,14 @@
 
 	function validateClient(
 		normalizedSymptom: string,
-		normalizedFinalSolution: string,
 		normalizedSteps: TroubleshootingDraftStep[]
 	): Record<string, string> {
 		const errs: Record<string, string> = {};
 		if (!title.trim()) errs.title = 'Title is required';
 		if (!description.trim()) errs.description = 'Problem description is required';
 		if (!normalizedSymptom) errs.symptom = 'Observed symptom is required';
-		if (!normalizedFinalSolution) errs.final_solution = 'Final solution is required';
+		if (!deviceNames.length) errs.device_name = 'Select at least one device or Global.';
+		if (!functionNames.length) errs.function_name = 'Select at least one related function.';
 		if (normalizedSteps.length === 0) errs.steps = 'At least one resolution step is required';
 		Object.assign(errs, validateTroubleshootingDraftSteps(normalizedSteps));
 		return errs;
@@ -306,26 +326,71 @@
 		if (index >= 0) createdDevices[index] = info;
 		else createdDevices = [...createdDevices, info];
 		await onDevicesChanged?.();
+		return { key: info.name, label: info.name };
 	}
 
+	const deviceOptions = $derived([
+		{ key: '', label: 'Global (All Devices)' },
+		...validationDevices
+			.filter((device) => device.name)
+			.map((device) => ({ key: device.name, label: device.name }))
+	]);
+	const primaryDevice = $derived(deviceNames[0] ?? '');
 	const deviceSource = $derived(
-		deviceSummaries.find((item) => item.device_name === deviceName)?.source ??
-			deviceSummaries.find((item) => item.device_name === deviceName)?.sources?.[0] ??
-			'DLL'
+		validationDevices.find((item) => item.name === primaryDevice)?.source === 'BUILT-IN'
+			? 'BUILT-IN'
+			: 'DLL'
+	);
+	let catalogFunctions = $state<FunctionOption[]>([]);
+	let functionsLoading = $state(false);
+	let functionsLoaded = $state(false);
+	const relatedFunctionOptions = $derived(
+		[
+			...new Set(
+				catalogFunctions
+					.filter(
+						(item) =>
+							item.name && (deviceNames.includes('') || deviceNames.includes(item.interface))
+					)
+					.map((item) => item.name)
+			)
+		]
+			.sort((a, b) => a.localeCompare(b))
+			.map((name) => ({ key: name, label: name }))
 	);
 
-	async function createFunctionForDevice(name: string, source: 'DLL' | 'BUILT-IN') {
-		await createFunction({ source, interface: deviceName, name });
-		const catalogued = functionsByDevice.get(deviceName);
-		if (catalogued && !catalogued.some((item) => item.toLowerCase() === name.toLowerCase())) {
-			functionsByDevice.set(deviceName, [...catalogued, name]);
+	async function loadRelatedFunctions() {
+		if (functionsLoaded || functionsLoading) return;
+		functionsLoading = true;
+		try {
+			catalogFunctions = (await listFunctionOptions(new AbortController().signal)).items ?? [];
+			functionsLoaded = true;
+		} catch (error) {
+			generalError = formatApiError(error);
+		} finally {
+			functionsLoading = false;
 		}
+	}
+
+	function selectDevice(values: string[], key: string) {
+		if (values.includes(key)) return values.filter((value) => value !== key);
+		return key === '' ? [''] : [...values.filter(Boolean), key];
+	}
+
+	async function createFunctionForDevice(name: string, source: 'DLL' | 'BUILT-IN') {
+		const device = primaryDevice;
+		const created = await createFunction({ source, interface: device, name });
+		catalogFunctions = [...catalogFunctions, created];
+		const catalogued = functionsByDevice.get(device);
+		if (catalogued && !catalogued.some((item) => item.toLowerCase() === name.toLowerCase())) {
+			functionsByDevice.set(device, [...catalogued, name]);
+		}
+		return { key: created.name, label: created.name };
 	}
 
 	async function createCategory(label: string) {
 		const created = await createTroubleshootingCategory({ label });
 		await onRegistryChanged();
-		category = created.key;
 		return created;
 	}
 
@@ -347,13 +412,15 @@
 			const draft = await getTroubleshootingImportDraft(file);
 			title = draft.title;
 			description = draft.description;
-			category = draft.category;
+			categoryKeys = [...(draft.scope_tags?.category_keys ?? [draft.category || 'connection'])];
 			projectKeys = [...draft.project_keys];
-			deviceName = draft.device_name;
-			functionName = draft.function_name;
+			deviceNames = [...(draft.scope_tags?.device_names ?? [draft.device_name])];
+			functionNames = [
+				...(draft.scope_tags?.function_names ?? (draft.function_name ? [draft.function_name] : []))
+			];
 			symptom = draft.symptom;
 			rootCause = draft.root_cause;
-			finalSolution = draft.final_solution ?? '';
+			legacyFinalSolution = draft.final_solution ?? '';
 			testLogNormal = draft.test_log_normal;
 			testLogDebug = draft.test_log_debug;
 			notes = draft.notes;
@@ -372,13 +439,12 @@
 		if (busy || importing) return;
 		generalError = '';
 		const normalizedSymptom = trimEmptyListItems(symptom);
-		const normalizedFinalSolution = trimEmptyListItems(finalSolution);
 		const normalizedSteps = steps.map((s) => ({
 			...s,
 			instruction: trimEmptyListItems(s.instruction),
 			verification: trimEmptyListItems(s.verification)
 		}));
-		const errs = validateClient(normalizedSymptom, normalizedFinalSolution, normalizedSteps);
+		const errs = validateClient(normalizedSymptom, normalizedSteps);
 		if (Object.keys(errs).length > 0) {
 			fieldErrors = errs;
 			return;
@@ -388,13 +454,18 @@
 		const payload: TroubleshootingGuideInput = {
 			title: title.trim(),
 			description: description.trim(),
-			category,
+			category: categoryKeys[0] ?? 'connection',
 			project_keys: projectKeys,
-			device_name: deviceName,
-			function_name: functionName.trim(),
+			device_name: primaryDevice,
+			function_name: functionNames[0],
+			scope_tags: {
+				device_names: [...deviceNames],
+				function_names: [...functionNames],
+				category_keys: categoryKeys.length ? [...categoryKeys] : ['connection']
+			},
 			symptom: normalizedSymptom,
 			root_cause: trimEmptyListItems(rootCause),
-			final_solution: normalizedFinalSolution,
+			final_solution: legacyFinalSolution,
 			test_log_normal: testLogNormal,
 			test_log_debug: testLogDebug,
 			notes,
@@ -516,21 +587,19 @@
 
 				<div class="grid gap-1.5">
 					<label for="guide-device" class="text-foreground text-xs font-semibold">
-						Device / Interface Scope
+						Device / Interface Scope <span aria-hidden="true" class="text-destructive">*</span>
 					</label>
-					<DevicePicker
+					<TroubleshootingMultiPicker
 						id="guide-device"
 						label="Device / Interface Scope"
-						blankLabel="Global (All Devices)"
-						device={deviceName}
-						summaries={deviceSummaries}
+						placeholder="Select devices"
+						items={deviceOptions}
+						bind:values={deviceNames}
 						invalid={Boolean(fieldErrors.device_name)}
 						describedBy={fieldErrors.device_name ? 'guide-device-error' : undefined}
-						fullWidth
-						onValueChange={(d) => {
-							deviceName = d;
-						}}
-						onCreateDevice={createDeviceOption}
+						createSource="DLL"
+						selectValue={selectDevice}
+						onCreate={createDeviceOption}
 					/>
 					{#if fieldErrors.device_name}
 						<span id="guide-device-error" class="text-destructive text-xs">
@@ -541,16 +610,20 @@
 
 				<div class="grid gap-1.5">
 					<label for="guide-function-name" class="text-foreground text-xs font-semibold">
-						Related Function Name
+						Related Function Name <span aria-hidden="true" class="text-destructive">*</span>
 					</label>
-					<FunctionNamePicker
+					<TroubleshootingMultiPicker
 						id="guide-function-name"
-						device={deviceName}
-						bind:value={functionName}
+						label="Related Function Name"
+						placeholder={deviceNames.length ? 'Select functions' : 'Select device scope first'}
+						items={relatedFunctionOptions}
+						bind:values={functionNames}
+						onOpen={() => void loadRelatedFunctions()}
+						loading={functionsLoading}
 						invalid={Boolean(fieldErrors.function_name)}
 						describedBy={fieldErrors.function_name ? 'guide-function-name-error' : undefined}
-						defaultSource={deviceSource}
-						onCreateFunction={createFunctionForDevice}
+						createSource={deviceSource}
+						onCreate={deviceNames.length && functionsLoaded ? createFunctionForDevice : undefined}
 					/>
 					{#if fieldErrors.function_name}
 						<span id="guide-function-name-error" class="text-destructive text-xs">
@@ -564,11 +637,12 @@
 						Testing Stage / Category
 					</label>
 					<div class="registry-field">
-						<TroubleshootingRegistryPicker
+						<TroubleshootingMultiPicker
 							id="guide-category"
+							label="Testing Stage / Category"
+							placeholder="Default: Connection"
 							items={categories}
-							kind="category"
-							bind:value={category}
+							bind:values={categoryKeys}
 							invalid={Boolean(fieldErrors.category)}
 							describedBy={fieldErrors.category ? 'guide-category-error' : undefined}
 							onCreate={createCategory}
@@ -583,10 +657,12 @@
 
 				<div class="grid gap-1.5">
 					<label for="guide-projects" class="text-foreground text-xs font-semibold">
-						Projects
+						Station
 					</label>
-					<TroubleshootingProjectPicker
+					<TroubleshootingMultiPicker
 						id="guide-projects"
+						label="Station"
+						placeholder="Select stations"
 						items={projects}
 						bind:values={projectKeys}
 						invalid={Boolean(fieldErrors.project_keys)}
@@ -613,7 +689,7 @@
 			<div class="mt-2.5 grid gap-3">
 				<div class="grid gap-1.5">
 					<label for="guide-symptom" class="text-foreground text-xs font-semibold">
-						Observed Symptom / Log Signature <span class="text-destructive">*</span>
+						Observed Symptom <span class="text-destructive">*</span>
 					</label>
 					<StructuredTextEditor
 						id="guide-symptom"
@@ -644,27 +720,6 @@
 					/>
 				</div>
 
-				<div class="grid gap-1.5">
-					<label for="guide-final-solution" class="text-foreground text-xs font-semibold">
-						Final Solution <span class="text-destructive">*</span>
-					</label>
-					<StructuredTextEditor
-						id="guide-final-solution"
-						rows={3}
-						bind:value={finalSolution}
-						placeholder="What permanently resolves the issue once the cause is confirmed?"
-						aria-invalid={fieldErrors.final_solution ? 'true' : undefined}
-						aria-describedby={fieldErrors.final_solution
-							? 'guide-final-solution-error'
-							: 'guide-list-hint'}
-						required
-					/>
-					{#if fieldErrors.final_solution}
-						<span id="guide-final-solution-error" class="text-destructive text-xs">
-							{fieldErrors.final_solution}
-						</span>
-					{/if}
-				</div>
 				<div class="grid gap-1.5">
 					<label for="guide-log-normal">Normal Log</label><Textarea
 						id="guide-log-normal"

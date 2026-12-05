@@ -54,7 +54,7 @@
 	);
 	const activeLog = $derived(logTab === 'normal' ? guide.test_log_normal : guide.test_log_debug);
 	const documentScopeLabel = $derived(
-		`${guide.device_name || 'Global'} / ${guide.function_name || categoryLabel(guide.category, categories)}`
+		`${(guide.scope_tags?.device_names ?? [guide.device_name]).map((device) => device || 'Global').join(', ')} / ${(guide.scope_tags?.function_names ?? [guide.function_name]).join(', ') || categoryLabel(guide.category, categories)}`
 	);
 	const updatedLabel = $derived.by(() => {
 		const updated = new Date(guide.updated_at);
@@ -111,13 +111,12 @@
 				<Button
 					variant="secondary"
 					size="sm"
-					disabled={loadingRelated}
-					title="Copy structured diagnostic context for AI assistants"
-					onclick={copyAiContext}
+					title="Copy guide as Markdown"
+					onclick={copyMarkdown}
 					class="copy-page-main"
 				>
 					<Copy size={14} />
-					<span>Copy page</span>
+					<span>Copy as Markdown</span>
 				</Button>
 				<DropdownMenu.Root>
 					<DropdownMenu.Trigger
@@ -128,8 +127,9 @@
 						<ChevronDown size={14} />
 					</DropdownMenu.Trigger>
 					<DropdownMenu.Content align="start" class="w-44">
-						<DropdownMenu.Item onclick={copyAiContext}>Copy page</DropdownMenu.Item>
-						<DropdownMenu.Item onclick={copyMarkdown}>Copy Markdown</DropdownMenu.Item>
+						<DropdownMenu.Item onclick={copyAiContext} disabled={loadingRelated}>
+							Copy page
+						</DropdownMenu.Item>
 						<DropdownMenu.Item onclick={viewMarkdown}>View as Markdown</DropdownMenu.Item>
 					</DropdownMenu.Content>
 				</DropdownMenu.Root>
@@ -161,12 +161,12 @@
 	<div class="documentation-body">
 		{#if guide.test_log_normal || guide.test_log_debug}
 			<section id="guide-test-log" aria-label="Test Log Indication" class="doc-section">
-			<div class="doc-section-heading">
-				<ScrollText size={15} class="text-primary shrink-0" />
-				<h3 class="text-muted-foreground text-xs font-semibold tracking-wider uppercase">
-					Test Log Indication
-				</h3>
-			</div>
+				<div class="doc-section-heading">
+					<ScrollText size={15} class="text-primary shrink-0" />
+					<h3 class="text-muted-foreground text-xs font-semibold tracking-wider uppercase">
+						Test Log Indication
+					</h3>
+				</div>
 				<div class="log-reference-card">
 					<div class="log-reference-toolbar">
 						<div class="log-reference-controls">
@@ -232,7 +232,11 @@
 			<MarkdownRenderer text={guide.root_cause || 'No root cause recorded yet.'} class="mt-2" />
 		</section>
 
-		<section id="guide-resolution" class="doc-section resolution-section" aria-labelledby="resolution-heading">
+		<section
+			id="guide-resolution"
+			class="doc-section resolution-section"
+			aria-labelledby="resolution-heading"
+		>
 			<div class="flex flex-wrap items-center justify-between gap-2">
 				<h3 id="resolution-heading" class="text-foreground text-sm font-semibold">
 					Step-by-Step Troubleshooting Action
@@ -299,20 +303,6 @@
 					</li>
 				{/each}
 			</ol>
-		</section>
-
-		<section id="guide-final-solution" class="doc-section">
-			<div class="doc-section-heading">
-				<CheckCircle2 size={15} class="text-primary shrink-0" />
-				<h3 class="text-muted-foreground text-xs font-semibold tracking-wider uppercase">
-					Final Solution
-				</h3>
-			</div>
-			{#if guide.final_solution}
-				<MarkdownRenderer text={guide.final_solution} class="mt-2" />
-			{:else}
-				<p class="text-muted-foreground mt-2 text-sm">Not specified.</p>
-			{/if}
 		</section>
 
 		{#if guide.notes}

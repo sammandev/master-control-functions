@@ -3,6 +3,7 @@
 	import { Check, ChevronDown, Globe, Plus, Search, X } from '@lucide/svelte';
 	import { devicePath, listDevices, type DeviceSummary } from '#lib/devices.ts';
 	import { cn } from '#lib/utils.ts';
+	import Select from '#lib/components/ui/select.svelte';
 
 	let {
 		device,
@@ -66,10 +67,10 @@
 		)
 	]);
 	const normalizedTerm = $derived(term.trim().toLocaleLowerCase());
-	const hasExactMatch = $derived(
-		names.some((name) => name.toLocaleLowerCase() === normalizedTerm)
+	const hasExactMatch = $derived(names.some((name) => name.toLocaleLowerCase() === normalizedTerm));
+	const canCreate = $derived(
+		Boolean(onCreateDevice) && normalizedTerm.length > 0 && !hasExactMatch
 	);
-	const canCreate = $derived(Boolean(onCreateDevice) && normalizedTerm.length > 0 && !hasExactMatch);
 
 	async function createDeviceOption() {
 		const name = term.trim();
@@ -261,17 +262,21 @@
 								<p class="text-foreground truncate text-sm font-medium">
 									Create device “{term.trim()}”
 								</p>
-								<label class="text-muted-foreground flex items-center gap-2 text-xs">
+								<div class="text-muted-foreground flex items-center gap-2 text-xs">
 									<span>Source</span>
-									<select
+									<Select
+										ariaLabel="Source"
 										bind:value={createSource}
-										class="border-border bg-background text-foreground h-7 flex-1 rounded-[4px] border px-1.5 text-xs"
-									>
-										<option value="">Unspecified</option>
-										<option value="DLL">DLL</option>
-										<option value="BUILT-IN">BUILT-IN</option>
-									</select>
-								</label>
+										inline
+										searchable={false}
+										class="h-7 flex-1 text-xs"
+										options={[
+											{ value: '', label: 'Unspecified' },
+											{ value: 'DLL', label: 'DLL' },
+											{ value: 'BUILT-IN', label: 'BUILT-IN' }
+										]}
+									/>
+								</div>
 								<div class="flex items-center justify-end gap-1.5">
 									<button
 										type="button"

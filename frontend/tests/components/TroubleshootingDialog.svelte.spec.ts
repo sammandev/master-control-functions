@@ -14,6 +14,14 @@ const categories = [
 		sort_order: 1,
 		built_in: true,
 		guide_count: 1
+	},
+	{
+		key: 'measurement',
+		label: 'Measurement',
+		description: '',
+		sort_order: 2,
+		built_in: true,
+		guide_count: 0
 	}
 ];
 const projects = [
@@ -28,16 +36,24 @@ const projects = [
 	}
 ];
 
-async function renderDialog() {
+async function renderDialog(initialGuide: TroubleshootingGuideDetail | null = null) {
 	await render(TroubleshootingDialog, {
 		open: true,
-		mode: 'create',
-		initialGuide: null,
+		mode: initialGuide ? 'edit' : 'create',
+		initialGuide,
 		categories,
 		projects,
 		deviceSummaries: [
 			{
 				device_name: 'WIFI_TEST',
+				source: 'DLL',
+				functions: 0,
+				parameters: 0,
+				criteria: 0,
+				examples: 0
+			},
+			{
+				device_name: 'BT_TEST',
 				source: 'DLL',
 				functions: 0,
 				parameters: 0,
@@ -49,6 +65,23 @@ async function renderDialog() {
 		onSaved: vi.fn(),
 		onRegistryChanged: vi.fn()
 	});
+}
+
+const relatedFunctions = [
+	{ id: 1, source: 'DLL', interface: 'WIFI_TEST', name: 'CHECK_RX' },
+	{ id: 2, source: 'DLL', interface: 'BT_TEST', name: 'CHECK_RSSI' }
+];
+
+async function choose(label: RegExp, ...options: string[]) {
+	const picker = page.getByRole('button', { name: label });
+	await picker.click();
+	for (const name of options) await page.getByRole('checkbox', { name, exact: true }).click();
+	await userEvent.keyboard('{Escape}');
+}
+
+async function chooseRequiredScope() {
+	await choose(/^Device \/ Interface Scope:/, 'WIFI_TEST');
+	await choose(/^Related Function Name:/, 'CHECK_RX');
 }
 
 afterEach(() => vi.unstubAllGlobals());
@@ -65,10 +98,10 @@ describe('TroubleshootingDialog accessibility', () => {
 		expect(labels).toEqual([
 			'Title *',
 			'Problem Description *',
-			'Device / Interface Scope',
-			'Related Function Name',
+			'Device / Interface Scope *',
+			'Related Function Name *',
 			'Testing Stage / Category',
-			'Projects'
+			'Station'
 		]);
 	});
 
@@ -77,7 +110,6 @@ describe('TroubleshootingDialog accessibility', () => {
 		for (const id of [
 			'guide-symptom',
 			'guide-root-cause',
-			'guide-final-solution',
 			'guide-notes',
 			'step-instruction-0',
 			'step-verification-0'
@@ -111,17 +143,20 @@ describe('TroubleshootingDialog accessibility', () => {
 		vi.stubGlobal('fetch', fetchMock);
 		await renderDialog();
 
-		await page.getByRole('button', { name: /^Projects:/ }).click();
-		await page.getByRole('option', { name: 'Critical' }).click();
-		await page.getByRole('textbox', { name: 'Search projects' }).fill('New Project');
+		await page.getByRole('button', { name: /^Station:/ }).click();
+		await page.getByRole('checkbox', { name: 'Critical' }).click();
+		await page.getByRole('textbox', { name: 'Search station' }).fill('New Project');
 		await page.getByRole('button', { name: /Create.*New Project/ }).click();
-		await expect.poll(() =>
-			fetchMock.mock.calls.some(([input, init]) =>
-				String(input) === '/api/troubleshooting/projects' && init?.method === 'POST'
-			)
-		).toBe(true);
 		await expect
-			.element(page.getByRole('button', { name: /^Projects:/ }))
+			.poll(() =>
+				fetchMock.mock.calls.some(
+					([input, init]) =>
+						String(input) === '/api/troubleshooting/projects' && init?.method === 'POST'
+				)
+			)
+			.toBe(true);
+		await expect
+			.element(page.getByRole('button', { name: /^Station:/ }))
 			.toHaveTextContent('Critical, New Project');
 	});
 
@@ -190,7 +225,10 @@ describe('TroubleshootingDialog accessibility', () => {
 
 	it('drops empty list items in prose but preserves the script snippet exactly', async () => {
 		const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>(
-			async () => Response.json({ id: 1 })
+			async (input) =>
+				Response.json(
+					String(input) === '/api/functions/options' ? { items: relatedFunctions } : { id: 1 }
+				)
 		);
 		vi.stubGlobal('fetch', fetchMock);
 		await renderDialog();
@@ -199,9 +237,10 @@ describe('TroubleshootingDialog accessibility', () => {
 			.getByRole('textbox', { name: /Problem Description/ })
 			.fill('Concise operator summary');
 		await page.getByRole('textbox', { name: /Action Headline/ }).fill('Action');
-		await page.getByRole('button', { name: /^Projects:/ }).click();
-		await page.getByRole('option', { name: 'Critical' }).click();
-		await page.getByRole('button', { name: /^Projects:/ }).click();
+		await choose(/^Device \/ Interface Scope:/, 'WIFI_TEST', 'BT_TEST');
+		await choose(/^Related Function Name:/, 'CHECK_RX', 'CHECK_RSSI');
+		await choose(/^Testing Stage \/ Category:/, 'Measurement');
+		await choose(/^Station:/, 'Critical');
 		await page.getByRole('textbox', { name: 'Normal Log' }).fill('Normal log');
 		await page.getByRole('textbox', { name: 'Debug Log' }).fill('Debug log');
 		await page.getByRole('textbox', { name: 'Notes' }).fill('Notes');
@@ -209,12 +248,7 @@ describe('TroubleshootingDialog accessibility', () => {
 		await symptom.click();
 		await userEvent.keyboard('1. Inspect logs{Enter}');
 		await expect.element(symptom).toHaveValue('1. Inspect logs\n2. ');
-		await page
-			.getByRole('textbox', { name: /Possible Causes/ })
-			.fill('- Check configuration\n- ');
-		await page
-			.getByRole('textbox', { name: /Final Solution/ })
-			.fill('- Correct the tolerance\n- ');
+		await page.getByRole('textbox', { name: /Possible Causes/ }).fill('- Check configuration\n- ');
 		await page.getByRole('textbox', { name: /Detailed Instruction/ }).fill('Retry\n1.');
 		await page
 			.getByRole('textbox', { name: /Expected Verification Result/ })
@@ -241,21 +275,28 @@ describe('TroubleshootingDialog accessibility', () => {
 			notes: 'Notes',
 			symptom: '1. Inspect logs',
 			root_cause: '- Check configuration',
-			final_solution: '- Correct the tolerance',
+			scope_tags: {
+				device_names: ['WIFI_TEST', 'BT_TEST'],
+				function_names: ['CHECK_RX', 'CHECK_RSSI'],
+				category_keys: ['connection', 'measurement']
+			},
 			steps: [{ instruction: 'Retry', verification: 'Confirm the result', script_snippet: snippet }]
 		});
 	});
 
 	it('inserts only newlines after list-like script lines and saves the snippet as typed', async () => {
 		const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>(
-			async () => Response.json({ id: 1 })
+			async (input) =>
+				Response.json(
+					String(input) === '/api/functions/options' ? { items: relatedFunctions } : { id: 1 }
+				)
 		);
 		vi.stubGlobal('fetch', fetchMock);
 		await renderDialog();
 		await page.getByRole('textbox', { name: /^Title/ }).fill('Title');
 		await page.getByRole('textbox', { name: /Problem Description/ }).fill('Description');
 		await page.getByRole('textbox', { name: /Observed Symptom/ }).fill('Symptom');
-		await page.getByRole('textbox', { name: /Final Solution/ }).fill('Solution');
+		await chooseRequiredScope();
 		await page.getByRole('textbox', { name: /Action Headline/ }).fill('Action');
 		await page.getByRole('textbox', { name: /Detailed Instruction/ }).fill('Instruction');
 
@@ -284,24 +325,26 @@ describe('TroubleshootingDialog accessibility', () => {
 
 	it('renders structured field errors and wires every invalid control to an exact error id', async () => {
 		const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>(
-			async () =>
-				new Response(
-					JSON.stringify({
-						error: 'validation failed',
-						fields: {
-							title: 'Title server error',
-							description: 'Description server error',
-							category: 'Category server error',
-							project_keys: 'Project server error',
-							device_name: 'Device server error',
-							symptom: 'Symptom server error',
-							final_solution: 'Final solution server error',
-							'steps.0.title': 'Step title server error',
-							'steps.0.instruction': 'Instruction server error'
-						}
-					}),
-					{ status: 422, headers: { 'content-type': 'application/json' } }
-				)
+			async (input) =>
+				String(input) === '/api/functions/options'
+					? Response.json({ items: relatedFunctions })
+					: new Response(
+							JSON.stringify({
+								error: 'validation failed',
+								fields: {
+									title: 'Title server error',
+									description: 'Description server error',
+									category: 'Category server error',
+									project_keys: 'Project server error',
+									device_name: 'Device server error',
+									symptom: 'Symptom server error',
+									function_name: 'Related function server error',
+									'steps.0.title': 'Step title server error',
+									'steps.0.instruction': 'Instruction server error'
+								}
+							}),
+							{ status: 422, headers: { 'content-type': 'application/json' } }
+						)
 		);
 		vi.stubGlobal('fetch', fetchMock);
 		await renderDialog();
@@ -309,7 +352,7 @@ describe('TroubleshootingDialog accessibility', () => {
 		await page.getByRole('textbox', { name: /^Title/ }).fill('Valid title');
 		await page.getByRole('textbox', { name: /Problem Description/ }).fill('Valid description');
 		await page.getByRole('textbox', { name: /Observed Symptom/ }).fill('Valid symptom');
-		await page.getByRole('textbox', { name: /Final Solution/ }).fill('Valid solution');
+		await chooseRequiredScope();
 		await page.getByRole('textbox', { name: /Action Headline/ }).fill('Valid step');
 		await page.getByRole('textbox', { name: /Detailed Instruction/ }).fill('Valid instruction');
 		const invalidControls = Array.from(
@@ -333,11 +376,11 @@ describe('TroubleshootingDialog accessibility', () => {
 		const expectations = [
 			[page.getByRole('textbox', { name: /^Title/ }), 'guide-title-error'],
 			[page.getByRole('textbox', { name: /Problem Description/ }), 'guide-description-error'],
-			[page.getByRole('button', { name: /^Category:/ }), 'guide-category-error'],
-			[page.getByRole('button', { name: /^Projects:/ }), 'guide-projects-error'],
+			[page.getByRole('button', { name: /^Testing Stage \/ Category:/ }), 'guide-category-error'],
+			[page.getByRole('button', { name: /^Station:/ }), 'guide-projects-error'],
 			[page.getByRole('button', { name: /^Device \/ Interface Scope:/ }), 'guide-device-error'],
 			[page.getByRole('textbox', { name: /Observed Symptom/ }), 'guide-symptom-error'],
-			[page.getByRole('textbox', { name: /Final Solution/ }), 'guide-final-solution-error'],
+			[page.getByRole('button', { name: /^Related Function Name:/ }), 'guide-function-name-error'],
 			[page.getByRole('textbox', { name: /Action Headline/ }), 'step-title-error-0'],
 			[page.getByRole('textbox', { name: /Detailed Instruction/ }), 'step-instruction-error-0']
 		] as const;
@@ -362,6 +405,63 @@ describe('TroubleshootingDialog accessibility', () => {
 		timestamp: '11/25_05:40:14.0754',
 		excerpt: 'Message : POWER out of spec\nTotal RunTime: 1.5000 sec\nResult  : FAIL'
 	};
+
+	it('reopens saved selections and preserves hidden legacy text on edit', async () => {
+		const fetchMock = vi.fn<typeof fetch>(async (input) =>
+			Response.json(
+				String(input) === '/api/functions/options' ? { items: relatedFunctions } : { id: 7 }
+			)
+		);
+		vi.stubGlobal('fetch', fetchMock);
+		const draft = failureToGuideDraft(logFailure) as TroubleshootingGuideDetail;
+		await renderDialog({
+			...draft,
+			id: 7,
+			title: 'RX failure',
+			final_solution: 'Legacy text',
+			scope_tags: {
+				device_names: ['WIFI_TEST', 'BT_TEST'],
+				function_names: ['CHECK_RX', 'CHECK_RSSI'],
+				category_keys: ['connection', 'measurement']
+			},
+			steps: [
+				{
+					id: 1,
+					position: 1,
+					title: 'Retry',
+					instruction: 'Reconnect',
+					script_snippet: '',
+					verification: ''
+				}
+			]
+		});
+		await page.getByRole('button', { name: /^Related Function Name:/ }).click();
+		await expect.element(page.getByRole('checkbox', { name: 'CHECK_RX' })).toBeChecked();
+		await expect.element(page.getByRole('checkbox', { name: 'CHECK_RSSI' })).toBeChecked();
+		await page.getByRole('checkbox', { name: 'CHECK_RSSI' }).click();
+		await userEvent.keyboard('{Escape}');
+		await expect
+			.element(page.getByRole('textbox', { name: /Final Solution/ }))
+			.not.toBeInTheDocument();
+		await page.getByRole('button', { name: 'Save Changes' }).click();
+		await expect
+			.poll(
+				() =>
+					fetchMock.mock.calls.find(
+						([url, init]) => String(url) === '/api/troubleshooting/7' && init?.method === 'PUT'
+					)?.[1]?.body
+			)
+			.toBeTruthy();
+		const body = fetchMock.mock.calls.find(([, init]) => init?.method === 'PUT')?.[1]?.body;
+		expect(JSON.parse(String(body))).toMatchObject({
+			final_solution: 'Legacy text',
+			scope_tags: {
+				device_names: ['WIFI_TEST', 'BT_TEST'],
+				function_names: ['CHECK_RX'],
+				category_keys: ['connection', 'measurement']
+			}
+		});
+	});
 
 	async function renderDraftDialog(mode: 'create' | 'alternate') {
 		const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>(
@@ -418,7 +518,9 @@ describe('TroubleshootingDialog accessibility', () => {
 			);
 		// The draft leaves the authoring fields blank for the human.
 		await expect.element(page.getByRole('textbox', { name: /Possible Causes/ })).toHaveValue('');
-		await expect.element(page.getByRole('textbox', { name: /Final Solution/ })).toHaveValue('');
+		await expect
+			.element(page.getByRole('textbox', { name: /Final Solution/ }))
+			.not.toBeInTheDocument();
 		await expect
 			.element(page.getByRole('textbox', { name: /Detailed Instruction/ }))
 			.toHaveValue('');
@@ -436,7 +538,7 @@ describe('TroubleshootingDialog accessibility', () => {
 			.toBeVisible();
 	});
 
-	it('blocks saving when the problem description or final solution is blank', async () => {
+	it('blocks saving when device, related function, or problem description is missing', async () => {
 		const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>(
 			async () => Response.json({ id: 1 })
 		);
@@ -446,7 +548,6 @@ describe('TroubleshootingDialog accessibility', () => {
 		// Whitespace slips past native required validation but must fail client validation.
 		await page.getByRole('textbox', { name: /Problem Description/ }).fill('  ');
 		await page.getByRole('textbox', { name: /Observed Symptom/ }).fill('Symptom');
-		await page.getByRole('textbox', { name: /Final Solution/ }).fill('  ');
 		await page.getByRole('textbox', { name: /Action Headline/ }).fill('Action');
 		await page.getByRole('textbox', { name: /Detailed Instruction/ }).fill('Instruction');
 
@@ -457,9 +558,8 @@ describe('TroubleshootingDialog accessibility', () => {
 				([input, init]) => String(input) === '/api/troubleshooting' && init?.method === 'POST'
 			)
 		).toBe(false);
-		await expect
-			.element(page.getByText('Problem description is required'))
-			.toBeVisible();
-		await expect.element(page.getByText('Final solution is required')).toBeVisible();
+		await expect.element(page.getByText('Problem description is required')).toBeVisible();
+		await expect.element(page.getByText('Select at least one device or Global.')).toBeVisible();
+		await expect.element(page.getByText('Select at least one related function.')).toBeVisible();
 	});
 });

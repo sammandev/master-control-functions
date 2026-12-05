@@ -79,7 +79,7 @@ describe('TroubleshootingRegistryDialog', () => {
 		renderDialog();
 		await expect.element(page.getByRole('dialog', { name: 'Manage Labels' })).toBeVisible();
 		await expect.element(page.getByRole('tab', { name: 'Categories' })).toBeVisible();
-		await expect.element(page.getByRole('tab', { name: 'Projects' })).toBeVisible();
+		await expect.element(page.getByRole('tab', { name: 'Stations' })).toBeVisible();
 		const categoriesPanel = page.getByRole('tabpanel', { name: 'Categories' });
 		await expect.element(categoriesPanel.getByText('Built-in')).toBeVisible();
 		await expect.element(categoriesPanel.getByText('Custom')).toBeVisible();
@@ -97,12 +97,12 @@ describe('TroubleshootingRegistryDialog', () => {
 		const fetchMock = vi.fn<typeof fetch>(async () => emptyResponse());
 		vi.stubGlobal('fetch', fetchMock);
 		renderDialog();
-		await page.getByRole('tab', { name: 'Projects' }).click();
+		await page.getByRole('tab', { name: 'Stations' }).click();
 		await page.getByRole('button', { name: 'Delete Major' }).click();
 		await expect
 			.element(page.getByRole('button', { name: 'Choose replacement project' }))
 			.not.toBeInTheDocument();
-		await page.getByRole('button', { name: 'Delete project' }).click();
+		await page.getByRole('button', { name: 'Delete station' }).click();
 		expect(fetchMock.mock.calls[0][0]).toBe('/api/troubleshooting/projects/major');
 		expect(fetchMock.mock.calls[0][1]?.method).toBe('DELETE');
 	});
@@ -137,7 +137,7 @@ describe('TroubleshootingRegistryDialog', () => {
 		vi.stubGlobal('fetch', fetchMock);
 		const { onChanged } = renderDialog();
 
-		await page.getByRole('tab', { name: 'Projects' }).click();
+		await page.getByRole('tab', { name: 'Stations' }).click();
 		await page.getByRole('textbox', { name: 'Major label' }).fill('High Priority');
 		await page.getByRole('button', { name: 'Save Major' }).click();
 
@@ -201,7 +201,7 @@ describe('TroubleshootingRegistryDialog', () => {
 		);
 		vi.stubGlobal('fetch', fetchMock);
 		renderDialog();
-		await page.getByRole('tab', { name: 'Projects' }).click();
+		await page.getByRole('tab', { name: 'Stations' }).click();
 		await page.getByRole('textbox', { name: 'Major label' }).fill('Draft Project');
 
 		await page.getByRole('button', { name: 'Move Major up' }).click();
@@ -228,7 +228,7 @@ describe('TroubleshootingRegistryDialog', () => {
 			onChanged
 		});
 		await page.getByRole('textbox', { name: 'Flow Execution label' }).fill('Draft Execution');
-		await page.getByRole('tab', { name: 'Projects' }).click();
+		await page.getByRole('tab', { name: 'Stations' }).click();
 		await page.getByRole('textbox', { name: 'Major label' }).fill('Draft Project');
 
 		await view.rerender({

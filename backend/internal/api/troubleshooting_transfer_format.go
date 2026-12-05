@@ -24,13 +24,13 @@ type troubleshootingTransfer struct {
 	issues []string
 }
 
-var transferGuideHeaders = []string{"guide_ref", "id", "title", "description", "category", "project_keys", "symptom", "root_cause", "final_solution", "device_name", "function_name", "test_log_normal", "test_log_debug", "notes"}
+var transferGuideHeaders = []string{"guide_ref", "id", "title", "description", "category", "project_keys", "symptom", "root_cause", "final_solution", "device_name", "function_name", "test_log_normal", "test_log_debug", "notes", "scope_tags"}
 var transferStepHeaders = []string{"guide_ref", "step_no", "title", "instruction", "script_snippet", "verification"}
 
-var transferGuideFieldLabels = []string{"Guide Reference", "ID", "Title", "Description", "Category", "Projects", "Symptom", "Root Cause", "Final Solution", "Device", "Function", "Normal Test Log", "Debug Test Log", "Notes"}
+var transferGuideFieldLabels = []string{"Guide Reference", "ID", "Title", "Description", "Category", "Stations", "Symptom", "Root Cause", "Final Solution", "Device", "Function", "Normal Test Log", "Debug Test Log", "Notes", "Scope Tags"}
 var transferStepFieldLabels = []string{"Guide Reference", "Step Number", "Title", "Instruction", "Snippet", "Verification"}
 
-var optionalTransferGuideHeaders = []string{"description", "project_keys", "final_solution", "test_log_normal", "test_log_debug", "notes"}
+var optionalTransferGuideHeaders = []string{"description", "project_keys", "final_solution", "test_log_normal", "test_log_debug", "notes", "scope_tags"}
 
 func mergeLegacyTestLog(normal, legacy string) (string, string) {
 	if legacy == "" || legacy == normal {
@@ -208,6 +208,11 @@ func parseTroubleshootingRows(guideRows [][]string, cols map[string]int, stepRow
 			}
 		}
 		guide.ProjectKeys = normalizeTroubleshootingProjects(guide.ProjectKeys)
+		if raw := strings.TrimSpace(cell("scope_tags")); raw != "" {
+			if err := json.Unmarshal([]byte(raw), &guide.ScopeTags); err != nil || guide.ScopeTags == nil {
+				guide.issues = append(guide.issues, fmt.Sprintf("Guides row %d: scope_tags must be a JSON object of guide selections", i+2))
+			}
+		}
 		if raw := strings.TrimSpace(cell("id")); raw != "" {
 			if id, err := strconv.ParseInt(raw, 10, 64); err == nil && id > 0 {
 				guide.ID = &id
@@ -332,7 +337,15 @@ func writeTroubleshootingTransfer(doc troubleshootingTransfer, format string, in
 		if err != nil {
 			return nil, err
 		}
-		if err := writeRow("Guides", i+2, []string{ref, id, g.Title, troubleshootingDescriptionValue(g.Description), g.Category, string(projects), g.Symptom, g.RootCause, g.FinalSolution, g.DeviceName, g.FunctionName, g.TestLogNormal, g.TestLogDebug, g.Notes}, &g, 0); err != nil {
+		scope := ""
+		if g.ScopeTags != nil {
+			tags, err := json.Marshal(g.ScopeTags)
+			if err != nil {
+				return nil, err
+			}
+			scope = string(tags)
+		}
+		if err := writeRow("Guides", i+2, []string{ref, id, g.Title, troubleshootingDescriptionValue(g.Description), g.Category, string(projects), g.Symptom, g.RootCause, g.FinalSolution, g.DeviceName, g.FunctionName, g.TestLogNormal, g.TestLogDebug, g.Notes, scope}, &g, 0); err != nil {
 			return nil, err
 		}
 		for n, s := range g.Steps {
