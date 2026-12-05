@@ -30,6 +30,23 @@ For live API workflows, use an operator-managed Ubuntu backend and the approved 
 
 Database-backed Go tests, reset-based Playwright E2E tests, schema migrations, and SQLite transfer checks use disposable databases on the approved Ubuntu host only. See the [deployment runbook](deploy/README.md).
 
+### Run Backend and Frontend Locally
+
+Set the database configuration inside the environment file (e.g, `.env.dev`), then open 2 terminals and execute below commands from the root folder.
+
+- Terimal 1 - Run Backend:
+
+```powersheell
+$env:DATABASE_URL = (Select-String -Path backend\.env.dev -Pattern '^DATABASE_URL=').Line -replace '^DATABASE_URL=', ''
+go -C backend run ./cmd/server -addr 127.0.0.1:8088
+```
+
+- Terminal 2 - Run Frontend:
+
+```powershell
+pnpm --dir frontend dev --host 127.0.0.1 --port 5173 --strictPort
+```
+
 ### Bun as an optional script runner (ADR-0007)
 
 pnpm is the canonical installer — `pnpm-lock.yaml` is the only lockfile, and the `packageManager` field pins pnpm 12. Every script can also be run through bun (MIT, [bun.sh](https://bun.sh)); `bun run` shells out to the package.json scripts, so vite still executes under Node:
