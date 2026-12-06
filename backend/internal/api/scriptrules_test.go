@@ -89,8 +89,30 @@ func TestCheckExampleScript(t *testing.T) {
 	if issues := checkExampleScript("DLLWIFI_TEST#QUICK|TX_MULTI_VERIFICATION|ANT=1|POWER=[1..2]|10|NEXT|FAIL|E1", []exampleTarget{tx}); issues != nil {
 		t.Fatalf("valid convention-2 line flagged: %v", issues)
 	}
-	if issues := checkExampleScript("SSH|OPEN|host|NULL|5", []exampleTarget{ssh}); issues != nil {
+	if issues := checkExampleScript("SSH|OPEN|host|NULL|5|NEXT|FAIL", []exampleTarget{ssh}); issues != nil {
 		t.Fatalf("valid convention-1 line flagged: %v", issues)
+	}
+	if issues := checkExampleScript("DLLWIFI_TEST|TX_MULTI_VERIFICATION|ANT=1|NULL|10|NEXT|FAIL", []exampleTarget{tx}); issues != nil {
+		t.Fatalf("seven-field convention-2 line flagged: %v", issues)
+	}
+	// Convention picks the payload encoding, never the row width.
+	for _, tc := range []struct {
+		script string
+		target exampleTarget
+	}{
+		{"SSH|OPEN|host|NULL|5", ssh},
+		{"SSH|OPEN|host|NULL|5|NEXT|FAIL|E1|note", ssh},
+		{"DLLWIFI_TEST|TX_MULTI_VERIFICATION|ANT=1|NULL|10", tx},
+		{"DLLWIFI_TEST|TX_MULTI_VERIFICATION|ANT=1|NULL|10|NEXT|FAIL|E1|note", tx},
+		{"SSH|OPEN|host|NULL|5", exampleTarget{"BUILT-IN", "SSH", "OPEN", nil}},
+	} {
+		issues := checkExampleScript(tc.script, []exampleTarget{tc.target})
+		if len(issues) != 1 || issues[0].Code != "field_count" {
+			t.Fatalf("%q: want one field_count issue, got %v", tc.script, issues)
+		}
+		if !strings.Contains(issues[0].Message, "7 or 8 pipe-separated fields") {
+			t.Fatalf("field_count message must state the 7 or 8 field rule: %q", issues[0].Message)
+		}
 	}
 	issues := checkExampleScript("DLLIOT|OTHER|x|y|1", []exampleTarget{tx})
 	codes := map[string]bool{}
@@ -102,12 +124,7 @@ func TestCheckExampleScript(t *testing.T) {
 			t.Fatalf("missing %s in %v", want, issues)
 		}
 	}
-	for _, issue := range issues {
-		if issue.Code == "field_count" && !strings.Contains(issue.Message, "7 to 9 pipe-separated fields") {
-			t.Fatalf("field_count message must state the 7-9 field range: %q", issue.Message)
-		}
-	}
-	if issues := checkExampleScript("SSH#QUICK|OPEN|host|NULL|5", []exampleTarget{ssh}); issues == nil {
+	if issues := checkExampleScript("SSH#QUICK|OPEN|host|NULL|5|NEXT|FAIL", []exampleTarget{ssh}); issues == nil {
 		t.Fatalf("#QUICK on a BUILT-IN device must be flagged")
 	}
 	// Any candidate accepting the line clears it.

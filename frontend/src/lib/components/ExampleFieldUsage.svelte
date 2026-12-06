@@ -1,32 +1,11 @@
 <script lang="ts">
 	import Badge from '#lib/components/ui/badge.svelte';
 
-	let { script }: { script: string } = $props();
+	import { exampleFieldUsage } from '#lib/example-field-usage.ts';
 
-	function describeSegment(segment: string, named: boolean) {
-		const value = segment.trim();
-		if (!value || value.toUpperCase() === 'NULL') return { names: [], raw: '' };
-		if (!named) return { names: [], raw: value };
-		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- local parser accumulator is not reactive state
-		const names = new Set<string>();
-		for (const assignment of value.split('&')) {
-			const equals = assignment.indexOf('=');
-			const name = equals > 0 ? assignment.slice(0, equals).trim() : '';
-			if (name) names.add(name);
-		}
-		return { names: [...names], raw: names.size ? '' : value };
-	}
+	let { script, convention }: { script: string; convention: number | null } = $props();
 
-	const usage = $derived.by(() => {
-		const segments = script.split('|');
-		const [, , parameters = '', criteria = ''] = segments;
-		// Convention 1 stores raw, positional values in five segments.
-		const named = segments.length !== 5;
-		return {
-			parameters: describeSegment(parameters, named),
-			criteria: describeSegment(criteria, named)
-		};
-	});
+	const usage = $derived(exampleFieldUsage(script, convention));
 	const empty = $derived(
 		!usage.parameters.names.length &&
 			!usage.parameters.raw &&

@@ -120,7 +120,11 @@
 								kind="criteria"
 								highlighted={requestedTab === 'criteria' ? field : ''}
 							/>
-							<FunctionExamplesPanel fnId={fn.id} highlighted={example} />
+							<FunctionExamplesPanel
+								fnId={fn.id}
+								convention={fn.convention}
+								highlighted={example}
+							/>
 						</div>
 					{/key}
 				{/if}
