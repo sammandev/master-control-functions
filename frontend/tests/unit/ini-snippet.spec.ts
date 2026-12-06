@@ -261,3 +261,12 @@ describe('validateSnippet', () => {
 		).toEqual([]);
 	});
 });
+
+describe('validateSnippet comments', () => {
+	it.each(['; SSH|a|b', '// SSH|a|b', '# ping | grep ttl', '  ;DLLWIFI_TEST|NOPE'])(
+		'ignores the commented line %s',
+		(line) => {
+			expect(validateSnippet(line, devices, functionsByDevice)).toEqual([]);
+		}
+	);
+});
