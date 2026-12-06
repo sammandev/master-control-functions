@@ -23,11 +23,12 @@ function stripLine(line: string): string {
 }
 
 // Parses one INI-looking line into pipe-separated tokens. Lines without a
-// pipe (legacy comma rows, prose, and INI spec blocks) are deliberately
-// outside this validator's scope.
+// pipe (legacy comma rows, prose, and INI spec blocks) and commented lines
+// are deliberately outside this validator's scope. The comment prefixes match
+// the backend's validateTroubleshootingScriptSnippet.
 export function parseRow(line: string): string[] | null {
 	const stripped = stripLine(line);
-	if (!stripped || !stripped.includes('|')) return null;
+	if (!stripped || !stripped.includes('|') || /^(;|\/\/|#)/.test(stripped)) return null;
 	return stripped.split('|').map((token) => token.trim());
 }
 
