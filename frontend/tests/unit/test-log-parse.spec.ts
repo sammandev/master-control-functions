@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import {
 	failureDeviceCatalogName,
@@ -78,14 +78,20 @@ test('strips DLL prefix for catalog matching', () => {
 	expect(failureDeviceCatalogName('TELNET')).toBe('TELNET');
 });
 
-test('real HH5K debug log extracts the fixture-verification failure', () => {
-	const log = readFileSync(
-		'D:/Samuel/project/master-control-functions/.dev-reference/HH5K-Examples/DM2626970009621/Debug_DUT_2026_11_25_053948888.txt',
-		'utf-8'
-	);
+// .dev-reference/ is git-ignored, so this log exists only on a workstation that has the workbook.
+const REAL_LOG = new URL(
+	'../../../.dev-reference/HH5K-Examples/DM2626970009621/Debug_DUT_2026_11_25_053948888.txt',
+	import.meta.url
+);
+
+test.skipIf(!existsSync(REAL_LOG))(
+	'real HH5K debug log extracts the fixture-verification failure',
+	() => {
+	const log = readFileSync(REAL_LOG, 'utf-8');
 	const { failures, itemResults } = parseTestLog(log);
 	expect(failures.length).toBeGreaterThan(0);
 	expect(failures.every((f) => f.row.includes('|'))).toBe(true);
 	const failed = itemResults.filter((i) => !i.passed);
 	expect(failed.map((i) => i.name)).toContain('TX_2G_11N_BW20_MCS0_FIXTURE$FIXTURE_VERIFICATION');
-});
+	}
+);

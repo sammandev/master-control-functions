@@ -2,6 +2,9 @@ package db_test
 
 import (
 	"database/sql"
+	"path/filepath"
+	"sort"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -77,8 +80,17 @@ func TestCurrentVersionOnFreshDatabase(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CurrentVersion: %v", err)
 	}
-	if v != 17 {
-		t.Fatalf("expected version 17 on fresh database (migrations through 0017), got %d", v)
+	files, err := filepath.Glob("../../internal/db/postgres_migrations/*.sql")
+	if err != nil || len(files) == 0 {
+		t.Fatalf("list migrations: %v (%d files)", err, len(files))
+	}
+	sort.Strings(files)
+	latest, err := strconv.Atoi(strings.SplitN(filepath.Base(files[len(files)-1]), "_", 2)[0])
+	if err != nil {
+		t.Fatalf("parse latest migration version: %v", err)
+	}
+	if v != latest {
+		t.Fatalf("expected version %d on fresh database (latest migration file), got %d", latest, v)
 	}
 }
 
