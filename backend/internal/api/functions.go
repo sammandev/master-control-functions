@@ -3,6 +3,7 @@ package api
 import (
 	"database/sql"
 	"errors"
+	"log"
 	"math"
 	"strconv"
 	"strings"
@@ -213,9 +214,11 @@ func conflict(c fiber.Ctx, b functionBody) error {
 	})
 }
 
+// serverError logs err and tells the client only which action failed.
 func serverError(c fiber.Ctx, action string, err error) error {
+	log.Printf("%s %s: %s: %v", c.Method(), c.Path(), action, err)
 	return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
-		"error": action + ": " + err.Error(),
+		"error": action + ": " + internalErrorMessage,
 	})
 }
 

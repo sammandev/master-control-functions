@@ -9,6 +9,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"log"
 	"os"
 	"path/filepath"
 	"time"
@@ -29,20 +30,26 @@ func Serve(ctx context.Context, app *fiber.App, addr string, drainTimeout time.D
 	})
 }
 
+const internalErrorMessage = "internal server error"
+
+// errorHandler answers errors a handler returned. Only a fiber.Error carries a
+// message meant for the client; anything else is logged and reported generically.
+func errorHandler(c fiber.Ctx, err error) error {
+	var e *fiber.Error
+	if errors.As(err, &e) {
+		return c.Status(e.Code).JSON(fiber.Map{"error": e.Message})
+	}
+	log.Printf("%s %s: %v", c.Method(), c.Path(), err)
+	return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": internalErrorMessage})
+}
+
 // New builds the application's Fiber instance with all routes registered.
 // Static file serving for the built SPA is added separately (RegisterStatic)
 // so tests can run without a frontend build present.
 func New(d *sql.DB) *fiber.App {
 	app := fiber.New(fiber.Config{
-		AppName: "Web Program Functions Database",
-		ErrorHandler: func(c fiber.Ctx, err error) error {
-			code := fiber.StatusInternalServerError
-			var e *fiber.Error
-			if errors.As(err, &e) {
-				code = e.Code
-			}
-			return c.Status(code).JSON(fiber.Map{"error": err.Error()})
-		},
+		AppName:      "Web Program Functions Database",
+		ErrorHandler: errorHandler,
 	})
 
 	app.Use(recover.New())
