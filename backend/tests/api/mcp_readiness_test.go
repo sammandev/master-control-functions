@@ -262,7 +262,7 @@ func TestMCPReadinessWarnsAboutExamples(t *testing.T) {
 	if resp.StatusCode != 201 || !strings.Contains(out, `"code":"field_count"`) {
 		t.Fatalf("example save should succeed with a field_count warning: %d %s", resp.StatusCode, out)
 	}
-	if resp, out := postJSON(t, app, "/api/functions/"+id+"/examples", `{"script":"SSH|OPEN|host|NULL|5"}`); resp.StatusCode != 201 || !strings.Contains(out, `"script_issues":[]`) {
+	if resp, out := postJSON(t, app, "/api/functions/"+id+"/examples", `{"script":"SSH|OPEN|host|NULL|5|NEXT|FAIL"}`); resp.StatusCode != 201 || !strings.Contains(out, `"script_issues":[]`) {
 		t.Fatalf("valid example flagged: %d %s", resp.StatusCode, out)
 	}
 

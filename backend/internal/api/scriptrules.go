@@ -225,21 +225,10 @@ func checkExampleAgainst(script string, target exampleTarget) []scriptIssue {
 			Message: "second segment must be the function name " + target.Name,
 		})
 	}
-	if target.Convention != nil {
-		count := len(segments)
-		switch *target.Convention {
-		case 1:
-			if count != 5 {
-				issues = append(issues, scriptIssue{Field: "script", Code: "field_count",
-					Message: "convention 1 lines have exactly 5 pipe-separated fields, found " + strconv.Itoa(count)})
-			}
-		case 2:
-			// 7 and 9 are historical widths the MCP still accepts.
-			if count < 7 || count > 9 {
-				issues = append(issues, scriptIssue{Field: "script", Code: "field_count",
-					Message: "convention 2 lines have 7 to 9 pipe-separated fields, found " + strconv.Itoa(count)})
-			}
-		}
+	// Convention selects the payload encoding; every line has the same width.
+	if count := len(segments); count != 7 && count != 8 {
+		issues = append(issues, scriptIssue{Field: "script", Code: "field_count",
+			Message: "script lines have 7 or 8 pipe-separated fields, found " + strconv.Itoa(count)})
 	}
 	return issues
 }

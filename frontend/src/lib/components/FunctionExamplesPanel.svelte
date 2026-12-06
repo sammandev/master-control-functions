@@ -20,7 +20,11 @@
 	import Pagination from '#lib/components/ui/pagination.svelte';
 	import { Plus, Copy, Pencil, Trash2, CircleAlert } from '@lucide/svelte';
 
-	let { fnId, highlighted = '' }: { fnId: number; highlighted?: string } = $props();
+	let {
+		fnId,
+		convention,
+		highlighted = ''
+	}: { fnId: number; convention: number | null; highlighted?: string } = $props();
 	let examples = $state<FunctionExample[]>([]),
 		total = $state(0),
 		loading = $state(true),
@@ -159,7 +163,7 @@
 							</Button>
 						</div>
 					</div>
-					<ExampleFieldUsage script={row.script} />
+					<ExampleFieldUsage script={row.script} {convention} />
 					<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 					<pre role="region" tabindex="0" aria-label="Example script"><code>{row.script}</code
 						></pre>
