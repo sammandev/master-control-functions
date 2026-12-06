@@ -303,6 +303,30 @@ accept that those new writes are not visible to the old release. Do not drop the
 legacy tables as part of this migration; contraction is a separate authorized
 procedure.
 
+### Troubleshooting MCP views migration 0021
+
+[Migration 0021](../backend/internal/db/postgres_migrations/0021_mcp_troubleshooting_v2.sql)
+adds four read-only views for `script-audit-mcp`: `mcp_v2_troubleshooting_guides`,
+`mcp_v2_troubleshooting_steps`, `mcp_v2_troubleshooting_categories` and
+`mcp_v2_troubleshooting_projects`. It is additive: it changes no table and
+leaves the `mcp_v1_*` views as they are, so no maintenance window is needed and
+old and new backends are unaffected. A routine release applies it.
+
+The migration issues no grants. Until the MCP's read-only role is granted the
+new views, the MCP reports Troubleshooting as unavailable; its other tools keep
+working. After the migration, run this once as a database owner for an existing
+role:
+
+```sql
+GRANT SELECT ON mcp_v2_troubleshooting_guides, mcp_v2_troubleshooting_steps,
+    mcp_v2_troubleshooting_categories, mcp_v2_troubleshooting_projects
+TO script_audit_mcp;
+```
+
+A role created afterwards with
+[`docs/sql/mcp-readonly-role.sql`](../docs/sql/mcp-readonly-role.sql) already
+includes these grants.
+
 The script locks deployments, confirms live/configured routing agrees, and waits for retiring Nginx workers before replacing an inactive slot. It starts the candidate, waits for database-backed health, copies immutable frontend assets into an additive shared store, atomically replaces the upstream file, tests Nginx configuration and gracefully reloads. It verifies the actual responding upstream before success. Failure restores the previous file and, if reload was attempted, verifies the rollback. It never force-recreates a running edge or stops the previous application slot during cutover.
 
 `state/` is private operational state. Preserve it with both slot containers and images. Do not edit upstream files manually during rollout. SIGKILL, host loss or a failing Docker daemon can interrupt recovery; the next release refuses to proceed when configured/live routing disagree. Recover the known-good upstream privately before retrying. Edge configuration/image updates are separate infrastructure maintenance, not covered by routine zero-downtime application deployment.
